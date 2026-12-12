@@ -135,12 +135,12 @@ async function expireReservations(env, timestamp = now()) {
         OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=orders.id AND r.status='expired' AND r.released_at=?)
       )`).bind(timestamp, timestamp, timestamp),
     env.DB.prepare(`INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at)
-      SELECT ?,o.id,'pending_payment','cancelled','\u0418\u0441\u0442\u0451\u043A \u0441\u0440\u043E\u043A \u0440\u0435\u0437\u0435\u0440\u0432\u0430 \u043D\u0435\u043E\u043F\u043B\u0430\u0447\u0435\u043D\u043D\u043E\u0433\u043E \u0437\u0430\u043A\u0430\u0437\u0430',?
+      SELECT lower(hex(randomblob(16))),o.id,'pending_payment','cancelled','\u0418\u0441\u0442\u0451\u043A \u0441\u0440\u043E\u043A \u0440\u0435\u0437\u0435\u0440\u0432\u0430 \u043D\u0435\u043E\u043F\u043B\u0430\u0447\u0435\u043D\u043D\u043E\u0433\u043E \u0437\u0430\u043A\u0430\u0437\u0430',?
       FROM orders o WHERE o.status='cancelled' AND o.updated_at=?
       AND (
         EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
         OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
-      )`).bind(id(), timestamp, timestamp, timestamp, timestamp),
+      )`).bind(timestamp, timestamp, timestamp, timestamp),
     env.DB.prepare(`INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at)
       SELECT lower(hex(randomblob(16))),o.user_id,'order.expired','\u0417\u0430\u043A\u0430\u0437 \u043E\u0442\u043C\u0435\u043D\u0451\u043D','\u0412\u0440\u0435\u043C\u044F \u043E\u043F\u043B\u0430\u0442\u044B \u0438\u0441\u0442\u0435\u043A\u043B\u043E, \u0442\u043E\u0432\u0430\u0440 \u0441\u043D\u043E\u0432\u0430 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0434\u043B\u044F \u043F\u043E\u043A\u0443\u043F\u043A\u0438','order',o.id,?
       FROM orders o WHERE o.status='cancelled' AND o.updated_at=?
