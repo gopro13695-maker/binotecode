@@ -11,7 +11,6 @@
 .admin-light-button{border:1px solid #fff;background:#fff;color:#111}
 .admin-outline-button{border:1px solid #292929;background:#090909;color:#e5e5e5}
 .admin-danger-button{border:1px solid #552020;background:#200d0d;color:#ff6b6b}
-.admin-light-button:hover{background:#e8e8e8}
 .admin-gate-card .admin-light-button{height:68px}
 .admin-gate-card small{color:#888;font-size:13px}
 .admin-error{color:#ff7373;font-size:14px}
@@ -25,7 +24,7 @@
 .admin-top-icon{width:76px;font-size:38px;display:grid;place-items:center}
 .admin-sidebar{position:fixed;top:100px;bottom:0;left:0;width:320px;background:#050505;border-right:1px solid #1f1f1f;padding:12px;display:flex;flex-direction:column;gap:4px;z-index:10}
 .admin-sidebar button{height:64px;border:0;background:transparent;color:#aaa;text-align:left;padding:0 22px;border-radius:12px;font-size:22px;font-weight:800}
-.admin-sidebar button.selected,.admin-sidebar button:hover{background:#222;color:#fff}
+.admin-sidebar button.selected{background:#222;color:#fff}
 .admin-content{margin-left:320px;min-height:calc(100vh - 100px);padding:30px 30px 80px;max-width:1800px}
 .admin-content h1{font-size:54px;line-height:1;margin:0 0 7px;letter-spacing:-.05em}
 .admin-heading{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:26px}
