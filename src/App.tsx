@@ -921,7 +921,7 @@ function App() {
                 {registerErrors.email && <span className="field-error" id="register-email-error">{registerErrors.email}</span>}
               </label>
               <label>Пароль
-                <input id="register-password" type="password" autoComplete="new-password" aria-invalid={Boolean(registerErrors.password)} aria-describedby={registerErrors.password ? 'register-password-error' : undefined} value={authPassword} onChange={e=>{setAuthPassword(e.target.value);setRegisterErrors(current=>({...current,password:undefined}));}} placeholder="От 8 до 20 символов"/>
+                <input id="register-password" type="password" autoComplete="new-password" aria-invalid={Boolean(registerErrors.password)} aria-describedby={registerErrors.password ? 'register-password-error' : undefined} value={authPassword} onChange={e=>{setAuthPassword(e.target.value);setRegisterErrors(current=>({...current,password:undefined}));}} placeholder="Не менее 12 символов"/>
                 {registerErrors.password && <span className="field-error" id="register-password-error">{registerErrors.password}</span>}
               </label>
               <label>Имя Фамилия
@@ -933,17 +933,17 @@ function App() {
                 <span>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</span>
               </label>
               {registerErrors.consent && <span className="field-error" id="register-consent-error">{registerErrors.consent}</span>}
-              <button className="account-auth-submit" onClick={()=>{
+              <button className="account-auth-submit" disabled={authBusy} onClick={async ()=>{
                 const errors = {
                   email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkoutData.email) ? undefined : 'Введите корректный адрес электронной почты.',
-                  password: authPassword.length >= 8 ? undefined : 'Пароль должен содержать не менее 8 символов.',
-                  name: authName.trim() ? undefined : 'Укажите имя и фамилию.',
+                  password: authPassword.length >= 12 ? undefined : 'Пароль должен содержать не менее 12 символов.',
+                  name: authName.trim().length >= 2 ? undefined : 'Укажите имя и фамилию.',
                   consent: authConsent ? undefined : 'Необходимо подтвердить согласие на обработку данных.',
                 };
                 setRegisterErrors(errors);
                 if (Object.values(errors).some(Boolean)) return;
-                setPage('login-code');
-              }}>Зарегистрироваться</button>
+                await registerAccount();
+              }}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>>
               <button className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
             </div>
           </section>
