@@ -4,7 +4,7 @@ import './admin.css';
 type Section = 'home' | 'employees' | 'analytics' | 'buyers' | 'orders' | 'content' | 'settings' | 'keys' | 'profile';
 type Employee = { id:number; name:string; email:string; role:string; active:boolean; last:string };
 type Buyer = { id:number; name:string; email:string; orders:number; spent:string; last:string; segment:'Новый'|'Повторный' };
-type Order = { id:number; customer:string; email:string; date:string; items:number; amount:string; payment:string; status:'Новый'|'В обработке'|'Завершён'|'Отменён' };
+type Order = { id:number; customer:string; email:string; phone?:string; date:string; items:number; amount:string; payment:string; status:'Новый'|'В обработке'|'Завершён'|'Отменён'; comment?:string; productIds?:number[] };
 type ContentPage = { id:number; name:string; path:string; kind:string; updated:string; status:'Опубликована'|'Черновик' };
 
 const navigation: {id:Section; label:string}[] = [
@@ -67,7 +67,7 @@ export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>voi
   const [section,setSection]=useState<Section>('home');
   const [employees,setEmployees]=useState<Employee[]>(initialEmployees);
   const [buyers]=useState<Buyer[]>(initialBuyers);
-  const [orders,setOrders]=useState<Order[]>(initialOrders);
+  const [orders,setOrders]=useState<Order[]>(() => { try { const saved=JSON.parse(window.localStorage.getItem('binote-orders-v1') || '[]'); return Array.isArray(saved) ? [...saved, ...initialOrders] : initialOrders; } catch { return initialOrders; } });
   const [pages,setPages]=useState<ContentPage[]>(initialPages);
   const [search,setSearch]=useState('');
   const [roleFilter,setRoleFilter]=useState('Все');
@@ -250,7 +250,7 @@ export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>voi
       {modal==='employee'&&<><h2>Сотрудник</h2><label>Имя<input value={formName} onChange={e=>setFormName(e.target.value)} placeholder="Имя и фамилия"/></label><label>Электронная почта<input value={formEmail} onChange={e=>setFormEmail(e.target.value)} placeholder="name@example.com"/></label><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Администратор</option><option>Менеджер</option><option>Контент-менеджер</option></select></label><button className="admin-light-button" onClick={()=>{if(formName.trim()&&formEmail.includes('@'))setEmployees(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formName,email:formEmail,role:formRole,active:true,last:'Только что'}]);setModal(null);}}>Сохранить сотрудника</button></>}
       {modal==='key'&&<><h2>{generatedKey?'Ключ доступа создан':'Создать ключ доступа'}</h2><p>{generatedKey?'Скопируйте ключ — он больше не будет показан полностью.':'Укажите роль и параметры ключа доступа.'}</p>{generatedKey?<div className="generated-key">{generatedKey}</div>:<label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label>}<button className="admin-light-button" onClick={()=>{setGeneratedKey('');setModal(null);}}>Готово</button></>}
       {modal==='content'&&<><h2>Страница сайта</h2><label>Название<input value={formPage} onChange={e=>setFormPage(e.target.value)} placeholder="Название страницы"/></label><label>Адрес<input value={formPath} onChange={e=>setFormPath(e.target.value)} placeholder="/page"/></label><button className="admin-light-button" onClick={()=>{if(formPage.trim()&&formPath.trim())setPages(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formPage,path:formPath,kind:'Информационная',updated:'Сегодня',status:'Черновик'}]);setModal(null);}}>Сохранить</button></>}
-      {modal==='order'&&selectedOrder&&<><h2>Заказ №{selectedOrder.id}</h2><p>Покупатель: {selectedOrder.customer}</p><p>Сумма: {selectedOrder.amount}</p><label>Статус<select value={selectedOrder.status} onChange={e=>setSelectedOrder({...selectedOrder,status:e.target.value as Order['status']})}><option>Новый</option><option>В обработке</option><option>Завершён</option><option>Отменён</option></select></label><button className="admin-light-button" onClick={()=>{if(selectedOrder)setOrders(old=>old.map(o=>o.id===selectedOrder.id?selectedOrder:o));setModal(null);}}>Сохранить статус</button></>}
+      {modal==='order'&&selectedOrder&&<><h2>Заказ №{selectedOrder.id}</h2><p>Покупатель: {selectedOrder.customer}</p><p>Сумма: {selectedOrder.amount}</p><label>Статус<select value={selectedOrder.status} onChange={e=>setSelectedOrder({...selectedOrder,status:e.target.value as Order['status']})}><option>Новый</option><option>В обработке</option><option>Завершён</option><option>Отменён</option></select></label><button className="admin-light-button" onClick={()=>{if(selectedOrder)setOrders(old=>{const next=old.map(o=>o.id===selectedOrder.id?selectedOrder:o);try{window.localStorage.setItem('binote-orders-v1',JSON.stringify(next));}catch{}return next;});setModal(null);}}>Сохранить статус</button></>}
     </div></div>}
   </div>;
 }
