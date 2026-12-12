@@ -17,6 +17,8 @@ interface Env {
   DB: D1Database;
   CORS_ORIGINS?: string;
   BOOTSTRAP_ADMIN_SECRET?: string;
+  PAYMENT_WEBHOOK_SECRET?: string;
+  PAYMENT_WEBHOOK_PROVIDER?: string;
 }
 interface AuthUser {
   id: string;
@@ -651,6 +653,187 @@ async function cancelOwnOrder(ctx:Context,orderId:string){
   await ctx.env.DB.batch(statements);
   return json({success:true,status:"cancelled"});
 }
+
+async function paymentWebhook(ctx:Context,provider:string){
+  const configuredProvider=ctx.env.PAYMENT_WEBHOOK_PROVIDER??"";
+  const secret=ctx.env.PAYMENT_WEBHOOK_SECRET??"";
+  if(!configuredProvider||provider!==configuredProvider||secret.length<32)
+    throw new HttpError(503,"PAYMENT_WEBHOOK_NOT_CONFIGURED","Платёжный webhook не настроен");
+  const raw=await ctx.request.text();
+  if(raw.length>65536)throw new HttpError(413,"WEBHOOK_TOO_LARGE","Слишком большой webhook");
+  const signature=(ctx.request.headers.get("X-Binote-Signature")??"").toLowerCase().replace(/^sha256=/,"");
+  if(!/^[a-f0-9]{64}$/.test(signature))throw new HttpError(401,"INVALID_WEBHOOK_SIGNATURE","Подпись webhook недействительна");
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const expected=hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(raw))));
+  let mismatch=0;for(let i=0;i<64;i++)mismatch|=expected.charCodeAt(i)^signature.charCodeAt(i);
+  if(mismatch!==0)throw new HttpError(401,"INVALID_WEBHOOK_SIGNATURE","Подпись webhook недействительна");
+  let body:Record<string,unknown>;
+  try{const parsed=JSON.parse(raw);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error();body=parsed;}
+  catch{throw new HttpError(400,"INVALID_WEBHOOK_BODY","Некорректное тело webhook");}
+  const eventId=asString(body.eventId),paymentId=asString(body.paymentId),status=asString(body.status);
+  if(!eventId||eventId.length>200||!paymentId||!["succeeded","failed","cancelled"].includes(status))
+    throw new HttpError(422,"INVALID_WEBHOOK_EVENT","Некорректное событие платежа");
+  const payment=await first<{id:string;order_id:string;status:string;amount_kopecks:number;currency:string}>(ctx.env.DB,
+    "SELECT id,order_id,status,amount_kopecks,currency FROM payments WHERE id=? AND provider=?",paymentId,provider);
+  if(!payment)throw new HttpError(404,"PAYMENT_NOT_FOUND","Платёж не найден");
+  if(body.amountKopecks!==payment.amount_kopecks||body.currency!==payment.currency)
+    throw new HttpError(409,"PAYMENT_AMOUNT_MISMATCH","Сумма или валюта платежа не совпадает с заказом");
+  const timestamp=now(),eventRecord=id();
+  const statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)")
+      .bind(eventRecord,provider,eventId,JSON.stringify({eventId,paymentId,status,amountKopecks:body.amountKopecks,currency:body.currency}),timestamp),
+  ];
+  if(payment.status==="succeeded")return json({success:true,duplicateOrFinal:true});
+  if(status==="succeeded"){
+    const order=await first<{id:string;status:string;payment_status:string}>(ctx.env.DB,"SELECT id,status,payment_status FROM orders WHERE id=?",payment.order_id);
+    if(!order||order.payment_status==="refunded"||order.payment_status==="partially_refunded")
+      throw new HttpError(409,"ORDER_PAYMENT_STATE_CONFLICT","Невозможно подтвердить оплату в текущем состоянии заказа");
+    statements.push(ctx.env.DB.prepare("UPDATE payments SET status='succeeded',updated_at=? WHERE id=? AND status IN ('created','pending')").bind(timestamp,paymentId));
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='paid',status=CASE WHEN status='pending_payment' THEN 'confirmed' ELSE status END,updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp,payment.order_id));
+    const reservations=await all<{id:string;warehouse_id:string;product_id:string|null;variant_id:string|null;quantity:number}>(ctx.env.DB,
+      "SELECT id,warehouse_id,product_id,NULL AS variant_id,quantity FROM stock_reservations WHERE order_id=? AND status='active' UNION ALL SELECT id,warehouse_id,NULL AS product_id,variant_id,quantity FROM variant_stock_reservations WHERE order_id=? AND status='active'",payment.order_id,payment.order_id);
+    for(const reservation of reservations){
+      if(reservation.variant_id){
+        statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity,reservation.quantity,timestamp,reservation.warehouse_id,reservation.variant_id,reservation.quantity,reservation.quantity));
+        statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp,reservation.id));
+        statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'Оплата заказа',? WHERE changes()=1").bind(id(),reservation.warehouse_id,reservation.variant_id,-reservation.quantity,payment.order_id,timestamp));
+      }else{
+        statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity,reservation.quantity,timestamp,reservation.warehouse_id,reservation.product_id,reservation.quantity,reservation.quantity));
+        statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp,reservation.id));
+        statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'Оплата заказа',? WHERE changes()=1").bind(id(),reservation.warehouse_id,reservation.product_id,-reservation.quantity,payment.order_id,timestamp));
+      }
+    }
+    statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at) SELECT ?,?,'pending_payment','confirmed','Оплата подтверждена',? WHERE changes()>=0").bind(id(),payment.order_id,timestamp));
+    statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,user_id,'order.paid','Оплата получена','Оплата заказа успешно получена','order',id,? FROM orders WHERE id=?").bind(id(),timestamp,payment.order_id));
+  }else{
+    statements.push(ctx.env.DB.prepare("UPDATE payments SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending')").bind(status,timestamp,paymentId));
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='failed',updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp,payment.order_id));
+  }
+  statements.push(ctx.env.DB.prepare("UPDATE payment_events SET processed_at=? WHERE provider=? AND event_id=?").bind(timestamp,provider,eventId));
+  try{await ctx.env.DB.batch(statements);}catch{throw new HttpError(409,"PAYMENT_PROCESSING_CONFLICT","Событие платежа не удалось применить; отправитель может безопасно повторить webhook");}
+  return json({success:true,processed:true});
+}
+async function adminOrders(ctx:Context){
+  await requireAdmin(ctx,"orders.view");
+  const url=new URL(ctx.request.url),status=url.searchParams.get("status"),limit=intParam(url.searchParams.get("limit"),50,1,100);
+  const rows=await all(ctx.env.DB,
+    "SELECT id,order_number,user_id,status,payment_status,delivery_status,total_kopecks,currency,created_at,updated_at FROM orders WHERE (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",
+    status,status,limit);
+  return json({items:rows});
+}
+async function adminUpdateOrderStatus(ctx:Context,orderId:string){
+  await requireAdmin(ctx,"orders.update_status");
+  const body=await bodyJson(ctx.request),next=asString(body.status),comment=asString(body.comment).slice(0,500);
+  if(!["processing","shipped","delivered","cancelled"].includes(next))throw new HttpError(422,"INVALID_ORDER_STATUS","Недопустимый статус заказа");
+  const order=await first<{id:string;user_id:string;status:string;payment_status:string}>(ctx.env.DB,
+    "SELECT id,user_id,status,payment_status FROM orders WHERE id=?",orderId);
+  if(!order)throw new HttpError(404,"ORDER_NOT_FOUND","Заказ не найден");
+  const allowed:Record<string,string[]>={confirmed:["processing"],processing:["shipped"],shipped:["delivered"]};
+  if(next==="cancelled"){
+    requirePermission(ctx,"orders.cancel");
+    if(order.status!=="pending_payment"||order.payment_status==="paid")throw new HttpError(409,"ORDER_CANNOT_BE_CANCELLED","Оплаченный или уже обрабатываемый заказ нельзя отменить этим действием");
+    throw new HttpError(409,"USE_CUSTOMER_CANCELLATION","Для отмены неоплаченного заказа используйте отдельную операцию отмены с освобождением резерва");
+  }
+  if(!(allowed[order.status]??[]).includes(next))throw new HttpError(409,"INVALID_ORDER_TRANSITION",`Нельзя перевести заказ из «${order.status}» в «${next}»`);
+  const timestamp=now(),deliveryStatus=next==="shipped"?"shipped":next==="delivered"?"delivered":null;
+  const statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("UPDATE orders SET status=?,delivery_status=COALESCE(?,delivery_status),updated_at=? WHERE id=? AND status=?").bind(next,deliveryStatus,timestamp,orderId,order.status),
+    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,?,?,?,?)").bind(id(),orderId,order.status,next,ctx.user!.id,comment,timestamp),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'order',?,?)").bind(id(),order.user_id,"order."+next,"Обновлён статус заказа",`Заказ переведён в статус: ${next}`,orderId,timestamp),
+  ];
+  if(next==="shipped"){
+    const shipmentId=id();
+    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)")
+      .bind(shipmentId,asString(body.provider)||null,asString(body.trackingNumber)||null,timestamp,timestamp,orderId,orderId));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx,"orders.status.update","order",orderId,{from:order.status,to:next});
+  return json({success:true,status:next});
+}
+async function createReturnRequest(ctx:Context){
+  await authenticate(ctx);
+  const body=await bodyJson(ctx.request),orderId=asString(body.orderId),reason=asString(body.reason),comment=asString(body.comment).slice(0,1000);
+  const order=await first<{id:string;status:string}>(ctx.env.DB,"SELECT id,status FROM orders WHERE id=? AND user_id=?",orderId,ctx.user!.id);
+  if(!order)throw new HttpError(404,"ORDER_NOT_FOUND","Заказ не найден");
+  if(order.status!=="delivered")throw new HttpError(409,"RETURN_NOT_AVAILABLE","Запрос возврата доступен только для доставленного заказа");
+  if(reason.length<2||reason.length>120)throw new HttpError(422,"INVALID_RETURN_REASON","Укажите причину возврата");
+  if(!Array.isArray(body.items)||body.items.length<1||body.items.length>50)throw new HttpError(422,"INVALID_RETURN_ITEMS","Укажите товары для возврата");
+  const requestId=id(),timestamp=now(),statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("INSERT INTO return_requests (id,order_id,user_id,status,reason,customer_comment,created_at,updated_at) VALUES (?,?,?,'requested',?,?,?,?)").bind(requestId,orderId,ctx.user!.id,reason,comment,timestamp,timestamp),
+  ];
+  for(const entry of body.items){
+    const item=entry as Record<string,unknown>,orderItemId=asString(item.orderItemId),quantity=Number(item.quantity);
+    const orderItem=await first<{quantity:number}>(ctx.env.DB,"SELECT quantity FROM order_items WHERE id=? AND order_id=?",orderItemId,orderId);
+    if(!orderItem||!Number.isInteger(quantity)||quantity<1||quantity>orderItem.quantity)throw new HttpError(422,"INVALID_RETURN_ITEM","Некорректный товар или количество для возврата");
+    const already=await first<{quantity:number}>(ctx.env.DB,
+      "SELECT COALESCE(SUM(ri.quantity),0) AS quantity FROM return_request_items ri JOIN return_requests rr ON rr.id=ri.return_request_id WHERE ri.order_item_id=? AND rr.status IN ('requested','approved','received','refunded')",orderItemId);
+    if(Number(already?.quantity??0)+quantity>orderItem.quantity)throw new HttpError(409,"RETURN_QUANTITY_EXCEEDED","Для этого товара уже запрошен возврат всего доступного количества");
+    statements.push(ctx.env.DB.prepare("INSERT INTO return_request_items (id,return_request_id,order_item_id,quantity) VALUES (?,?,?,?)").bind(id(),requestId,orderItemId,quantity));
+  }
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.requested','Запрос возврата принят','Мы рассмотрим ваш запрос','return',?,?)").bind(id(),ctx.user!.id,requestId,timestamp));
+  await ctx.env.DB.batch(statements);
+  return json({id:requestId,status:"requested"},201);
+}
+async function accountReturns(ctx:Context){
+  await authenticate(ctx);
+  return json({items:await all(ctx.env.DB,"SELECT id,order_id,status,reason,customer_comment,created_at,updated_at FROM return_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 100",ctx.user!.id)});
+}
+async function adminReturns(ctx:Context){
+  await requireAdmin(ctx,"orders.view");
+  return json({items:await all(ctx.env.DB,"SELECT rr.*,o.order_number FROM return_requests rr JOIN orders o ON o.id=rr.order_id ORDER BY rr.created_at DESC LIMIT 100")});
+}
+async function reviewReturn(ctx:Context,returnId:string){
+  await requireAdmin(ctx,"orders.update_status");
+  const body=await bodyJson(ctx.request),decision=asString(body.decision),comment=asString(body.comment).slice(0,500);
+  if(!["approved","rejected"].includes(decision))throw new HttpError(422,"INVALID_RETURN_DECISION","Выберите approved или rejected");
+  const request=await first<{id:string;user_id:string;status:string}>(ctx.env.DB,"SELECT id,user_id,status FROM return_requests WHERE id=?",returnId);
+  if(!request)throw new HttpError(404,"RETURN_NOT_FOUND","Запрос возврата не найден");
+  if(request.status!=="requested")throw new HttpError(409,"RETURN_ALREADY_REVIEWED","Запрос уже рассмотрен");
+  const timestamp=now();
+  await ctx.env.DB.batch([
+    ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision,ctx.user!.id,timestamp,timestamp,returnId),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'return',?,?)").bind(id(),request.user_id,"return."+decision,decision==="approved"?"Возврат одобрен":"В возврате отказано",comment|| (decision==="approved"?"Передайте товар в магазин для проверки":"Обратитесь в поддержку за подробностями"),returnId,timestamp),
+  ]);
+  await audit(ctx,"returns.review","return",returnId,{decision});
+  return json({success:true,status:decision});
+}
+async function receiveReturn(ctx:Context,returnId:string){
+  await requireAdmin(ctx,"inventory.receive");
+  const request=await first<{id:string;order_id:string;user_id:string;status:string}>(ctx.env.DB,"SELECT id,order_id,user_id,status FROM return_requests WHERE id=?",returnId);
+  if(!request)throw new HttpError(404,"RETURN_NOT_FOUND","Запрос возврата не найден");
+  if(request.status!=="approved")throw new HttpError(409,"RETURN_NOT_APPROVED","Принять на склад можно только одобренный возврат");
+  const items=await all<{order_item_id:string;quantity:number;product_id:string|null;variant_id:string|null;sku_snapshot:string}>(ctx.env.DB,
+    "SELECT ri.order_item_id,ri.quantity,oi.product_id,oi.variant_id,oi.sku_snapshot FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?",returnId);
+  const warehouse=await first<{id:string}>(ctx.env.DB,"SELECT id FROM warehouses WHERE is_active=1 ORDER BY created_at,id LIMIT 1");
+  if(!warehouse)throw new HttpError(503,"WAREHOUSE_NOT_CONFIGURED","Нет активного склада для приёмки возврата");
+  const timestamp=now(),statements:D1PreparedStatement[]=[];
+  for(const item of items){
+    if(item.variant_id){
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.variant_id,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(),warehouse.id,item.variant_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
+    }else if(item.product_id){
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.product_id,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(),warehouse.id,item.product_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
+    }
+  }
+  statements.push(ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user!.id,timestamp,timestamp,returnId));
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.received','Товар принят на склад','Возврат принят на склад. Возмещение средств оформляется отдельно.','return',?,?)").bind(id(),request.user_id,returnId,timestamp));
+  await ctx.env.DB.batch(statements);
+  await audit(ctx,"returns.receive","return",returnId,{items:items.length,warehouseId:warehouse.id});
+  return json({success:true,status:"received",refundStatus:"not_started"});
+}
+async function accountNotifications(ctx:Context){
+  await authenticate(ctx);
+  const rows=await all(ctx.env.DB,"SELECT id,type,title,body,entity_type,entity_id,read_at,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100",ctx.user!.id);
+  return json({items:rows,unreadCount:rows.filter((row:any)=>row.read_at===null).length});
+}
+async function markNotificationRead(ctx:Context,notificationId:string){
+  await authenticate(ctx);
+  const result=await run(ctx.env.DB,"UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?",now(),notificationId,ctx.user!.id);
+  if((result.meta?.changes??0)!==1)throw new HttpError(404,"NOTIFICATION_NOT_FOUND","Уведомление не найдено");
+  return json({success:true});
+}
+
 async function adminSettings(ctx:Context,write:boolean){
   await requireAdmin(ctx,write?"settings.manage":"settings.view");
   if(!write){
@@ -763,7 +946,22 @@ async function route(ctx:Context):Promise<Response>{
   if(cartItemMatch&&method==="DELETE")return cartDeleteItem(ctx,decodeURIComponent(cartItemMatch[1]));
   if(path==="/checkout/quote"&&method==="POST")return checkoutQuote(ctx);
   if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
+  const webhookMatch=/^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
+  if(webhookMatch&&method==="POST")return paymentWebhook(ctx,webhookMatch[1]);
   if(path==="/account/orders"&&method==="GET")return accountOrders(ctx);
+  if(path==="/account/returns"&&method==="GET")return accountReturns(ctx);
+  if(path==="/account/returns"&&method==="POST")return createReturnRequest(ctx);
+  if(path==="/account/notifications"&&method==="GET")return accountNotifications(ctx);
+  const notificationMatch=/^\/account\/notifications\/([^/]+)\/read$/.exec(path);
+  if(notificationMatch&&method==="POST")return markNotificationRead(ctx,decodeURIComponent(notificationMatch[1]));
+  if(path==="/admin/orders"&&method==="GET")return adminOrders(ctx);
+  const adminOrderStatusMatch=/^\/admin\/orders\/([^/]+)\/status$/.exec(path);
+  if(adminOrderStatusMatch&&method==="PATCH")return adminUpdateOrderStatus(ctx,decodeURIComponent(adminOrderStatusMatch[1]));
+  if(path==="/admin/returns"&&method==="GET")return adminReturns(ctx);
+  const returnReviewMatch=/^\/admin\/returns\/([^/]+)\/review$/.exec(path);
+  if(returnReviewMatch&&method==="POST")return reviewReturn(ctx,decodeURIComponent(returnReviewMatch[1]));
+  const returnReceiveMatch=/^\/admin\/returns\/([^/]+)\/receive$/.exec(path);
+  if(returnReceiveMatch&&method==="POST")return receiveReturn(ctx,decodeURIComponent(returnReceiveMatch[1]));
   const accountOrderMatch=new RegExp("^/(?:account/)?orders/([^/]+)$").exec(path);
   if(accountOrderMatch&&method==="GET")return accountOrderDetail(ctx,decodeURIComponent(accountOrderMatch[1]));
   const cancelOrderMatch=new RegExp("^/orders/([^/]+)/cancel$").exec(path);
