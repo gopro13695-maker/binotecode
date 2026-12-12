@@ -8,7 +8,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Email/password registration and login.
 - Password hashing with PBKDF2-HMAC-SHA-256 (310,000 iterations, random per-user salt).
 - Opaque bearer sessions; only SHA-256 token hashes are stored in D1.
-- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.\n- One-time super-admin bootstrap protected by the Worker secret `BOOTSTRAP_ADMIN_SECRET`; it fails closed until configured and cannot run after the first super-admin is assigned.
+- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.
+- One-time super-admin bootstrap protected by the Worker secret `BOOTSTRAP_ADMIN_SECRET`; it fails closed until configured and cannot run after the first super-admin is assigned.
 - Generic credential failure responses; passwords are never returned or logged.
 
 ### Catalog
@@ -22,7 +23,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Server-side permission checks on protected routes.
 - System roles: customer, admin, super_admin.
 - Permission catalogue seeded by migration.
-- Admin role creation, permission assignment, staff role assignment.\n- Permission-protected store/delivery settings API; secrets are rejected from D1 settings.
+- Admin role creation, permission assignment, staff role assignment.
+- Permission-protected store/delivery settings API; secrets are rejected from D1 settings.
 - The super_admin system role is protected from permission edits.
 - Audit entries for implemented administrative mutations.
 
@@ -48,7 +50,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 
 ## API routes
 
-- `POST /api/v1/auth/register`\n- `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/me`
@@ -61,7 +64,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `PUT /api/v1/admin/categories/:id/permissions`
 - `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
 - `GET/POST /api/v1/admin/roles`
-- `GET/PATCH /api/v1/admin/settings`\n- `GET /api/v1/admin/permissions`
+- `GET/PATCH /api/v1/admin/settings`
+- `GET /api/v1/admin/permissions`
 - `PUT /api/v1/admin/roles/:id/permissions`
 - `POST /api/v1/admin/users/:id/roles`
 
@@ -73,7 +77,6 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
 - Payment-provider session creation/acquiring (cards and SBP), provider-specific signature adapters, refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
-- Automatic expiry/release of unpaid reservations is not implemented. Unpaid orders can continue to hold stock until cancelled; this must be resolved with a scheduled expiry process before production.
 - Returns intake and warehouse receipt are implemented separately from any financial refund. No automatic or manual provider refund endpoint is exposed.
 - R2 media upload, CSV/XLSX import/export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
@@ -88,15 +91,22 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 
 The staging Worker must be deployed from the compiled JavaScript entrypoint corresponding to `backend/src/index.ts`. Set `CORS_ORIGINS` to the exact staging frontend origin only after that origin is known. Do not use wildcard origins.
 
-A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this staging database to exercise inventory flows; it is not a real warehouse address.\n\n## Migrations
+A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this staging database to exercise inventory flows; it is not a real warehouse address.
+
+## Migrations
 
 - `0001_initial_schema.sql`: initial relational schema.
-- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.\n- `0004_cart_checkout.sql`: SKU-aware cart lines and variant references on order items.
+- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.
+- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.
+- `0004_cart_checkout.sql`: SKU-aware cart lines and variant references on order items.
 - `0005_payments_returns_notifications.sql`: return requests/items and in-app notifications.
+- `0006_backfill_reservation_expiry.sql`: assigns expiry timestamps to legacy active reservations.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
-## Local checks\n\n`backend/wrangler.toml` points Wrangler at the isolated staging Worker and D1 database. It must not be copied to production unchanged.
+## Local checks
+
+`backend/wrangler.toml` points Wrangler at the isolated staging Worker and D1 database. It must not be copied to production unchanged.
 
 From the repository root:
 
