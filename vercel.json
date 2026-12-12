@@ -27,6 +27,66 @@
     {
       "source": "/404",
       "destination": "/"
+    },
+    {
+      "source": "/catalog",
+      "destination": "/"
+    },
+    {
+      "source": "/products",
+      "destination": "/"
+    },
+    {
+      "source": "/product/:id",
+      "destination": "/"
+    },
+    {
+      "source": "/cart",
+      "destination": "/"
+    },
+    {
+      "source": "/checkout",
+      "destination": "/"
+    },
+    {
+      "source": "/order-success",
+      "destination": "/"
+    },
+    {
+      "source": "/login",
+      "destination": "/"
+    },
+    {
+      "source": "/login/password",
+      "destination": "/"
+    },
+    {
+      "source": "/login/email",
+      "destination": "/"
+    },
+    {
+      "source": "/login/code",
+      "destination": "/"
+    },
+    {
+      "source": "/register",
+      "destination": "/"
+    },
+    {
+      "source": "/favorites",
+      "destination": "/"
+    },
+    {
+      "source": "/compare",
+      "destination": "/"
+    },
+    {
+      "source": "/account",
+      "destination": "/"
+    },
+    {
+      "source": "/search",
+      "destination": "/"
     }
   ]
 }
