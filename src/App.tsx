@@ -730,6 +730,9 @@ function App() {
                 ))}
               </nav>
               <div className="catalog-brands">
+                {catalogLoading && <p className="catalog-loading">Загружаем каталог…</p>}
+                {catalogError && <p className="catalog-error">{catalogError}</p>}
+                {!catalogLoading && !catalogError && catalogProducts.length===0 && <p className="catalog-error">Каталог пока пуст. Товары появятся после добавления в административной панели.</p>}
                 <div className="brand-list">
                   {categoryBrands.map(item => (
                     <button key={item} onClick={() => openProducts(item)}>{category} {item}</button>
