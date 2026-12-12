@@ -662,46 +662,91 @@ main { min-height: calc(100vh - 100px); }
 }
 
 
-/* Home screen: match the supplied 1920 × 1080 Figma frame. */
-@media (min-width: 1501px) {
+/* Home screen — exact desktop frame geometry from Figma (1920 × 1080). */
+@media (min-width: 1900px) {
   .home-screen {
     height: calc(100vh - 100px);
     min-height: 0;
-    padding: 30px 30px 30px;
+    padding: 30px;
     overflow: hidden;
   }
+
   .category-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    display: grid;
+    width: 1860px;
+    height: 920px;
+    grid-template-columns: repeat(4, 450px);
+    grid-template-rows: repeat(2, 450px);
     gap: 20px;
-    height: 100%;
+    align-content: start;
   }
+
   .category-card {
-    aspect-ratio: 1 / 1;
+    width: 450px;
+    height: 450px;
     min-height: 0;
+    aspect-ratio: auto;
     padding: 30px;
     border-radius: 60px;
-    background: #EBEAEA;
+    background: #ebeaea;
   }
+
   .category-title {
+    max-width: 390px;
     font-size: 48px;
     line-height: 1.08;
-    max-width: 390px;
   }
+
   .category-art {
-    background: transparent;
-    border-radius: 0;
+    position: absolute;
+    z-index: 0;
+    width: 485px;
+    height: 485px;
+    bottom: auto;
+    border-radius: 47% 53% 44% 56% / 48% 43% 57% 52%;
     transform: none;
   }
-  .category-card.boards,
-  .category-card.keyboards,
-  .category-card.cooling,
-  .category-card.cables,
-  .category-card.cases,
-  .category-card.power,
-  .category-card.screens,
-  .category-card.batteries {
-    background: #EBEAEA;
+
+  .category-illustration {
+    width: 100%;
+    height: 100%;
+    filter: none;
   }
-  .category-index { display: none; }
+
+  .boards { background: #ebeaea; }
+  .boards .category-art { left: -27px; top: 59px; background: #b6a0f4; }
+  .keyboards { background: #ebeaea; }
+  .keyboards .category-art { left: 0; top: 76px; background: #8ab7fa; }
+  .cooling { background: #ebeaea; }
+  .cooling .category-art { left: calc(50% - 242.5px); top: 0; background: #ff8c7c; }
+  .cables { background: #ebeaea; }
+  .cables .category-art { left: -18px; top: 24px; background: #ffc94a; }
+  .cases { background: #ebeaea; }
+  .cases .category-art { left: -18px; top: 32px; background: #75dfe2; }
+  .power { background: #ebeaea; }
+  .power .category-art { left: calc(50% - 242.5px); top: 0; background: #6ddca4; }
+  .screens { background: #ebeaea; }
+  .screens .category-art { left: calc(50% - 242.5px); top: 40px; background: #b69bf6; }
+  .batteries { background: #ebeaea; }
+  .batteries .category-art { left: calc(50% - 242.5px); top: 43px; background: #82aef4; }
+
+  .bottom-actions {
+    left: 30px;
+    bottom: 30px;
+    gap: 30px;
+  }
+
+  .bottom-actions .action-button {
+    min-height: 84px;
+    padding: 20px;
+    gap: 20px;
+    border-radius: 76px;
+    font-size: 32px;
+    line-height: normal;
+  }
+
+  .bottom-actions .action-button svg {
+    width: 44px;
+    height: 44px;
+  }
 }
