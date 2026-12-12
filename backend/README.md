@@ -32,6 +32,11 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Atomic D1 batch update + movement record; negative available stock is rejected.
 - Monetary values are integer kopecks.
 
+### Inventory reservation lifecycle
+- Unpaid checkout orders reserve stock for 30 minutes. A Cloudflare Cron Trigger runs every five minutes and expires overdue reservations.
+- Expiry releases reserved quantities for both product-level and variant SKU inventory, cancels unpaid orders after all their reservations are released, writes order history, and creates an in-app notification.
+- Expiry processing is batched in D1; reservation rows are transitioned from active only once, so repeated scheduled invocations do not release the same quantity twice.
+
 ### Orders, payments and fulfilment foundations
 - Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
 - A shipment record is created when an order is marked shipped; carrier/tracking values are optional metadata only, not a courier integration.
