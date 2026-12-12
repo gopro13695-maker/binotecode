@@ -573,9 +573,12 @@ function App() {
   async function addToCart(productId: string | number) {
     if (!authToken || !signedIn) { setPage('auth'); toast('Войдите в аккаунт, чтобы добавить товар в корзину'); return; }
     if (cartBusy) return;
+    const targetProduct=catalogProducts.find(item=>String(item.id)===String(productId));
+    if(!targetProduct)return;
+    if(String(selectedProduct.id)!==String(productId)){await chooseProduct(productId);toast('Проверьте характеристики и выберите вариант товара.');return;}
     if (productVariants.length > 0 && !selectedVariantId) { toast('Сначала выберите вариант товара'); return; }
     const chosenVariant=productVariants.find(variant=>String(variant.id)===selectedVariantId);
-    const stock=productVariants.length>0?Number(chosenVariant?.available_quantity||0):Number(selectedProduct.availableQuantity||0);
+    const stock=productVariants.length>0?Number(chosenVariant?.available_quantity||0):Number(targetProduct.availableQuantity||0);
     if(stock<1){toast('Товара сейчас нет в наличии');return;}
     setCartBusy(true);
     try {
