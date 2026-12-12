@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "prebuild": "mkdir -p public/assets/fonts public/assets/icons && unzip -oq font.zip -d public/assets/fonts && node scripts/prepare-assets.mjs",
     "predev": "mkdir -p public/assets/fonts public/assets/icons && unzip -oq font.zip -d public/assets/fonts && node scripts/prepare-assets.mjs",
-    "backend:typecheck": "tsc --noEmit -p backend/tsconfig.json"
+    "backend:typecheck": "tsc --noEmit -p backend/tsconfig.json",
+    "backend:test": "node --experimental-strip-types --test backend/tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
