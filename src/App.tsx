@@ -38,7 +38,7 @@ const products = Array.from({ length: 10 }, (_, index) => ({
   voltage: '15.4 V',
 }));
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'login' | 'favorites' | 'compare';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'register' | 'favorites' | 'compare';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
 
 function Icon({ name }: { name: IconName }) {
@@ -160,6 +160,9 @@ function App() {
   const [capacityFilter, setCapacityFilter] = useState('Любая ёмкость');
   const [voltageFilter, setVoltageFilter] = useState('Любое напряжение');
   const [delivery, setDelivery] = useState<'pickup' | 'courier'>('pickup');
+  const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
+  const [orderNumber, setOrderNumber] = useState('');
 
   const visibleProducts = useMemo(() => {
     let list = products.filter(item =>
@@ -227,7 +230,7 @@ function App() {
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => setPage('favorites')}><Icon name="heart" /></button>
           <button className="header-icon" aria-label="Настройки" onClick={() => setCityModal(true)}><Icon name="settings" /></button>
-          <button className="header-pill login-pill" onClick={() => setPage('login')}><Icon name="user" /><span>Войти</span></button>
+          <button className="header-pill login-pill" onClick={() => setPage('auth')}><Icon name="user" /><span>Войти</span></button>
         </div>
       </header>
 
@@ -373,13 +376,128 @@ function App() {
                 </button>
                 <div className="checkout-actions">
                   <button className="promo-button" onClick={() => toast('Поле промокода появится после подключения оформления')}>Промокод</button>
-                  <button className="action-button dark-button" disabled={!cart.length} onClick={() => toast('Оформление заказа подключим на этапе backend')}><Icon name="external" />Оформить заказ</button>
+                  <button className="action-button dark-button" disabled={!cart.length} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
                 </div>
               </aside>
             </div>
             <div className="cart-bottom">
               <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
               <button className="clear-button" onClick={() => setCart([])}><Icon name="trash" />Очистить</button>
+            </div>
+          </section>
+        )}
+
+
+        {page === 'checkout' && (
+          <section className="checkout-screen">
+            <h1>Оформление заказа</h1>
+            {cart.length === 0 ? (
+              <div className="checkout-empty">
+                <p>В корзине пока нет товаров.</p>
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+              </div>
+            ) : (
+              <form className="checkout-layout" onSubmit={(event) => {
+                event.preventDefault();
+                setOrderNumber(String(Date.now()).slice(-6));
+                setCart([]);
+                setPage('order-success');
+              }}>
+                <div className="checkout-fields">
+                  <label>ФИО
+                    <input required autoComplete="name" value={checkoutData.fullName} onChange={event => setCheckoutData(current => ({ ...current, fullName: event.target.value }))} />
+                  </label>
+                  <label>E-mail
+                    <input required type="email" autoComplete="email" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))} />
+                  </label>
+                  <label>Телефон
+                    <input required type="tel" autoComplete="tel" value={checkoutData.phone} onChange={event => setCheckoutData(current => ({ ...current, phone: event.target.value }))} />
+                  </label>
+                  <label className="disabled-field">Адрес доставки
+                    <input disabled placeholder="Недоступно для вашего заказа" />
+                  </label>
+                  <label>Комментарий к заказу
+                    <textarea rows={2} value={checkoutData.comment} onChange={event => setCheckoutData(current => ({ ...current, comment: event.target.value }))} />
+                  </label>
+                </div>
+                <aside className="checkout-summary">
+                  <h2>Способ оплаты</h2>
+                  <div className="payment-options">
+                    <button type="button" className={paymentMethod === 'cash' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('cash')}>Наличными при получении</button>
+                    <button type="button" className={paymentMethod === 'card' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('card')}>Новой картой</button>
+                    <button type="button" className={paymentMethod === 'sbp' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('sbp')}>СБП</button>
+                  </div>
+                  <h2 className="checkout-products-title">Товары:</h2>
+                  <div className="checkout-products">
+                    {cart.map((id, index) => {
+                      const item = products.find(product => product.id === id) || products[0];
+                      return <div className="checkout-product" key={id + '-' + index}>
+                        <div className="checkout-product-art"><BatteryArt compact /></div>
+                        <div><strong>{formatPrice(item.price)}</strong><span>{item.title}</span></div>
+                      </div>;
+                    })}
+                  </div>
+                  <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
+                  <div className="checkout-buttons">
+                    <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')}><Icon name="close" />Отмена</button>
+                    <button type="submit" className="action-button dark-button"><Icon name="external" />Подтвердить заказ</button>
+                  </div>
+                </aside>
+              </form>
+            )}
+          </section>
+        )}
+
+        {page === 'order-success' && (
+          <section className="simple-screen">
+            <div className="simple-card success-card">
+              <div className="success-mark"><Icon name="check" /></div>
+              <p className="eyebrow">ЗАКАЗ ПРИНЯТ</p>
+              <h1>Спасибо за заказ!</h1>
+              <p>Номер заказа: <strong>№ {orderNumber}</strong></p>
+              <p>Данные заказа сохранены в демонстрационной сессии. Отправка на сервер и уведомление по e-mail будут подключены вместе с backend.</p>
+              <button className="action-button blue-button" onClick={() => setPage('home')}>Вернуться на главную</button>
+            </div>
+          </section>
+        )}
+
+        {page === 'auth' && (
+          <section className="auth-page">
+            <div className="auth-brand">бинот аккаунт</div>
+            <div className="auth-card">
+              <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по логину и паролю</button>
+              <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
+              <button className="auth-choice" onClick={() => toast('Вход через Google подключим после настройки OAuth на backend')}>Войти с Google</button>
+              <button className="auth-choice" onClick={() => toast('Вход через VK ID подключим после настройки OAuth на backend')}>Войти с VK ID</button>
+              <button className="auth-choice" onClick={() => toast('Вход через Yandex ID подключим после настройки OAuth на backend')}>Войти с Yandex ID</button>
+              <div className="auth-register"><span>Нет аккаунта?</span><button onClick={() => setPage('register')}>Зарегистрироваться</button></div>
+            </div>
+          </section>
+        )}
+
+        {page === 'login-email' && (
+          <section className="simple-screen">
+            <div className="simple-card">
+              <p className="eyebrow">БИНОТ АККАУНТ</p>
+              <h1>Вход по e-mail</h1>
+              <p>Укажите адрес электронной почты. Инструкции для входа появятся после подключения сервиса авторизации.</p>
+              <input type="email" placeholder="Электронная почта" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))} />
+              <button className="action-button blue-button" onClick={() => toast('Отправка кода будет доступна после подключения backend')}>Продолжить</button>
+              <button className="text-button" onClick={() => setPage('auth')}>Назад к способам входа</button>
+            </div>
+          </section>
+        )}
+
+        {page === 'register' && (
+          <section className="simple-screen">
+            <div className="simple-card">
+              <p className="eyebrow">БИНОТ АККАУНТ</p>
+              <h1>Регистрация</h1>
+              <p>Создание аккаунта будет подключено вместе с подтверждением электронной почты.</p>
+              <input placeholder="Имя и фамилия" autoComplete="name" />
+              <input type="email" placeholder="Электронная почта" autoComplete="email" />
+              <button className="action-button blue-button" onClick={() => toast('Регистрация станет доступна после подключения backend')}>Зарегистрироваться</button>
+              <button className="text-button" onClick={() => setPage('auth')}>Назад ко входу</button>
             </div>
           </section>
         )}
@@ -393,6 +511,7 @@ function App() {
               <input placeholder="Электронная почта" type="email" />
               <input placeholder="Пароль" type="password" />
               <button className="action-button blue-button" onClick={() => toast('Авторизация подключается на этапе backend')}>Продолжить</button>
+              <button className="text-button" onClick={() => setPage('auth')}>Назад к способам входа</button>
             </div>
           </section>
         )}
