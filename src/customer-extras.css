@@ -971,3 +971,35 @@
 .account-address-card .address-edit-button,
 .account-address-card .address-primary-button { background:#e8f2ff; color:#0375ff; }
 .account-address-card .address-delete-button { background:#ffe8e8; color:#e44; }
+
+
+/* Search results: keep the fixed action row from covering product information. */
+.search-results-page {
+  height: auto;
+  min-height: calc(100vh - 100px);
+  overflow: visible;
+  padding-bottom: 170px;
+}
+.search-results-page::after {
+  content: "";
+  position: fixed;
+  z-index: 13;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 150px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0), #fff 58%);
+}
+.search-results-page > .bottom-actions {
+  z-index: 15;
+}
+@media (max-width: 850px) {
+  .search-results-page {
+    min-height: calc(100svh - 76px);
+    padding-bottom: 120px;
+  }
+  .search-results-page::after {
+    height: 112px;
+  }
+}
