@@ -149,6 +149,18 @@ async function authenticate(ctx: Context): Promise<void> {
 function requirePermission(ctx: Context, permission: string) {
   if (!ctx.permissions?.has("*") && !ctx.permissions?.has(permission)) throw new HttpError(403, "FORBIDDEN", "Недостаточно прав");
 }
+async function requireCategoryPermission(ctx: Context, categoryId: string | null, permission: string) {
+  if (!categoryId || ctx.permissions?.has("*")) return requirePermission(ctx, permission);
+  const rules = await all<{effect:string}>(ctx.env.DB,
+    `SELECT cp.effect FROM category_permissions cp
+     JOIN user_roles ur ON ur.role_id=cp.role_id
+     JOIN permissions p ON p.id=cp.permission_id
+     WHERE ur.user_id=? AND cp.category_id=? AND p.code=?`,
+    ctx.user!.id, categoryId, permission);
+  if (rules.some(rule => rule.effect === "deny")) throw new HttpError(403,"CATEGORY_FORBIDDEN","Доступ к этой категории запрещён");
+  if (rules.some(rule => rule.effect === "allow")) return;
+  requirePermission(ctx, permission);
+}
 async function createSession(ctx: Context, userId: string) {
   const token = randomToken(32), timestamp = now();
   await run(ctx.env.DB, "INSERT INTO sessions (id_hash,user_id,expires_at,created_at,last_seen_at) VALUES (?,?,?,?,?)",
@@ -266,6 +278,7 @@ async function adminCreateProduct(ctx:Context){
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))fields.slug="Некорректный slug";
   if(!Number.isSafeInteger(price)||price<0)fields.priceKopecks="Цена должна быть целым числом копеек";
   if(Object.keys(fields).length)throw new HttpError(422,"VALIDATION_ERROR","Проверьте товар",fields);
+  await requireCategoryPermission(ctx,categoryId,"products.create");
   const productId=id(),timestamp=now();
   try{await run(ctx.env.DB,
     "INSERT INTO products (id,sku,name,slug,description,brand_id,category_id,price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
@@ -277,8 +290,10 @@ async function adminCreateProduct(ctx:Context){
 async function adminUpdateProduct(ctx:Context,productId:string){
   await requireAdmin(ctx,"products.update");
   const body=await bodyJson(ctx.request);
-  const existing=await first<{id:string}>(ctx.env.DB,"SELECT id FROM products WHERE id=?",productId);
+  const existing=await first<{id:string;category_id:string|null}>(ctx.env.DB,"SELECT id,category_id FROM products WHERE id=?",productId);
   if(!existing)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
+  const nextCategory=body.categoryId===undefined?existing.category_id:(asString(body.categoryId)||null);
+  await requireCategoryPermission(ctx,nextCategory,"products.update");
   const allowed=new Set(["name","slug","description","brandId","categoryId","priceKopecks","oldPriceKopecks","status","isFeatured"]);
   const fields=Object.keys(body).filter(k=>allowed.has(k));
   if(!fields.length)throw new HttpError(422,"EMPTY_UPDATE","Нет полей для изменения");
@@ -415,6 +430,7 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/auth/login"&&method==="POST")return login(ctx);
   if(path==="/auth/me"&&method==="GET")return me(ctx);
   if(path==="/auth/logout"&&method==="POST")return logout(ctx);
+  if(/^\\/auth\\/oauth\\/(yandex|vk)\\/(start|callback)$/.test(path))throw new HttpError(503,"OAUTH_NOT_CONFIGURED","OAuth-провайдер будет включён после добавления Client ID и секретов в Cloudflare");
   if(path==="/auth/verification/send"||path==="/auth/verification/confirm"||path==="/auth/password/forgot"||path==="/auth/password/reset"){
     throw new HttpError(503,"AUTH_DELIVERY_NOT_CONFIGURED","Подтверждение email и восстановление пароля будут включены после подключения почтового провайдера");
   }
