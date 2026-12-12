@@ -43,7 +43,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
 - A shipment record is created when an order is marked shipped; carrier/tracking values are optional metadata only, not a courier integration.
 - Payment webhook contract is provider-neutral and fails closed unless PAYMENT_WEBHOOK_PROVIDER and a 32+ character PAYMENT_WEBHOOK_SECRET are configured. It verifies HMAC-SHA-256 over the exact raw request body (X-Binote-Signature: sha256=<hex>), checks amount/currency, deduplicates provider event IDs, and applies idempotent payment state changes.
-- A successful payment event consumes reserved stock and records sale movements; failed/cancelled events do not confirm orders.
+- A successful payment event consumes reserved stock and records sale movements in one guarded D1 batch. Every inventory decrement, reservation transition and ledger write is chained to the preceding successful write; a failed guard deliberately aborts the batch so payment state, event deduplication and stock changes roll back together. Duplicate provider event IDs are acknowledged without reprocessing.
 - No payment session creation, hosted checkout, acquiring, SBP, refund provider, fiscal receipt or reconciliation adapter is connected. Do not configure the generic webhook contract as a substitute for a real provider adapter.
 - Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Refunds are deliberately not automatic and are not implemented.
 - In-app notifications are available to customers for payment, order and return events.
