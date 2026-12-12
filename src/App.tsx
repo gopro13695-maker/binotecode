@@ -41,7 +41,7 @@ const catalogCategories = [
 
 type ProductSpec = { label: string; value: string };
 type CatalogProduct = {
-  id: number;
+  id: string | number;
   title: string;
   brand: string;
   category: string;
@@ -110,7 +110,7 @@ function pageFromPath(pathname: string): Page {
   return routes[path] || 'not-found';
 }
 
-function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
+function routeForPage(page: Page, category: string, brand: string, productId: string | number, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
   if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
   if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
   if (page === 'product') return '/product/' + productId;
@@ -263,8 +263,8 @@ function App() {
   const initialUrl = new URL(window.location.href);
   const initialOrderId = initialUrl.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
   const initialPaymentReturn = initialUrl.searchParams.get('payment') === 'return';
-  const initialProductId = Number(initialUrl.pathname.match(/^\/product\/(\d+)$/)?.[1] || 1);
-  const initialProduct = products.find(item => item.id === initialProductId) || products[0];
+  const initialProductId = initialUrl.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '1';
+  const initialProduct = products.find(item => String(item.id) === initialProductId) || products[0];
   const initialCategory = initialUrl.searchParams.get('category') || initialProduct.category || 'Аккумуляторы';
   const initialBrand = initialUrl.searchParams.get('brand') || initialProduct.brand || 'Acer';
   const requestedTab = initialUrl.searchParams.get('tab') as AccountTab | null;
@@ -274,9 +274,17 @@ function App() {
   const [category, setCategory] = useState(initialCategory);
   const [brand, setBrand] = useState(initialBrand);
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct>(initialProduct);
-  const [cart, setCart] = useState<number[]>(() => readStoredIds('binote-cart-v1'));
-  const [favorites, setFavorites] = useState<number[]>(() => readStoredIds('binote-favorites-v1'));
-  const [compare, setCompare] = useState<number[]>(() => readStoredIds('binote-compare-v1'));
+  const [cart, setCart] = useState<Array<string | number>>([]);
+  const [serverCartLines, setServerCartLines] = useState<Array<Record<string, any>>>([]);
+  const [cartBusy, setCartBusy] = useState(false);
+  const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
+  const [serverCategories, setServerCategories] = useState<Array<{id:string;name:string;parent_id?:string|null}>>([]);
+  const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const [productVariants, setProductVariants] = useState<Array<Record<string, any>>>([]);
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [favorites, setFavorites] = useState<Array<string | number>>(() => readStoredIds('binote-favorites-v1'));
+  const [compare, setCompare] = useState<Array<string | number>>(() => readStoredIds('binote-compare-v1'));
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -319,6 +327,42 @@ function App() {
   const [showAddressForm, setShowAddressForm] = useState(false);
 
   useEffect(() => {
+    let active = true;
+    setCatalogLoading(true);
+    Promise.all([
+      apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
+      apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1')
+    ]).then(([categoryResult, productResult]) => {
+      if (!active) return;
+      setServerCategories(categoryResult.items.map(item => ({id:String(item.id),name:String(item.name),parent_id:item.parent_id ? String(item.parent_id) : null})));
+      const artFor = (name:string) => {
+        const value=name.toLowerCase();
+        if(value.includes('аккумулятор')||value.includes('батар'))return 'batteries';
+        if(value.includes('материн'))return 'boards';
+        if(value.includes('клавиатур'))return 'keyboards';
+        if(value.includes('вентилятор')||value.includes('кулер')||value.includes('охлажд'))return 'cooling';
+        if(value.includes('шлейф'))return 'cables';
+        if(value.includes('корпус'))return 'cases';
+        if(value.includes('питан'))return 'power';
+        if(value.includes('экран')||value.includes('матриц'))return 'screens';
+        return 'cases';
+      };
+      const mapped = productResult.items.map(item => {
+        const cat=String(item.category_name || 'Запчасти');
+        const sku=String(item.sku || '');
+        return {id:String(item.id),title:String(item.name),brand:String(item.brand_name || 'Без бренда'),category:cat,price:Number(item.price_kopecks || 0)/100,article:sku,capacity:'—',voltage:'—',art:artFor(cat),specs:[{label:'Артикул',value:sku}]};
+      });
+      setCatalogProducts(mapped);
+      setCatalogError('');
+      if(mapped.length && !mapped.some(item=>String(item.id)===String(selectedProduct.id))) setSelectedProduct(mapped[0]);
+      if(mapped.length && !categoryResult.items.some(item=>item.name===category)) setCategory(mapped[0].category);
+    }).catch(error => {
+      if (active) setCatalogError(error instanceof Error ? error.message : 'Не удалось загрузить каталог');
+    }).finally(() => { if(active)setCatalogLoading(false); });
+    return () => {active=false;};
+  }, []);
+
+  useEffect(() => {
     if (!authToken) return;
     let active = true;
     apiRequest<{user:{id:string;email:string;fullName:string}}>('/auth/me')
@@ -339,11 +383,24 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!authToken) { setServerCartLines([]); setCart([]); return; }
+    let active = true;
+    apiRequest<{items:Array<Record<string,any>>}>('/cart')
+      .then(result => {
+        if (!active) return;
+        setServerCartLines(result.items);
+        setCart(result.items.flatMap(item => Array.from({length:Number(item.quantity)||0},()=>String(item.product_id))));
+      })
+      .catch(error => { if(active) toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); });
+    return () => {active=false;};
+  }, [authToken]);
+
+  useEffect(() => {
     if (page !== 'checkout' || !authToken) { setServerCartCount(null); return; }
     let active = true;
     setServerCartLoading(true);
     apiRequest<{items:Array<unknown>}>('/cart')
-      .then(result => { if (active) setServerCartCount(result.items.length); })
+      .then(result => { if (active) setServerCartCount(result.items.reduce((sum,item:any)=>sum+Number(item.quantity||0),0)); })
       .catch(error => { if (active) { setServerCartCount(0); toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); } })
       .finally(() => { if (active) setServerCartLoading(false); });
     return () => { active = false; };
@@ -450,8 +507,8 @@ function App() {
       const orderIdFromPath = url.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
       setActiveOrderId(orderIdFromPath);
       setPaymentReturn(url.searchParams.get('payment') === 'return');
-      const productId = Number(url.pathname.match(/^\/product\/(\d+)$/)?.[1] || 0);
-      const product = products.find(item => item.id === productId);
+      const productId = url.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '';
+      const product = catalogProducts.find(item => String(item.id) === productId);
       if (product) {
         setSelectedProduct(product);
         setCategory(product.category);
@@ -460,11 +517,7 @@ function App() {
     };
     window.addEventListener('popstate', syncFromHistory);
     return () => window.removeEventListener('popstate', syncFromHistory);
-  }, []);
-
-  useEffect(() => {
-    try { window.localStorage.setItem('binote-cart-v1', JSON.stringify(cart)); } catch { /* Storage is optional. */ }
-  }, [cart]);
+  }, [catalogProducts]);
   useEffect(() => {
     try { window.localStorage.setItem('binote-favorites-v1', JSON.stringify(favorites)); } catch { /* Storage is optional. */ }
   }, [favorites]);
@@ -473,7 +526,7 @@ function App() {
   }, [compare]);
 
   const visibleProducts = useMemo(() => {
-    let list = products.filter(item =>
+    let list = catalogProducts.filter(item =>
       (page === 'search' || (item.category === category && item.brand === brand)) &&
       (item.title + ' ' + item.article + ' ' + item.brand + ' ' + item.category).toLowerCase().includes(query.trim().toLowerCase())
     );
@@ -487,19 +540,19 @@ function App() {
   }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
 
   const categoryBrands = useMemo(() => {
-    const brands = Array.from(new Set(products.filter(item => item.category === category).map(item => item.brand)));
+    const brands = Array.from(new Set(catalogProducts.filter(item => item.category === category).map(item => item.brand)));
     if (category === 'Аккумуляторы') {
       const order = ['Acer', 'Apple', 'Dell', 'Honor', 'Lenovo', 'Toshiba', 'Panasonic', 'Sony', 'MSI', 'DNS', 'Samsung', 'LG', 'Xiaomi', 'Fujitsu Siemens', 'Clevo'];
       return brands.sort((a, b) => order.indexOf(a) - order.indexOf(b));
     }
     return brands.sort((a, b) => a.localeCompare(b, 'ru'));
-  }, [category]);
+  }, [category, catalogProducts]);
 
-  const comparedProducts = compare.map(id => products.find(item => item.id === id)).filter((item): item is CatalogProduct => Boolean(item));
+  const comparedProducts = compare.map(id => catalogProducts.find(item => String(item.id) === String(id))).filter((item): item is CatalogProduct => Boolean(item));
   const comparisonRows = Array.from(new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Артикул'))));
   const comparisonRowsWithPrice = ['Цена', ...comparisonRows];
   const comparisonRowsData = comparisonRowsWithPrice.map(label => ({ label }));
-  const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
+  const cartTotal = serverCartLines.reduce((sum,item) => sum + Number(item.price_kopecks || 0) * Number(item.quantity || 0) / 100, 0);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
 
   function toast(message: string) {
@@ -515,7 +568,7 @@ function App() {
 
   function openCategory(name: string) {
     setCategory(name);
-    setBrand(products.find(item => item.category === name)?.brand || 'Acer');
+    setBrand(catalogProducts.find(item => item.category === name)?.brand || '');
     setPage('catalog');
   }
 
@@ -524,23 +577,40 @@ function App() {
     setPage('products');
   }
 
-  function addToCart(id: number) {
-    setCart(current => [...current, id]);
-    toast('Товар добавлен в корзину');
+  async function addToCart(productId: string | number) {
+    if (!authToken || !signedIn) { setPage('auth'); toast('Войдите в аккаунт, чтобы добавить товар в корзину'); return; }
+    if (cartBusy) return;
+    setCartBusy(true);
+    try {
+      const result = await apiRequest<{items:Array<Record<string,any>>}>('/cart/items',{method:'POST',body:JSON.stringify({productId:String(productId),variantId:selectedVariantId || undefined,quantity:1})});
+      setServerCartLines(result.items);
+      setCart(result.items.flatMap(item => Array.from({length:Number(item.quantity)||0},()=>String(item.product_id))));
+      toast('Товар добавлен в корзину');
+    } catch(error) { toast(error instanceof Error ? error.message : 'Не удалось добавить товар'); }
+    finally {setCartBusy(false);}
   }
 
-  function toggleFavorite(id: number) {
+  function toggleFavorite(id: string | number) {
     setFavorites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
-  function toggleCompare(id: number) {
+  function toggleCompare(id: string | number) {
     setCompare(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
-  function chooseProduct(id: number) {
-    const item = products.find(product => product.id === id) || products[0];
+  async function chooseProduct(id: string | number) {
+    const item = catalogProducts.find(product => String(product.id) === String(id));
+    if (!item) return;
     setSelectedProduct(item);
+    setSelectedVariantId('');
+    setProductVariants([]);
     setPage('product');
+    try {
+      const detail = await apiRequest<{product:Record<string,any>;attributes:Array<Record<string,any>>;variants:Array<Record<string,any>>}>('/products/'+encodeURIComponent(String(id)));
+      setProductVariants(detail.variants || []);
+      const specs=[{label:'Артикул',value:String(detail.product.sku || item.article)},...(detail.attributes||[]).map(attr=>({label:String(attr.name),value:String(attr.value)+(attr.unit?' '+attr.unit:'')}))];
+      setSelectedProduct({...item,specs,price:Number(detail.product.price_kopecks || item.price*100)/100,article:String(detail.product.sku || item.article)});
+    } catch(error) { toast(error instanceof Error ? error.message : 'Не удалось загрузить характеристики товара'); }
   }
 
   async function finishSignIn() {
@@ -608,7 +678,7 @@ function App() {
     setPage('account');
   }
 
-  const totalUnits = cart.length;
+  const totalUnits = serverCartLines.reduce((sum,item)=>sum+Number(item.quantity||0),0);
 
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
@@ -767,7 +837,7 @@ function App() {
               <div className="cart-layout">
                 <div className="cart-products">
                   {cart.map((id, index) => {
-                    const item = products.find(product => product.id === id) || products[0];
+                    const item = catalogProducts.find(product => String(product.id) === String(id));
                     return (
                       <article className="cart-product" key={index}>
                         <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
