@@ -529,11 +529,63 @@ function App() {
     setPage('product');
   }
 
-  function finishSignIn() {
-    setSignedIn(true);
-    setAccountTab('overview');
-    setPage('account');
-    toast('Вход выполнен в демонстрационном режиме');
+  async function finishSignIn() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      const result = await apiRequest<{user:{id:string;email:string;fullName:string};accessToken:string}>('/auth/login', {
+        method:'POST', body:JSON.stringify({email:authLogin.trim(),password:authPassword})
+      });
+      setAccessToken(result.accessToken);
+      setAuthToken(result.accessToken);
+      setSignedIn(true);
+      const names = result.user.fullName.trim().split(/\\s+/);
+      setProfileData(current => ({...current,firstName:names[0] || '',lastName:names.slice(1).join(' '),email:result.user.email || ''}));
+      setAccountTab('overview');
+      setPage('account');
+      toast('Вы вошли в аккаунт');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Не удалось войти');
+    } finally { setAuthBusy(false); }
+  }
+
+  async function registerAccount() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      const result = await apiRequest<{user:{id:string;email:string;fullName:string};accessToken:string}>('/auth/register', {
+        method:'POST', body:JSON.stringify({email:checkoutData.email.trim(),password:authPassword,fullName:authName.trim()})
+      });
+      setAccessToken(result.accessToken);
+      setAuthToken(result.accessToken);
+      setSignedIn(true);
+      const names = result.user.fullName.trim().split(/\\s+/);
+      setProfileData(current => ({...current,firstName:names[0] || '',lastName:names.slice(1).join(' '),email:result.user.email || ''}));
+      setAccountTab('overview');
+      setPage('account');
+      toast('Аккаунт создан');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Не удалось зарегистрироваться');
+    } finally { setAuthBusy(false); }
+  }
+
+  async function startOrderPayment(orderId: string) {
+    if (!orderId) return;
+    try {
+      const result = await apiRequest<{confirmationUrl:string}>('/orders/' + encodeURIComponent(orderId) + '/payment', {method:'POST'});
+      if (!result.confirmationUrl || !result.confirmationUrl.startsWith('https://')) throw new Error('Платёжная ссылка недоступна');
+      window.location.assign(result.confirmationUrl);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Не удалось создать платёж');
+    }
+  }
+
+  async function logout() {
+    try { await apiRequest('/auth/logout', {method:'POST'}); } catch { /* Local logout still completes. */ }
+    clearAccessToken();
+    setAuthToken(null);
+    setSignedIn(false);
+    setPage('home');
   }
 
   function goToAccount(tab: AccountTab) {
