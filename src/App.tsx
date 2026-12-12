@@ -363,7 +363,7 @@ function App() {
   }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
 
   const categoryBrands = useMemo(
-    () => brands.filter(name => products.some(item => item.category === category && item.brand === name)),
+    () => Array.from(new Set(products.filter(item => item.category === category).map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')),
     [category]
   );
 
