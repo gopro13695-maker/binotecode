@@ -571,3 +571,5 @@ main { min-height: calc(100vh - 100px); }
   .feedback-modal textarea{height:100px}
   .account-auth-screen{min-height:calc(100vh - 76px)}
 }
+
+.consent-link{border:0;background:transparent;padding:0;color:#0375ff;font:inherit;font-weight:800;text-decoration:underline;cursor:pointer}
