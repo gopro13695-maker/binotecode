@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { apiRequest } from './api';
 import './admin.css';
 
-type Section = 'home' | 'employees' | 'analytics' | 'buyers' | 'orders' | 'content' | 'settings' | 'keys' | 'profile';
+type Section = 'home' | 'products' | 'employees' | 'analytics' | 'buyers' | 'orders' | 'content' | 'settings' | 'keys' | 'profile';
 type Employee = { id:number; name:string; email:string; role:string; active:boolean; last:string };
 type Buyer = { id:number; name:string; email:string; orders:number; spent:string; last:string; segment:'Новый'|'Повторный' };
 type Order = { id:number; customer:string; email:string; date:string; items:number; amount:string; payment:string; status:'Новый'|'В обработке'|'Завершён'|'Отменён' };
 type ContentPage = { id:number; name:string; path:string; kind:string; updated:string; status:'Опубликована'|'Черновик' };
 
 const navigation: {id:Section; label:string}[] = [
-  {id:'home',label:'Главная'}, {id:'employees',label:'Сотрудники'}, {id:'analytics',label:'Аналитика'},
+  {id:'home',label:'Главная'}, {id:'products',label:'Товары и склад'}, {id:'employees',label:'Сотрудники'}, {id:'analytics',label:'Аналитика'},
   {id:'buyers',label:'Покупатели'}, {id:'orders',label:'Заказы'}, {id:'content',label:'Контент'},
   {id:'settings',label:'Настройки'}
 ];
@@ -60,8 +61,23 @@ function Status({value}:{value:string}) {
   return <span className={'admin-status '+cls}>{value}</span>;
 }
 
-export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>void; previewMode?:boolean}) {
+export default function AdminPanel({onExit, previewMode = false, accessToken = null}:{onExit:()=>void; previewMode?:boolean; accessToken?:string|null}) {
   const [authorized,setAuthorized]=useState(previewMode);
+  const [adminPermissions,setAdminPermissions]=useState<string[]>([]);
+  const [catalogRows,setCatalogRows]=useState<Array<Record<string,any>>>([]);
+  const [catalogCategories,setCatalogCategories]=useState<Array<Record<string,any>>>([]);
+  const [catalogBrands,setCatalogBrands]=useState<Array<Record<string,any>>>([]);
+  const [warehouses,setWarehouses]=useState<Array<Record<string,any>>>([]);
+  const [productName,setProductName]=useState('');
+  const [productSku,setProductSku]=useState('');
+  const [productPrice,setProductPrice]=useState('');
+  const [productCategory,setProductCategory]=useState('');
+  const [productBrand,setProductBrand]=useState('');
+  const [productStock,setProductStock]=useState('0');
+  const [brandName,setBrandName]=useState('');
+  const [brandSlug,setBrandSlug]=useState('');
+  const [catalogBusy,setCatalogBusy]=useState(false);
+  const [catalogMessage,setCatalogMessage]=useState('');
   const [accessKey,setAccessKey]=useState('');
   const [keyError,setKeyError]=useState('');
   const [section,setSection]=useState<Section>('home');
@@ -87,6 +103,75 @@ export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>voi
   const [saved,setSaved]=useState(false);
   const [range,setRange]=useState('30 дней');
   const [settings,setSettings]=useState({store:'Бинот',domain:'binote.ru',language:'Русский',currency:'RUB · ₽',phone:'',email:'',address:''});
+
+  useEffect(()=>{
+    if(previewMode)return;
+    if(!accessToken){setAuthorized(false);setKeyError('Войдите в аккаунт администратора.');return;}
+    let active=true;
+    apiRequest<{permissions:string[]}>('/auth/me').then(result=>{
+      if(!active)return;
+      setAdminPermissions(result.permissions||[]);
+      const allowed=(result.permissions||[]).some(code=>['products.create','products.update','inventory.view','inventory.receive'].includes(code));
+      setAuthorized(allowed);
+      if(!allowed)setKeyError('У этой учётной записи нет прав на управление каталогом и складом.');
+    }).catch(error=>{if(active){setAuthorized(false);setKeyError(error instanceof Error?error.message:'Не удалось проверить права доступа.');}});
+    return ()=>{active=false;};
+  },[accessToken,previewMode]);
+
+  useEffect(()=>{
+    if(!authorized||previewMode)return;
+    let active=true;
+    Promise.all([
+      apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
+      apiRequest<{items:Array<Record<string,any>>}>('/catalog/brands'),
+      apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1'),
+      apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses')
+    ]).then(([cats,brands,products,stockrooms])=>{
+      if(!active)return;
+      setCatalogCategories(cats.items||[]);
+      setCatalogBrands(brands.items||[]);
+      setCatalogRows(products.items||[]);
+      setWarehouses(stockrooms.items||[]);
+      if(!productCategory&&cats.items?.[0]?.id)setProductCategory(String(cats.items[0].id));
+    }).catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить каталог и склад');});
+    return ()=>{active=false;};
+  },[authorized,previewMode]);
+
+  async function reloadAdminCatalog(){
+    const [cats,brands,products,stockrooms]=await Promise.all([
+      apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
+      apiRequest<{items:Array<Record<string,any>>}>('/catalog/brands'),
+      apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1'),
+      apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses')
+    ]);
+    setCatalogCategories(cats.items||[]);setCatalogBrands(brands.items||[]);setCatalogRows(products.items||[]);setWarehouses(stockrooms.items||[]);
+  }
+  async function createCatalogProduct(){
+    if(catalogBusy)return;
+    const price=Number(productPrice.replace(',','.')),stock=Number(productStock);
+    if(productName.trim().length<2||!/^[A-Za-z0-9._-]{2,64}$/.test(productSku.trim())||!Number.isFinite(price)||price<0||!productCategory||!Number.isInteger(stock)||stock<0){
+      setCatalogMessage('Проверьте название, SKU, цену, категорию и начальный остаток.');return;
+    }
+    if(!warehouses[0]?.id){setCatalogMessage('Не найден активный склад.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      const slug=productSku.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+      const created=await apiRequest<{id:string}>('/admin/products',{method:'POST',body:JSON.stringify({name:productName.trim(),sku:productSku.trim().toUpperCase(),slug,description:'',categoryId:productCategory,brandId:productBrand||null,priceKopecks:Math.round(price*100),status:'active'})});
+      if(stock>0)await apiRequest('/admin/inventory/movements',{method:'POST',body:JSON.stringify({type:'receipt',productId:created.id,warehouseId:String(warehouses[0].id),quantity:stock,comment:'Первичная приёмка товара'})});
+      setProductName('');setProductSku('');setProductPrice('');setProductStock('0');setCatalogMessage(stock>0?'Товар создан и поставлен на склад.':'Товар создан. Добавьте остаток перед продажей.');
+      await reloadAdminCatalog();
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать товар.');}
+    finally{setCatalogBusy(false);}
+  }
+  async function createCatalogBrand(){
+    if(catalogBusy)return;
+    const name=brandName.trim(),slug=brandSlug.trim().toLowerCase();
+    if(name.length<2||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)){setCatalogMessage('Укажите название бренда и латинский slug.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{await apiRequest('/admin/brands',{method:'POST',body:JSON.stringify({name,slug})});setBrandName('');setBrandSlug('');setCatalogMessage('Бренд добавлен.');await reloadAdminCatalog();}
+    catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать бренд.');}
+    finally{setCatalogBusy(false);}
+  }
 
   const filteredEmployees=useMemo(()=>employees.filter(e=>
     (e.name+' '+e.email).toLowerCase().includes(search.toLowerCase()) &&
@@ -130,6 +215,42 @@ export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>voi
       {navigation.map(item=><button key={item.id} className={section===item.id?'selected':''} onClick={()=>{setSection(item.id);setSearch('');setStaffManagement(false);}}>{item.label}</button>)}
     </aside>
     <main className="admin-content">
+      {section==='products'&&<section className="admin-catalog-section">
+        <div className="admin-heading"><div><h1>Товары и склад</h1><p>Публикация товаров, SKU и начальная приёмка на московский склад</p></div></div>
+        {previewMode?<p className="admin-preview-banner">В предпросмотре управление каталогом отключено.</p>:<>
+          {catalogMessage&&<p className="admin-catalog-message">{catalogMessage}</p>}
+          <div className="admin-catalog-grid">
+            <form className="admin-catalog-card" onSubmit={event=>{event.preventDefault();void createCatalogProduct();}}>
+              <h2>Новый товар</h2>
+              <label>Название товара<input value={productName} onChange={e=>setProductName(e.target.value)} required minLength={2} placeholder="Например, аккумулятор для ноутбука"/></label>
+              <label>Артикул / SKU<input value={productSku} onChange={e=>setProductSku(e.target.value.toUpperCase())} required placeholder="BT-AC-052"/></label>
+              <label>Цена, ₽<input inputMode="decimal" value={productPrice} onChange={e=>setProductPrice(e.target.value)} required placeholder="5490"/></label>
+              <label>Категория<select value={productCategory} onChange={e=>setProductCategory(e.target.value)} required><option value="">Выберите категорию</option>{catalogCategories.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+              <label>Бренд<select value={productBrand} onChange={e=>setProductBrand(e.target.value)}><option value="">Без бренда</option>{catalogBrands.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+              <label>Начальный остаток, шт.<input type="number" min="0" step="1" value={productStock} onChange={e=>setProductStock(e.target.value)}/></label>
+              <button className="admin-light-button" type="submit" disabled={catalogBusy}>{catalogBusy?'Сохраняем…':'Создать товар и принять на склад'}</button>
+              <small>Цена хранится в копейках. Начальный остаток записывается отдельным движением склада.</small>
+            </form>
+            <div className="admin-catalog-card">
+              <h2>Добавить бренд</h2>
+              <label>Название бренда<input value={brandName} onChange={e=>setBrandName(e.target.value)} placeholder="Acer"/></label>
+              <label>Slug латиницей<input value={brandSlug} onChange={e=>setBrandSlug(e.target.value)} placeholder="acer"/></label>
+              <button className="admin-outline-button" disabled={catalogBusy} onClick={()=>void createCatalogBrand()}>Добавить бренд</button>
+              <h3>Активные бренды</h3>
+              <div className="admin-catalog-tags">{catalogBrands.map(item=><span key={String(item.id)}>{String(item.name)}</span>)}</div>
+            </div>
+          </div>
+          <div className="admin-catalog-card admin-catalog-list">
+            <h2>Опубликованные товары</h2>
+            <div className="admin-catalog-table">
+              <div className="admin-catalog-row admin-catalog-head"><span>Товар</span><span>SKU</span><span>Категория</span><span>Цена</span><span>Остаток</span></div>
+              {catalogRows.map(item=><div className="admin-catalog-row" key={String(item.id)}><span><b>{String(item.name)}</b><small>{String(item.brand_name||'Без бренда')}</small></span><span>{String(item.sku)}</span><span>{String(item.category_name||'—')}</span><span>{(Number(item.price_kopecks||0)/100).toLocaleString('ru-RU')} ₽</span><span>{Number(item.available_quantity||0)} шт.</span></div>)}
+              {catalogRows.length===0&&<p className="admin-empty">Пока нет опубликованных товаров.</p>}
+            </div>
+            <small>Склад: {warehouses.map(item=>String(item.name)).join(', ')||'не настроен'}. Остатки обновляются через журнал складских движений.</small>
+          </div>
+        </>}
+      </section>}
       {section==='home'&&<section>
         <div className="admin-heading"><div><h1>Главная</h1><p>Обзор работы магазина</p></div></div>
         <div className="admin-dashboard-grid">
