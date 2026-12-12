@@ -93,7 +93,7 @@ const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 
 
 function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, '') || '/';
-  if (/^\/product\/\d+$/.test(path)) return 'product';
+  const productMatch = path.match(/^\/product\/(\d+)$/);\n  if (productMatch) return products.some(item => item.id === Number(productMatch[1])) ? 'product' : 'not-found';
   if (path.startsWith('/admin-preview')) return 'admin-preview';
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
   const routes: Record<string, Page> = {
