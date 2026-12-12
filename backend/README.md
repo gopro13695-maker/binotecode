@@ -40,18 +40,22 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Expiry processing is batched in D1; reservation rows are transitioned from active only once, so repeated scheduled invocations do not release the same quantity twice.
 
 ### Orders, payments and fulfilment foundations
+- A YooKassa hosted-checkout adapter is implemented behind Worker secrets: `PAYMENT_PROVIDER=yookassa`, `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, and `PUBLIC_APP_URL`. Authenticated customers can start payment with `POST /api/v1/orders/:id/payment`; amount and order metadata are read from D1, the redirect URL is returned by YooKassa, and a stable internal idempotency key prevents duplicate provider payments. The adapter fails closed until credentials and an HTTPS public app URL are configured.
+- YooKassa notifications are not trusted as signed HMAC payloads: the handler reads the notification object ID, fetches the authoritative payment from YooKassa API using merchant credentials, verifies order metadata, amount and currency, then delegates to the atomic payment state/stock transaction. Configure `payment.succeeded` and `payment.canceled` notifications in the YooKassa merchant cabinet to `/api/v1/payments/webhook/yookassa`.
 - Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
 - A shipment record is created when an order is marked shipped; carrier/tracking values are optional metadata only, not a courier integration.
 - Payment webhook contract is provider-neutral and fails closed unless PAYMENT_WEBHOOK_PROVIDER and a 32+ character PAYMENT_WEBHOOK_SECRET are configured. It verifies HMAC-SHA-256 over the exact raw request body (X-Binote-Signature: sha256=<hex>), checks amount/currency, deduplicates provider event IDs, and applies idempotent payment state changes.
 - Order-status changes and return review/receipt use compare-and-set state transitions; history, notifications, shipments and inventory ledger rows are gated on the successful transition in the same D1 batch. A repeated return-receipt request cannot increase stock twice.
 - A successful payment event consumes reserved stock and records sale movements in one guarded D1 batch. Every inventory decrement, reservation transition and ledger write is chained to the preceding successful write; a failed guard deliberately aborts the batch so payment state, event deduplication and stock changes roll back together. Duplicate provider event IDs are acknowledged without reprocessing.
-- No payment session creation, hosted checkout, acquiring, SBP, refund provider, fiscal receipt or reconciliation adapter is connected. Do not configure the generic webhook contract as a substitute for a real provider adapter.
+- YooKassa hosted checkout adapter is implemented but not enabled until the merchant account is approved and its Worker secrets are configured. SBP availability depends on the merchant contract and payment methods enabled in the YooKassa cabinet. Provider refunds, fiscal receipt/54-ФЗ integration and reconciliation remain unimplemented.
 - Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Review and receipt transitions use conditional state updates inside the same D1 batch; repeated or concurrent receipt requests cannot add the same returned quantity twice. Refunds are deliberately not automatic and are not implemented.
 - In-app notifications are available to customers for payment, order and return events.
 
 ## API routes
 
 - `POST /api/v1/auth/register`
+- `POST /api/v1/orders/:id/payment` (YooKassa hosted checkout; disabled until provider secrets are configured)
+- `POST /api/v1/payments/webhook/yookassa` (authoritative provider API verification)
 - `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
@@ -77,7 +81,7 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
-- Payment-provider session creation/acquiring (cards and SBP), provider-specific signature adapters, refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
+- YooKassa hosted payment session creation is implemented but disabled until credentials are configured. Provider refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
 - Returns intake and warehouse receipt are implemented separately from any financial refund. No automatic or manual provider refund endpoint is exposed.
 - R2 media upload, CSV/XLSX import/export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
