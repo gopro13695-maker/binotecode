@@ -17,7 +17,7 @@ body { margin: 0; min-width: 320px; }
 button, input, select { font: inherit; }
 button { cursor: pointer; color: inherit; }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #0375ff55; outline-offset: 3px; }
-.app-shell { min-height: 100vh; padding-bottom: 0; overflow: hidden; }
+.app-shell { min-height: 100vh; padding-bottom: 0; overflow-x: hidden; }
 .site-header {
   height: 100px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 30px; gap: 30px; background: #fff; position: relative; z-index: 20;
@@ -442,4 +442,132 @@ main { min-height: calc(100vh - 100px); }
   .auth-choice { min-height: 54px; font-size: 14px; border-radius: 12px; }
   .auth-register { grid-template-columns: 1fr; font-size: 14px; padding-top: 24px; }
   .auth-register button { min-height: 54px; font-size: 14px; }
+}
+
+
+/* Information pages: contacts, returns and legal documents */
+.auth-page{min-height:calc(100vh - 100px);padding:40px 20px;align-content:center}
+.auth-brand{display:none}
+.auth-admin-link{margin-top:20px}
+.info-page{min-height:calc(100vh - 100px);padding:12px 30px 125px;position:relative}
+.info-page>h1{font-size:clamp(34px,4vw,48px);letter-spacing:-.05em;line-height:1;margin:0 0 28px}
+.contacts-layout{display:grid;grid-template-columns:minmax(320px,.78fr) minmax(0,1.28fr);gap:20px;min-height:610px}
+.info-outline-card{border:1.5px solid #1e1e1e;border-radius:26px;padding:24px;background:#fff;min-width:0}
+.info-outline-card h2{font-size:19px;margin:0 0 8px;line-height:1.15}
+.info-outline-card p{font-size:13px;line-height:1.35;color:#555;margin:0 0 16px}
+.contacts-details{display:flex;flex-direction:column;gap:14px}
+.contacts-details>p{margin:0 0 4px}
+.contacts-details>div{display:flex;flex-direction:column;gap:4px;padding-bottom:13px;border-bottom:1px solid #e8e8e8}
+.contacts-details>div:last-child{border:0;padding:0}
+.contacts-details small{color:#888;font-size:12px}
+.contacts-details a,.contacts-details b{font-size:16px;font-weight:800;color:#1e1e1e;text-decoration:none}
+.contacts-details a:nth-child(2){color:#0375ff}
+.contacts-details span{font-size:12px;color:#777}
+.contacts-right{display:flex;flex-direction:column;gap:16px}
+.contacts-map-card{flex:1;display:flex;flex-direction:column;gap:5px}
+.contacts-map-card>small{font-size:11px;color:#777}
+.schematic-map{height:310px;position:relative;margin-top:20px;overflow:hidden;border-radius:15px;background:#f2f4f3}
+.map-block{position:absolute;background:#dfe8e5;border-radius:10px;height:20%;width:23%}
+.map-block-a{top:12%;left:3%}
+.map-block-b{top:12%;left:39%;width:26%}
+.map-block-c{top:12%;right:3%}
+.map-road{position:absolute;background:#fff;border:1px solid #e6e9e7}
+.road-horizontal{top:46%;left:-5%;width:110%;height:18px;transform:rotate(-1deg)}
+.road-horizontal.road-second{top:78%;height:13px;transform:rotate(0deg)}
+.road-vertical{top:-10%;left:32%;width:18px;height:125%;transform:rotate(2deg)}
+.road-vertical.road-second{left:73%;width:14px;transform:rotate(-1deg)}
+.map-pin{position:absolute;z-index:2;left:48%;top:40%;width:42px;height:42px;border-radius:50%;background:#0375ff;color:#fff;display:grid;place-items:center;box-shadow:0 4px 12px #0375ff55}
+.map-pin svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2}
+.map-caption{position:absolute;z-index:3;left:54%;top:45%;background:#fff;border-radius:8px;padding:9px 13px;font-size:11px;font-weight:800;box-shadow:0 4px 18px #0001}
+.map-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
+.map-footer span{font-size:11px;color:#888}
+.map-footer button{height:42px;border:0;border-radius:24px;background:#eaf3ff;color:#0375ff;padding:0 18px;font-size:12px;font-weight:800}
+.contact-feedback-card{min-height:100px;border-radius:24px;background:#eaf3ff;padding:18px 22px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.contact-feedback-card>div{display:flex;flex-direction:column;gap:5px}
+.contact-feedback-card b{font-size:18px}
+.contact-feedback-card span{max-width:530px;font-size:12px;color:#666;line-height:1.35}
+.contact-feedback-card button{height:48px;min-width:170px;border:0;border-radius:24px;background:#1e1e1e;color:#fff;font-size:13px;font-weight:800}
+.info-page-actions{position:fixed;left:30px;bottom:30px;z-index:15;display:flex;gap:14px}
+.warranty-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.8fr);gap:20px}
+.warranty-main,.warranty-aside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.warranty-main .info-outline-card{padding:22px}
+.warranty-main .info-outline-card p{font-size:13px}
+.warranty-facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
+.warranty-facts.four{grid-template-columns:1fr 1fr}
+.warranty-facts>div{background:#f4f4f4;border-radius:17px;padding:14px;display:flex;flex-direction:column;gap:6px;min-height:68px}
+.warranty-facts b{font-size:13px}
+.warranty-facts span{font-size:11px;color:#666;line-height:1.3}
+.warranty-blue-card{border-radius:24px;padding:22px;background:#eaf3ff}
+.warranty-blue-card h2{font-size:19px;margin:0 0 10px}
+.warranty-blue-card ol{margin:0;padding-left:18px;font-size:12px;line-height:1.35}
+.warranty-blue-card small{display:block;color:#777;font-size:10px;line-height:1.3;margin-top:12px}
+.warranty-aside .info-outline-card{padding:20px}
+.warranty-aside .info-outline-card p{font-size:12px}
+.warranty-aside .info-outline-card>b{font-size:15px}
+.legal-page{max-width:1180px;margin:0 auto}
+.legal-document{padding:35px;display:flex;flex-direction:column;gap:12px}
+.legal-document p{font-size:16px;line-height:1.55;margin:0}
+.legal-document h2{font-size:21px;margin:14px 0 0}
+.legal-document a{color:#0375ff}
+.legal-placeholder-note{padding:18px;border-radius:14px;background:#fff4db;color:#76551b;font-size:13px;line-height:1.45;margin-top:10px}
+.site-menu-modal{position:relative;width:min(100%,560px);background:#fff;border-radius:28px;padding:34px;display:flex;flex-direction:column;gap:9px}
+.site-menu-modal h2{font-size:34px;letter-spacing:-.04em;margin:0 0 12px}
+.site-menu-modal>button:not(.popover-close){height:56px;padding:0 16px;border:0;border-radius:13px;background:#f5f5f5;display:flex;align-items:center;justify-content:space-between;text-align:left;font-size:16px;font-weight:800}
+.site-menu-modal>button:last-child{margin-top:10px;background:#eaf3ff;color:#0375ff}
+.site-menu-modal>button span{color:#0375ff;font-size:20px}
+.feedback-modal{width:min(100%,600px);position:relative;background:#fff;border-radius:28px;padding:34px;display:flex;flex-direction:column;gap:15px}
+.feedback-modal h2{font-size:34px;margin:0 0 8px}
+.feedback-modal label{display:flex;flex-direction:column;gap:7px;font-size:13px;font-weight:800;color:#666}
+.feedback-modal input,.feedback-modal textarea{border:1px solid #ccc;border-radius:13px;background:#f7f7f7;padding:14px;font:inherit;font-size:15px}
+.feedback-modal input{height:50px}
+.feedback-modal textarea{height:130px;resize:vertical}
+.feedback-modal .action-button{min-height:58px;font-size:17px}
+.recovery-auth-card{min-height:520px;justify-content:flex-start}
+.recovery-auth-card .account-auth-submit{margin-top:28px}
+@media(max-width:1050px){
+  .info-page{padding:20px 20px 110px}
+  .contacts-layout{grid-template-columns:minmax(260px,.85fr) minmax(0,1.2fr);gap:12px}
+  .contacts-details{padding:18px;gap:10px}
+  .contacts-details a,.contacts-details b{font-size:14px}
+  .schematic-map{height:240px}
+  .warranty-layout{grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:12px}
+  .info-page-actions{left:20px;bottom:20px}
+}
+@media(max-width:680px){
+  .info-page{padding:18px 14px 88px}
+  .info-page>h1{font-size:32px;margin-bottom:16px}
+  .contacts-layout,.warranty-layout{grid-template-columns:1fr;gap:12px}
+  .info-outline-card{padding:17px;border-radius:18px}
+  .contacts-details{gap:9px}
+  .contacts-details h2{font-size:17px}
+  .contacts-details>div{padding-bottom:9px}
+  .contacts-details a,.contacts-details b{font-size:13px}
+  .contacts-details small,.contacts-details span{font-size:11px}
+  .schematic-map{height:190px;margin-top:12px}
+  .map-caption{font-size:9px;left:56%}
+  .map-pin{width:32px;height:32px}
+  .map-pin svg{width:18px;height:18px}
+  .map-footer button{height:36px;font-size:10px;padding:0 10px}
+  .contact-feedback-card{padding:15px;border-radius:18px;align-items:flex-start;flex-direction:column}
+  .contact-feedback-card b{font-size:16px}
+  .contact-feedback-card span{font-size:11px}
+  .contact-feedback-card button{height:42px;min-width:0;width:100%}
+  .info-page-actions{left:14px;right:14px;bottom:14px;gap:8px}
+  .info-page-actions .action-button{flex:1}
+  .warranty-main .info-outline-card{padding:17px}
+  .warranty-facts,.warranty-facts.four{grid-template-columns:1fr 1fr;gap:7px}
+  .warranty-facts>div{padding:10px;min-height:68px}
+  .warranty-facts b{font-size:12px}
+  .warranty-facts span{font-size:10px}
+  .warranty-aside .info-outline-card,.warranty-blue-card{padding:17px;border-radius:18px}
+  .legal-document{padding:18px}
+  .legal-document h2{font-size:17px}
+  .legal-document p{font-size:13px}
+  .legal-placeholder-note{font-size:11px}
+  .site-menu-modal,.feedback-modal{padding:24px 18px;border-radius:20px}
+  .site-menu-modal h2,.feedback-modal h2{font-size:27px}
+  .site-menu-modal>button:not(.popover-close){height:48px;font-size:14px}
+  .feedback-modal input{height:44px}
+  .feedback-modal textarea{height:100px}
+  .account-auth-screen{min-height:calc(100vh - 76px)}
 }
