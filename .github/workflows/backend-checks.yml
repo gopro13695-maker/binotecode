@@ -11,6 +11,7 @@ on:
       - "backend/README.md"
       - "package.json"
       - ".github/workflows/backend-checks.yml"
+      - ".github/workflows/backend-checks.yml"
 
 permissions:
   contents: write
