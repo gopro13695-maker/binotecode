@@ -448,7 +448,11 @@ function App() {
 
   const totalUnits = cart.length;
 
-  if (page === 'not-found') return <main className="not-found-screen"><div><p className="eyebrow">ОШИБКА 404</p><h1>Страница не найдена</h1><p>Похоже, такой страницы больше нет или адрес был введён неверно.</p><button className="action-button dark-button" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}>Вернуться на главную</button></div><div className="not-found-art" aria-hidden="true"><span>4</span><span>0</span><span>4</span></div></main>;
+  if (page === 'not-found') return <main className="not-found-screen">
+    <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
+    <h1>Страница не найдена</h1>
+    <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="cart" />Вернуться на главную</button>
+  </main>;
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
   if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
 
@@ -790,9 +794,21 @@ function App() {
         )}
 
         {page === 'favorites' && (
-          <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">ВАШИ ТОВАРЫ</p><h1>Избранное</h1>
-            {favorites.length ? <div className="compact-list">{favorites.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div> : <p>Вы пока не добавили товары в избранное.</p>}
-          </div></section>
+          favorites.length === 0 ? (
+            <section className="favorites-empty-screen">
+              <h1>Избранные</h1>
+              <img className="favorites-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
+              <h2>Упс, тут пусто</h2>
+              <div className="favorites-empty-actions">
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+              </div>
+            </section>
+          ) : (
+            <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">ВАШИ ТОВАРЫ</p><h1>Избранное</h1>
+              <div className="compact-list">{favorites.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div>
+            </div></section>
+          )
         )}
 
         {page === 'compare' && (
@@ -890,7 +906,10 @@ function App() {
           <section className="search-results-page">
             <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {visibleProducts.length}</span></div>
             {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
-            : <div className="search-empty-state"><h2>Ничего не найдено</h2><p>Попробуйте изменить поисковый запрос.</p><button className="action-button blue-button" onClick={()=>{setQuery('');setPage('catalog')}}>Открыть каталог</button></div>}
+            : <div className="search-empty-state">
+                <img className="search-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-2.png" alt="" aria-hidden="true" />
+                <h2>Ничего не найдено</h2>
+              </div>}
             <div className="bottom-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
           </section>
         )}
