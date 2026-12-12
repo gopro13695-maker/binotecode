@@ -250,41 +250,96 @@
 
 /* Privacy preferences, custom 404 and cookie-consent composition */
 .cookie-consent {
-  position: fixed; z-index: 120; inset: 0; display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center;
-  gap: 30px; padding: 34px; background: #fff;
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: #fff;
 }
-.cookie-copy { min-height: calc(100vh - 68px); display:flex; flex-direction:column; align-items:flex-start; }
-.cookie-copy h1 { margin: 0; max-width: 720px; font-size: clamp(48px, 6.5vw, 104px); line-height: .98; letter-spacing: -.065em; }
-.cookie-copy p { margin: 30px 0 0; max-width: 620px; color: #777; font-size: 19px; line-height: 1.45; }
-.cookie-actions { display:flex; justify-content:space-between; align-items:center; gap:20px; width:100%; margin-top:auto; }
-.cookie-actions>div { display:flex; gap:14px; align-items:center; }
-.cookie-actions button { min-height:58px; border-radius:40px; padding:0 24px; font-size:18px; font-weight: 700; white-space:nowrap; }
-.cookie-refuse { border:1px solid #777; background:#e9e9e9; color:#777; }
-.cookie-selected { border:1.5px dashed #0375ff; background:#e8f2ff; color:#0375ff; }
-.cookie-accept { border:0; background:#0375ff; color:#fff; }
-.cookie-art { min-height:min(65vw,760px); display:grid; place-items:center; position:relative; isolation:isolate; overflow:hidden; }
-.cookie-shape {
-  position:relative; width:min(42vw,550px); aspect-ratio:1; border-radius:50%;
-  background:radial-gradient(circle at 34% 26%,#ffd986 0 12%,transparent 44%),
-    radial-gradient(circle at 68% 76%,#e99735 0 30%,transparent 65%),linear-gradient(140deg,#ffc56e,#e88e2d);
-  box-shadow:inset -22px -28px 42px #9f571e55,inset 14px 14px 25px #fff6,0 30px 42px #9f571e26;
-  transform:rotate(-10deg);
+.cookie-title {
+  position: absolute;
+  left: 60px;
+  top: 188px;
+  transform: translateY(-50%);
+  width: 1253px;
+  max-width: calc(100vw - 120px);
+  margin: 0;
+  color: #1e1e1e;
+  font-size: 128px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0;
+  white-space: nowrap;
 }
-.cookie-shape:before { content:''; position:absolute; width:34%; height:34%; right:-1%; top:-1%; border-radius:50%; background:#fff; box-shadow:-28px 22px 0 -12px #fff; }
-.cookie-shape:after { content:''; position:absolute; width:18%; height:12%; right:13%; top:8%; border-radius:50%; background:#fff; transform:rotate(-20deg); }
-.cookie-shape .chip { position:absolute; width:11%; height:9%; border-radius:48% 42% 50% 40%; background:linear-gradient(140deg,#8d4a2d,#45251f); box-shadow:inset 4px 3px 5px #fff3,0 4px 8px #723c2e55; z-index:2; }
-.cookie-shape .chip-one { left:23%; top:19%; transform:rotate(22deg); }
-.cookie-shape .chip-two { left:54%; top:31%; transform:rotate(-18deg); }
-.cookie-shape .chip-three { left:15%; top:51%; transform:rotate(-28deg); }
-.cookie-shape .chip-four { right:20%; top:62%; transform:rotate(14deg); }
-.cookie-shape .chip-five { left:44%; bottom:16%; transform:rotate(30deg); }
-.cookie-shape .chip-six { left:67%; top:15%; width:7%; height:6%; }
-.cookie-spark { position:absolute; z-index:3; width:30px; height:95px; border-radius:18px; background:linear-gradient(#ffbd62,#f28a26); box-shadow:0 10px 22px #ef9b3b33; }
-.spark-one { top:6%; right:19%; transform:rotate(17deg); }
-.spark-two { top:18%; right:5%; height:76px; transform:rotate(58deg); }
-.spark-three { top:39%; right:0; width:26px; height:26px; border-radius:50%; }
-.spark-four { top:31%; right:13%; width:20px; height:20px; border-radius:50%; }
+.cookie-art {
+  position: absolute;
+  left: 873px;
+  top: -31px;
+  display: block;
+  width: 1079px;
+  height: 1058px;
+  min-height: 0;
+  object-fit: cover;
+  pointer-events: none;
+}
+.cookie-actions {
+  position: absolute;
+  inset: auto 30px 30px;
+  display: block;
+  width: auto;
+  height: 84px;
+  margin: 0;
+}
+.cookie-actions button {
+  position: absolute;
+  bottom: 0;
+  min-height: 0;
+  height: 84px;
+  border-radius: 76px;
+  font-size: 32px;
+  line-height: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cookie-refuse {
+  left: 0;
+  padding: 24px;
+  border: 2px solid #707070;
+  background: #e8e8e8;
+  color: #707070;
+}
+.cookie-selected {
+  left: 1281px;
+  padding: 24px;
+  border: 2px dashed #0375ff;
+  background: #0375ff4d;
+  color: #0375ff;
+}
+.cookie-accept {
+  right: 0;
+  padding: 26px;
+  border: 0;
+  background: #0375ff;
+  color: #fff;
+}
+@media (max-width: 1500px) {
+  .cookie-title { left: 4vw; top: 16vh; width: 60vw; font-size: clamp(48px, 6.67vw, 100px); white-space: normal; }
+  .cookie-art { left: 48vw; top: 0; width: 56vw; height: auto; }
+  .cookie-actions { inset: auto 20px 20px; display: flex; justify-content: space-between; gap: 12px; }
+  .cookie-actions button { position: static; height: auto; min-height: 58px; padding: 16px 22px; font-size: clamp(16px, 2vw, 26px); }
+}
+@media(max-width:850px) {
+  .cookie-consent { display:flex; flex-direction:column; padding:22px 16px 16px; }
+  .cookie-title { position:relative; left:auto; top:auto; transform:none; width:auto; max-width:none; font-size:clamp(42px,11vw,64px); white-space:normal; }
+  .cookie-art { display:none; }
+  .cookie-actions { position:static; inset:auto; display:flex; flex-direction:column-reverse; align-items:stretch; gap:9px; width:100%; height:auto; margin-top:auto; }
+  .cookie-actions button { position:static; width:100%; min-height:48px; height:48px; font-size:13px; padding:0 12px; }
+  .cookie-actions .cookie-selected { order:1; }
+  .cookie-actions .cookie-accept { order:2; }
+  .cookie-actions .cookie-refuse { order:3; }
+}
 .not-found-screen { min-height:calc(100vh - 100px); padding:40px 30px 125px; display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:30px; overflow:hidden; }
 .not-found-screen h1 { margin:0; max-width:620px; font-size:clamp(48px,6vw,92px); line-height:.98; letter-spacing:-.06em; }
 .not-found-screen p:not(.eyebrow) { max-width:500px; color:#777; font-size:20px; line-height:1.45; margin:24px 0 34px; }

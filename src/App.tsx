@@ -937,24 +937,17 @@ function App() {
 
       {showCookieConsent && (
         <div className="cookie-consent" role="dialog" aria-modal="true" aria-labelledby="cookie-title">
-          <div className="cookie-copy">
-            <h1 id="cookie-title">Мы используем куки</h1>
-            <p>Cookie помогают сайту работать корректно, запоминать выбранный город и сохранять настройки. Обязательные cookie нужны для работы корзины и авторизации. Аналитические cookie включаются только с вашего согласия.</p>
-            <div className="cookie-actions">
-              <button className="cookie-refuse" onClick={() => saveCookieChoice('necessary')}>Отказаться</button>
-              <div>
-                <button className="cookie-selected" onClick={() => saveCookieChoice('necessary')}>Принять нужные</button>
-                <button className="cookie-accept" onClick={() => saveCookieChoice('all')}>Принять все</button>
-              </div>
-            </div>
-          </div>
-          <div className="cookie-art" aria-hidden="true">
-            <div className="cookie-shape">
-              <i className="chip chip-one" /><i className="chip chip-two" /><i className="chip chip-three" />
-              <i className="chip chip-four" /><i className="chip chip-five" /><i className="chip chip-six" />
-            </div>
-            <i className="cookie-spark spark-one" /><i className="cookie-spark spark-two" />
-            <i className="cookie-spark spark-three" /><i className="cookie-spark spark-four" />
+          <h1 className="cookie-title" id="cookie-title">Мы используем куки</h1>
+          <img
+            className="cookie-art"
+            src="/assets/illustrations/illustrations/Иллюстрация — проверка, печенье и карта.png"
+            alt=""
+            aria-hidden="true"
+          />
+          <div className="cookie-actions">
+            <button className="cookie-refuse" onClick={() => saveCookieChoice('necessary')}>Отказаться</button>
+            <button className="cookie-selected" onClick={() => saveCookieChoice('necessary')}>Принять нужные</button>
+            <button className="cookie-accept" onClick={() => saveCookieChoice('all')}>Принять все</button>
           </div>
         </div>
       )}
