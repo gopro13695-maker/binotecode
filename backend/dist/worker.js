@@ -954,14 +954,19 @@ async function adminUpdateOrderStatus(ctx, orderId) {
   const timestamp = now(), deliveryStatus = next === "shipped" ? "shipped" : next === "delivered" ? "delivered" : null;
   const statements = [
     ctx.env.DB.prepare("UPDATE orders SET status=?,delivery_status=COALESCE(?,delivery_status),updated_at=? WHERE id=? AND status=?").bind(next, deliveryStatus, timestamp, orderId, order.status),
-    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,?,?,?,?)").bind(id(), orderId, order.status, next, ctx.user.id, comment, timestamp),
-    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'order',?,?)").bind(id(), order.user_id, "order." + next, "\u041E\u0431\u043D\u043E\u0432\u043B\u0451\u043D \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0430\u043A\u0430\u0437\u0430", `\u0417\u0430\u043A\u0430\u0437 \u043F\u0435\u0440\u0435\u0432\u0435\u0434\u0451\u043D \u0432 \u0441\u0442\u0430\u0442\u0443\u0441: ${next}`, orderId, timestamp)
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"),
+    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(id(), orderId, order.status, next, ctx.user.id, comment, timestamp),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,?,?,?, 'order',?,? FROM orders WHERE id=? AND changes()=1").bind(id(), order.user_id, "order." + next, "\u041E\u0431\u043D\u043E\u0432\u043B\u0451\u043D \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0430\u043A\u0430\u0437\u0430", `\u0417\u0430\u043A\u0430\u0437 \u043F\u0435\u0440\u0435\u0432\u0435\u0434\u0451\u043D \u0432 \u0441\u0442\u0430\u0442\u0443\u0441: ${next}`, orderId, timestamp, orderId)
   ];
   if (next === "shipped") {
     const shipmentId = id();
-    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)").bind(shipmentId, asString(body.provider) || null, asString(body.trackingNumber) || null, timestamp, timestamp, orderId, orderId));
+    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND changes()=1 AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)").bind(shipmentId, asString(body.provider) || null, asString(body.trackingNumber) || null, timestamp, timestamp, orderId, orderId));
   }
-  await ctx.env.DB.batch(statements);
+  try {
+    await ctx.env.DB.batch(statements);
+  } catch {
+    throw new HttpError(409, "ORDER_STATUS_CONFLICT", "\u0421\u0442\u0430\u0442\u0443\u0441 \u0437\u0430\u043A\u0430\u0437\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F \u043F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u043E; \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0434\u0430\u043D\u043D\u044B\u0435 \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435");
+  }
   await audit(ctx, "orders.status.update", "order", orderId, { from: order.status, to: next });
   return json({ success: true, status: next });
 }
@@ -1008,10 +1013,15 @@ async function reviewReturn(ctx, returnId) {
   if (!request) throw new HttpError(404, "RETURN_NOT_FOUND", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
   if (request.status !== "requested") throw new HttpError(409, "RETURN_ALREADY_REVIEWED", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D");
   const timestamp = now();
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision, ctx.user.id, timestamp, timestamp, returnId),
-    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'return',?,?)").bind(id(), request.user_id, "return." + decision, decision === "approved" ? "\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043E\u0434\u043E\u0431\u0440\u0435\u043D" : "\u0412 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0435 \u043E\u0442\u043A\u0430\u0437\u0430\u043D\u043E", comment || (decision === "approved" ? "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 \u0442\u043E\u0432\u0430\u0440 \u0432 \u043C\u0430\u0433\u0430\u0437\u0438\u043D \u0434\u043B\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438" : "\u041E\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044C \u0432 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u043A\u0443 \u0437\u0430 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u043E\u0441\u0442\u044F\u043C\u0438"), returnId, timestamp)
-  ]);
+  try {
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision, ctx.user.id, timestamp, timestamp, returnId),
+      ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"),
+      ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,?,?,?, 'return',?,? WHERE changes()=1").bind(id(), request.user_id, "return." + decision, decision === "approved" ? "\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043E\u0434\u043E\u0431\u0440\u0435\u043D" : "\u0412 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0435 \u043E\u0442\u043A\u0430\u0437\u0430\u043D\u043E", comment || (decision === "approved" ? "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 \u0442\u043E\u0432\u0430\u0440 \u0432 \u043C\u0430\u0433\u0430\u0437\u0438\u043D \u0434\u043B\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438" : "\u041E\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044C \u0432 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u043A\u0443 \u0437\u0430 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u043E\u0441\u0442\u044F\u043C\u0438"), returnId, timestamp)
+    ]);
+  } catch {
+    throw new HttpError(409, "RETURN_REVIEW_CONFLICT", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u0443\u0436\u0435 \u0431\u044B\u043B \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u0430\u043D; \u043E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0434\u0430\u043D\u043D\u044B\u0435");
+  }
   await audit(ctx, "returns.review", "return", returnId, { decision });
   return json({ success: true, status: decision });
 }
@@ -1025,21 +1035,28 @@ async function receiveReturn(ctx, returnId) {
     "SELECT ri.order_item_id,ri.quantity,oi.product_id,oi.variant_id,oi.sku_snapshot FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?",
     returnId
   );
+  if (items.length === 0) throw new HttpError(409, "RETURN_ITEMS_MISSING", "\u0412 \u0437\u0430\u043F\u0440\u043E\u0441\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043D\u0435\u0442 \u0442\u043E\u0432\u0430\u0440\u043E\u0432");
   const warehouse = await first(ctx.env.DB, "SELECT id FROM warehouses WHERE is_active=1 ORDER BY created_at,id LIMIT 1");
   if (!warehouse) throw new HttpError(503, "WAREHOUSE_NOT_CONFIGURED", "\u041D\u0435\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0433\u043E \u0441\u043A\u043B\u0430\u0434\u0430 \u0434\u043B\u044F \u043F\u0440\u0438\u0451\u043C\u043A\u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430");
-  const timestamp = now(), statements = [];
+  const timestamp = now(), statements = [
+    ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user.id, timestamp, timestamp, returnId),
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0")
+  ];
   for (const item of items) {
     if (item.variant_id) {
-      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.variant_id, item.quantity, timestamp));
-      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(), warehouse.id, item.variant_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) SELECT ?,?,?,0,? WHERE changes()=1 ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.variant_id, item.quantity, timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) SELECT ?,?,?, 'return',?,'return',?,?,?,? WHERE changes()=1").bind(id(), warehouse.id, item.variant_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
     } else if (item.product_id) {
-      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.product_id, item.quantity, timestamp));
-      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(), warehouse.id, item.product_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) SELECT ?,?,?,0,? WHERE changes()=1 ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.product_id, item.quantity, timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) SELECT ?,?,?, 'return',?,'return',?,?,?,? WHERE changes()=1").bind(id(), warehouse.id, item.product_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
     }
   }
-  statements.push(ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user.id, timestamp, timestamp, returnId));
-  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.received','\u0422\u043E\u0432\u0430\u0440 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434','\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434. \u0412\u043E\u0437\u043C\u0435\u0449\u0435\u043D\u0438\u0435 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u043E\u0444\u043E\u0440\u043C\u043B\u044F\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E.','return',?,?)").bind(id(), request.user_id, returnId, timestamp));
-  await ctx.env.DB.batch(statements);
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,'return.received','\u0422\u043E\u0432\u0430\u0440 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434','\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434. \u0412\u043E\u0437\u043C\u0435\u0449\u0435\u043D\u0438\u0435 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u043E\u0444\u043E\u0440\u043C\u043B\u044F\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E.','return',?,? WHERE changes()=1").bind(id(), request.user_id, returnId, timestamp));
+  try {
+    await ctx.env.DB.batch(statements);
+  } catch {
+    throw new HttpError(409, "RETURN_RECEIVE_CONFLICT", "\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u0443\u0436\u0435 \u043F\u0440\u0438\u043D\u044F\u0442 \u0438\u043B\u0438 \u0441\u043A\u043B\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u044F \u043D\u0435 \u043F\u0440\u043E\u0448\u043B\u0430; \u043E\u0441\u0442\u0430\u0442\u043A\u0438 \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u044B");
+  }
   await audit(ctx, "returns.receive", "return", returnId, { items: items.length, warehouseId: warehouse.id });
   return json({ success: true, status: "received", refundStatus: "not_started" });
 }
