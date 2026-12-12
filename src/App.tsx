@@ -345,9 +345,14 @@ function App() {
       });
       setCatalogProducts(mapped);
       setCatalogError('');
-      if(mapped.length && !mapped.some(item=>String(item.id)===String(selectedProduct.id))) setSelectedProduct(mapped[0]);
-      if(!mapped.length && page==='product') setPage('catalog');
-      if(mapped.length && page==='product' && !mapped.some(item=>String(item.id)===String(selectedProduct.id))) setPage('catalog');
+      const requestedProductId=window.location.pathname.match(/^\\/product\\/([^/]+)$/)?.[1] || '';
+      if(requestedProductId){
+        const requestedProduct=mapped.find(item=>String(item.id)===requestedProductId);
+        if(requestedProduct)setSelectedProduct(requestedProduct);
+        else setPage('catalog');
+      }else if(mapped.length && !mapped.some(item=>String(item.id)===String(selectedProduct.id))){
+        setSelectedProduct(mapped[0]);
+      }
       if(mapped.length && !categoryResult.items.some(item=>item.name===category)) setCategory(mapped[0].category);
     }).catch(error => {
       if (active) setCatalogError(error instanceof Error ? error.message : 'Не удалось загрузить каталог');
