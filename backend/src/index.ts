@@ -826,15 +826,17 @@ async function adminUpdateOrderStatus(ctx:Context,orderId:string){
   const timestamp=now(),deliveryStatus=next==="shipped"?"shipped":next==="delivered"?"delivered":null;
   const statements:D1PreparedStatement[]=[
     ctx.env.DB.prepare("UPDATE orders SET status=?,delivery_status=COALESCE(?,delivery_status),updated_at=? WHERE id=? AND status=?").bind(next,deliveryStatus,timestamp,orderId,order.status),
-    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,?,?,?,?)").bind(id(),orderId,order.status,next,ctx.user!.id,comment,timestamp),
-    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'order',?,?)").bind(id(),order.user_id,"order."+next,"Обновлён статус заказа",`Заказ переведён в статус: ${next}`,orderId,timestamp),
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"),
+    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) SELECT ?,?,?,?,?,?,? WHERE changes()=1").bind(id(),orderId,order.status,next,ctx.user!.id,comment,timestamp),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,?,?,?, 'order',?,? FROM orders WHERE id=? AND changes()=1").bind(id(),order.user_id,"order."+next,"Обновлён статус заказа",`Заказ переведён в статус: ${next}`,orderId,timestamp,orderId),
   ];
   if(next==="shipped"){
     const shipmentId=id();
-    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)")
+    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND changes()=1 AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)")
       .bind(shipmentId,asString(body.provider)||null,asString(body.trackingNumber)||null,timestamp,timestamp,orderId,orderId));
   }
-  await ctx.env.DB.batch(statements);
+  try{await ctx.env.DB.batch(statements);}
+  catch{throw new HttpError(409,"ORDER_STATUS_CONFLICT","Статус заказа изменился параллельно; обновите данные и повторите действие");}
   await audit(ctx,"orders.status.update","order",orderId,{from:order.status,to:next});
   return json({success:true,status:next});
 }
@@ -878,10 +880,13 @@ async function reviewReturn(ctx:Context,returnId:string){
   if(!request)throw new HttpError(404,"RETURN_NOT_FOUND","Запрос возврата не найден");
   if(request.status!=="requested")throw new HttpError(409,"RETURN_ALREADY_REVIEWED","Запрос уже рассмотрен");
   const timestamp=now();
-  await ctx.env.DB.batch([
-    ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision,ctx.user!.id,timestamp,timestamp,returnId),
-    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'return',?,?)").bind(id(),request.user_id,"return."+decision,decision==="approved"?"Возврат одобрен":"В возврате отказано",comment|| (decision==="approved"?"Передайте товар в магазин для проверки":"Обратитесь в поддержку за подробностями"),returnId,timestamp),
-  ]);
+  try{
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision,ctx.user!.id,timestamp,timestamp,returnId),
+      ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"),
+      ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,?,?,?, 'return',?,? WHERE changes()=1").bind(id(),request.user_id,"return."+decision,decision==="approved"?"Возврат одобрен":"В возврате отказано",comment||(decision==="approved"?"Передайте товар в магазин для проверки":"Обратитесь в поддержку за подробностями"),returnId,timestamp),
+    ]);
+  }catch{throw new HttpError(409,"RETURN_REVIEW_CONFLICT","Запрос возврата уже был обработан; обновите данные");}
   await audit(ctx,"returns.review","return",returnId,{decision});
   return json({success:true,status:decision});
 }
@@ -892,21 +897,25 @@ async function receiveReturn(ctx:Context,returnId:string){
   if(request.status!=="approved")throw new HttpError(409,"RETURN_NOT_APPROVED","Принять на склад можно только одобренный возврат");
   const items=await all<{order_item_id:string;quantity:number;product_id:string|null;variant_id:string|null;sku_snapshot:string}>(ctx.env.DB,
     "SELECT ri.order_item_id,ri.quantity,oi.product_id,oi.variant_id,oi.sku_snapshot FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?",returnId);
+  if(items.length===0)throw new HttpError(409,"RETURN_ITEMS_MISSING","В запросе возврата нет товаров");
   const warehouse=await first<{id:string}>(ctx.env.DB,"SELECT id FROM warehouses WHERE is_active=1 ORDER BY created_at,id LIMIT 1");
   if(!warehouse)throw new HttpError(503,"WAREHOUSE_NOT_CONFIGURED","Нет активного склада для приёмки возврата");
-  const timestamp=now(),statements:D1PreparedStatement[]=[];
+  const timestamp=now(),statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user!.id,timestamp,timestamp,returnId),
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"),
+  ];
   for(const item of items){
     if(item.variant_id){
-      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.variant_id,item.quantity,timestamp));
-      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(),warehouse.id,item.variant_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) SELECT ?,?,?,0,? WHERE changes()=1 ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.variant_id,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) SELECT ?,?,?, 'return',?,'return',?,?,?,? WHERE changes()=1").bind(id(),warehouse.id,item.variant_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
     }else if(item.product_id){
-      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.product_id,item.quantity,timestamp));
-      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(),warehouse.id,item.product_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) SELECT ?,?,?,0,? WHERE changes()=1 ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id,item.product_id,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) SELECT ?,?,?, 'return',?,'return',?,?,?,? WHERE changes()=1").bind(id(),warehouse.id,item.product_id,item.quantity,returnId,ctx.user!.id,"Приёмка возврата",timestamp));
     }
   }
-  statements.push(ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user!.id,timestamp,timestamp,returnId));
-  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.received','Товар принят на склад','Возврат принят на склад. Возмещение средств оформляется отдельно.','return',?,?)").bind(id(),request.user_id,returnId,timestamp));
-  await ctx.env.DB.batch(statements);
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,?,'return.received','Товар принят на склад','Возврат принят на склад. Возмещение средств оформляется отдельно.','return',?,? WHERE changes()=1").bind(id(),request.user_id,returnId,timestamp));
+  try{await ctx.env.DB.batch(statements);}
+  catch{throw new HttpError(409,"RETURN_RECEIVE_CONFLICT","Возврат уже принят или складская операция не прошла; остатки не изменены");}
   await audit(ctx,"returns.receive","return",returnId,{items:items.length,warehouseId:warehouse.id});
   return json({success:true,status:"received",refundStatus:"not_started"});
 }
