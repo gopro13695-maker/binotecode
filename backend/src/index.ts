@@ -404,13 +404,13 @@ async function products(ctx: Context) {
   const count=await first<{total:number}>(ctx.env.DB,`SELECT COUNT(*) AS total FROM products p WHERE ${where}`,...args);
   const items=await all(ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
-      (SELECT '/api/v1/media/' || i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_url,
+      (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_id,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
         ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
      FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,...args,limit,(page-1)*limit);
-  return json({items,page,limit,total:count?.total??0,pages:Math.ceil((count?.total??0)/limit)});
+  return json({items:items.map(item=>({...item,image_url:item.image_id?new URL(ctx.request.url).origin+API_PREFIX+"/media/"+encodeURIComponent(String(item.image_id)):null})),page,limit,total:count?.total??0,pages:Math.ceil((count?.total??0)/limit)});
 }
 async function productDetail(ctx: Context, productKey: string) {
   const product=await first<Record<string,unknown>>(ctx.env.DB,
@@ -419,7 +419,7 @@ async function productDetail(ctx: Context, productKey: string) {
      WHERE p.status='active' AND (p.id=? OR p.slug=?)`,productKey,productKey);
   if(!product)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
   const [images,attributes,variants,legacyStock]=await Promise.all([
-    all(ctx.env.DB,"SELECT id,alt,sort_order,is_primary,created_at FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order",product.id).then(rows=>rows.map((item:any)=>({...item,url:API_PREFIX+"/media/"+encodeURIComponent(String(item.id))}))),
+    all(ctx.env.DB,"SELECT id,alt,sort_order,is_primary,created_at FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order",product.id).then(rows=>rows.map((item:any)=>({...item,url:new URL(ctx.request.url).origin+API_PREFIX+"/media/"+encodeURIComponent(String(item.id))}))),
     all(ctx.env.DB,"SELECT id,name,value,unit,sort_order FROM product_attributes WHERE product_id=? ORDER BY sort_order,name",product.id),
     all(ctx.env.DB,
       `SELECT v.id,v.sku,v.barcode,v.name,v.attributes_json,v.price_kopecks,v.old_price_kopecks,v.status,
@@ -441,7 +441,7 @@ async function adminProductImages(ctx:Context,productId:string){
   await requireAdmin(ctx,"products.update");
   if(!await first(ctx.env.DB,"SELECT id FROM products WHERE id=?",productId))throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
   const items=await all<Record<string,unknown>>(ctx.env.DB,"SELECT id,alt,sort_order,is_primary,created_at FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order,created_at",productId);
-  return json({items:items.map(item=>({...item,url:API_PREFIX+"/media/"+encodeURIComponent(String(item.id))}))});
+  return json({items:items.map(item=>({...item,url:new URL(ctx.request.url).origin+API_PREFIX+"/media/"+encodeURIComponent(String(item.id))}))});
 }
 async function adminUploadProductImage(ctx:Context,productId:string){
   await requireAdmin(ctx,"products.update");
@@ -460,7 +460,7 @@ async function adminUploadProductImage(ctx:Context,productId:string){
   try{await run(ctx.env.DB,"INSERT INTO product_images (id,product_id,object_key,alt,sort_order,is_primary,created_at) VALUES (?,?,?,?,?,?,?)",imageId,productId,objectKey,alt,current?.total??0,primary,timestamp);}
   catch{await bucket.delete(objectKey).catch(()=>undefined);throw new HttpError(500,"IMAGE_METADATA_SAVE_FAILED","Не удалось сохранить изображение товара");}
   await audit(ctx,"products.image.upload","product_image",imageId,{productId,contentType,bytes:bytes.length,isPrimary:!!primary});
-  return json({id:imageId,url:API_PREFIX+"/media/"+encodeURIComponent(imageId),alt,isPrimary:!!primary},201);
+  return json({id:imageId,url:new URL(ctx.request.url).origin+API_PREFIX+"/media/"+encodeURIComponent(imageId),alt,isPrimary:!!primary},201);
 }
 async function adminDeleteProductImage(ctx:Context,productId:string,imageId:string){
   await requireAdmin(ctx,"products.update");const bucket=requireProductMedia(ctx);
