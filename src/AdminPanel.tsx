@@ -1,0 +1,255 @@
+import { useMemo, useState } from 'react';
+import './admin.css';
+
+type Section = 'home' | 'employees' | 'analytics' | 'buyers' | 'orders' | 'content' | 'settings' | 'keys' | 'profile';
+type Employee = { id:number; name:string; email:string; role:string; active:boolean; last:string };
+type Buyer = { id:number; name:string; email:string; orders:number; spent:string; last:string; segment:'Новый'|'Повторный' };
+type Order = { id:number; customer:string; email:string; date:string; items:number; amount:string; payment:string; status:'Новый'|'В обработке'|'Завершён'|'Отменён' };
+type ContentPage = { id:number; name:string; path:string; kind:string; updated:string; status:'Опубликована'|'Черновик' };
+
+const navigation: {id:Section; label:string}[] = [
+  {id:'home',label:'Главная'}, {id:'employees',label:'Сотрудники'}, {id:'analytics',label:'Аналитика'},
+  {id:'buyers',label:'Покупатели'}, {id:'orders',label:'Заказы'}, {id:'content',label:'Контент'},
+  {id:'settings',label:'Настройки'}
+];
+
+const initialEmployees:Employee[] = [
+  {id:1,name:'Анна Смирнова',email:'anna@example.com',role:'Администратор',active:true,last:'Сегодня, 10:42'},
+  {id:2,name:'Максим Петров',email:'maxim@example.com',role:'Менеджер',active:true,last:'Сегодня, 09:18'},
+  {id:3,name:'Ирина Волкова',email:'irina@example.com',role:'Контент-менеджер',active:true,last:'Вчера, 16:07'},
+  {id:4,name:'Дмитрий Орлов',email:'d.orlov@example.com',role:'Менеджер',active:true,last:'10 декабря, 18:31'}
+];
+const initialBuyers:Buyer[] = [
+  {id:1,name:'Анна Смирнова',email:'anna.smirnova@example.com',orders:12,spent:'12 450 ₽',last:'10 декабря 2026',segment:'Повторный'},
+  {id:2,name:'Максим Петров',email:'maxim.petrov@example.com',orders:8,spent:'8 200 ₽',last:'08 декабря 2026',segment:'Повторный'},
+  {id:3,name:'Ирина Волкова',email:'irina.volkova@example.com',orders:3,spent:'2 990 ₽',last:'06 декабря 2026',segment:'Новый'},
+  {id:4,name:'Дмитрий Орлов',email:'d.orlov@example.com',orders:5,spent:'5 400 ₽',last:'04 декабря 2026',segment:'Повторный'},
+  {id:5,name:'Екатерина Белова',email:'ekaterina@example.com',orders:1,spent:'960 ₽',last:'11 декабря 2026',segment:'Новый'}
+];
+const initialOrders:Order[] = [
+  {id:1048,customer:'Анна Смирнова',email:'anna@example.com',date:'11 дек 2026',items:3,amount:'12 450 ₽',payment:'Оплачено',status:'Новый'},
+  {id:1047,customer:'Максим Петров',email:'maxim@example.com',date:'10 дек 2026',items:2,amount:'8 200 ₽',payment:'Оплачено',status:'В обработке'},
+  {id:1046,customer:'Ирина Волкова',email:'irina@example.com',date:'10 дек 2026',items:1,amount:'2 990 ₽',payment:'Ожидает',status:'Новый'},
+  {id:1045,customer:'Дмитрий Орлов',email:'d.orlov@example.com',date:'09 дек 2026',items:4,amount:'5 400 ₽',payment:'Оплачено',status:'Завершён'},
+  {id:1044,customer:'Екатерина Белова',email:'ekaterina@example.com',date:'08 дек 2026',items:1,amount:'960 ₽',payment:'Возврат',status:'Отменён'}
+];
+const initialPages:ContentPage[] = [
+  {id:1,name:'Главная',path:'/',kind:'Главная',updated:'—',status:'Опубликована'},
+  {id:2,name:'О компании',path:'/about',kind:'Информационная',updated:'—',status:'Опубликована'},
+  {id:3,name:'Доставка и оплата',path:'/delivery',kind:'Информационная',updated:'—',status:'Опубликована'},
+  {id:4,name:'Контакты',path:'/contacts',kind:'Информационная',updated:'—',status:'Опубликована'},
+  {id:5,name:'Политика конфиденциальности',path:'/privacy',kind:'Документ',updated:'—',status:'Черновик'}
+];
+
+function LineChart({color='green'}:{color?:'green'|'orange'}) {
+  return <svg className={'admin-line-chart '+color} viewBox="0 0 640 150" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 128 C55 120 62 100 118 104 S180 78 232 84 S285 60 344 68 S396 48 454 56 S515 35 566 42 S611 17 640 13 L640 150 L0 150Z" className="chart-fill" />
+    <path d="M0 128 C55 120 62 100 118 104 S180 78 232 84 S285 60 344 68 S396 48 454 56 S515 35 566 42 S611 17 640 13" className="chart-stroke" />
+  </svg>;
+}
+
+function MiniBars() {
+  const values=[42,66,54,82,70,91,76];
+  return <div className="admin-bars">{values.map((v,i)=><div key={i} style={{height:v+'%'}} />)}</div>;
+}
+
+function Status({value}:{value:string}) {
+  const cls=value==='Активен'||value==='Оплачено'||value==='Завершён'||value==='Опубликована'||value==='Повторный'?'success':
+    value==='Новый'||value==='Истекает'||value==='Черновик'||value==='Ожидает'?'warning':
+    value==='В обработке'?'info':'danger';
+  return <span className={'admin-status '+cls}>{value}</span>;
+}
+
+export default function AdminPanel({onExit}:{onExit:()=>void}) {
+  const [authorized,setAuthorized]=useState(false);
+  const [accessKey,setAccessKey]=useState('');
+  const [keyError,setKeyError]=useState('');
+  const [section,setSection]=useState<Section>('home');
+  const [employees,setEmployees]=useState<Employee[]>(initialEmployees);
+  const [buyers]=useState<Buyer[]>(initialBuyers);
+  const [orders,setOrders]=useState<Order[]>(initialOrders);
+  const [pages,setPages]=useState<ContentPage[]>(initialPages);
+  const [search,setSearch]=useState('');
+  const [roleFilter,setRoleFilter]=useState('Все');
+  const [orderFilter,setOrderFilter]=useState('Все');
+  const [buyerFilter,setBuyerFilter]=useState('Все');
+  const [contentTab,setContentTab]=useState('Страницы');
+  const [settingsTab,setSettingsTab]=useState('Основные');
+  const [modal,setModal]=useState<'employee'|'key'|'content'|'order'|null>(null);
+  const [staffManagement,setStaffManagement]=useState(false);
+  const [formName,setFormName]=useState('');
+  const [formEmail,setFormEmail]=useState('');
+  const [formRole,setFormRole]=useState('Менеджер');
+  const [formPage,setFormPage]=useState('');
+  const [formPath,setFormPath]=useState('');
+  const [generatedKey,setGeneratedKey]=useState('');
+  const [selectedOrder,setSelectedOrder]=useState<Order|null>(null);
+  const [saved,setSaved]=useState(false);
+  const [range,setRange]=useState('30 дней');
+  const [settings,setSettings]=useState({store:'Бинот',domain:'binote.ru',language:'Русский',currency:'RUB · ₽',phone:'',email:'',address:''});
+
+  const filteredEmployees=useMemo(()=>employees.filter(e=>
+    (e.name+' '+e.email).toLowerCase().includes(search.toLowerCase()) &&
+    (roleFilter==='Все'||e.role===roleFilter)),[employees,search,roleFilter]);
+  const filteredBuyers=useMemo(()=>buyers.filter(b=>
+    (b.name+' '+b.email).toLowerCase().includes(search.toLowerCase()) &&
+    (buyerFilter==='Все'||b.segment===buyerFilter)),[buyers,search,buyerFilter]);
+  const filteredOrders=useMemo(()=>orders.filter(o=>
+    (String(o.id)+' '+o.customer+' '+o.email).toLowerCase().includes(search.toLowerCase()) &&
+    (orderFilter==='Все'||(orderFilter==='Новые'&&o.status==='Новый')||(orderFilter==='В обработке'&&o.status==='В обработке')||(orderFilter==='Завершённые'&&o.status==='Завершён'))),[orders,search,orderFilter]);
+
+  function openModal(kind:'employee'|'key'|'content'|'order') {
+    setModal(kind); setFormName(''); setFormEmail(''); setFormRole('Менеджер'); setFormPage(''); setFormPath('');
+  }
+
+  if(!authorized) {
+    return <div className="admin-gate">
+      <div className="admin-gate-card">
+        <h1>Вход в админ-панель</h1>
+        <p>Введите ключ доступа, выданный администратором.</p>
+        <label>Ключ доступа<input autoComplete="off" value={accessKey} onChange={e=>{setAccessKey(e.target.value);setKeyError('');}} placeholder="XXXX-XXXX-XXXX-XXXX" /></label>
+        {keyError&&<span className="admin-error">{keyError}</span>}
+        <button className="admin-light-button" onClick={()=>{if(accessKey.trim().length<8){setKeyError('Проверьте ключ доступа.');return;}setAuthorized(true);}}>Продолжить</button>
+        <small>Нет ключа? Обратитесь к администратору магазина.</small>
+      </div>
+      <button className="admin-back" onClick={onExit}>Вернуться к сайту</button>
+    </div>;
+  }
+
+  return <div className="admin-app">
+    <header className="admin-header">
+      <button className="admin-brand" onClick={()=>setSection('home')}>бинот админ-панель</button>
+      <div className="admin-header-actions">
+        <button className="admin-top-pill" onClick={()=>setSection('profile')}>Главный администратор</button>
+        <button className="admin-top-icon" aria-label="Ключи доступа" onClick={()=>setSection('keys')}>⚿</button>
+        <button className="admin-top-icon" aria-label="На сайт" onClick={onExit}>☻</button>
+      </div>
+    </header>
+    <aside className="admin-sidebar">
+      {navigation.map(item=><button key={item.id} className={section===item.id?'selected':''} onClick={()=>{setSection(item.id);setSearch('');setStaffManagement(false);}}>{item.label}</button>)}
+    </aside>
+    <main className="admin-content">
+      {section==='home'&&<section>
+        <div className="admin-heading"><div><h1>Главная</h1><p>Обзор работы магазина</p></div></div>
+        <div className="admin-dashboard-grid">
+          <article className="admin-dashboard-card green-card"><b>Выручка за месяц</b><LineChart/><strong>393 830 ₽</strong><small>+7%</small></article>
+          <article className="admin-dashboard-card orange-card"><b>Заказов за месяц</b><LineChart color="orange"/><strong>41 шт</strong><small>+1%</small></article>
+          <article className="admin-dashboard-card green-card"><b>Покупателей за месяц</b><LineChart/><strong>39 чел</strong><small>+5%</small></article>
+          <article className="admin-dashboard-card green-card"><b>Сотрудников за месяц</b><LineChart/><strong>{employees.length} чел</strong><small>+15%</small></article>
+          <article className="admin-note-card"><strong>Не хватает функционала — напишите на почту</strong><small>example@mail.com</small></article>
+        </div>
+      </section>}
+
+      {section==='employees'&&<section>
+        <div className="admin-heading"><div><h1>Сотрудники</h1><p>Управление сотрудниками и правами доступа</p></div><button className="admin-light-button" onClick={()=>setStaffManagement(!staffManagement)}>{staffManagement?'К списку сотрудников':'Управление сотрудниками'}</button></div>
+        {staffManagement&&<div className="admin-toolbar"><p>Управление доступами и приглашениями</p><button className="admin-light-button" onClick={()=>openModal('employee')}>Добавить сотрудника</button></div>}
+        <div className="admin-toolbar">
+          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по имени или электронной почте"/>
+          <div className="admin-filters">{['Все','Администратор','Менеджер','Контент-менеджер'].map(f=><button className={roleFilter===f?'active':''} key={f} onClick={()=>setRoleFilter(f)}>{f}</button>)}</div>
+          <small>{filteredEmployees.length} сотрудника</small>
+        </div>
+        <div className="admin-table">
+          <div className="admin-table-head employee-cols"><span>Сотрудник</span><span>Роль</span><span>Статус</span><span>Последняя активность</span><span /></div>
+          {filteredEmployees.map(e=><div className="admin-table-row employee-cols" key={e.id}>
+            <div className="admin-primary-cell"><b>{e.name}</b><small>{e.email}</small></div><span>{e.role}</span><Status value={e.active?'Активен':'Отключён'}/><small>{e.last}</small>
+            <button className="admin-more" onClick={()=>{setFormName(e.name);setFormEmail(e.email);setFormRole(e.role);setModal('employee');}}>•••</button>
+          </div>)}
+        </div>
+        {staffManagement&&<p className="admin-footnote">Приглашения и роли станут активны после подключения сервера авторизации.</p>}
+      </section>}
+
+      {section==='analytics'&&<section>
+        <div className="admin-heading"><div><h1>Аналитика</h1><p>Показатели продаж и активности магазина</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт отчёта</button></div>
+        <div className="admin-toolbar"><div className="admin-filters">{['7 дней','30 дней','90 дней'].map(f=><button className={range===f?'active':''} key={f} onClick={()=>setRange(f)}>{f}</button>)}</div><span className="admin-muted">Период: 12 ноя — 11 дек</span></div>
+        <div className="admin-kpis"><div><small>Выручка</small><b>39 383 ₽</b><em>+7% за период</em></div><div><small>Заказы</small><b>41</b><em>+1% за период</em></div><div><small>Покупатели</small><b>39</b><em>+5% за период</em></div><div><small>Средний чек</small><b>961 ₽</b><em className="muted-em">За выбранный период</em></div></div>
+        <div className="admin-chart-panel"><div className="admin-panel-title"><b>Динамика выручки</b><span>39 383 ₽ · +7% к прошлому периоду</span></div><LineChart/><div className="admin-chart-dates"><span>12 ноя</span><span>18 ноя</span><span>24 ноя</span><span>30 ноя</span><span>06 дек</span><span>11 дек</span></div></div>
+        <div className="admin-chart-row"><div className="admin-chart-panel"><div className="admin-panel-title"><b>Динамика заказов</b><span>41 заказ</span></div><MiniBars/></div><div className="admin-chart-panel"><div className="admin-panel-title"><b>Новые покупатели</b><span>39 покупателей</span></div><LineChart/></div></div>
+        {saved&&<p className="admin-footnote">Отчёт будет доступен для скачивания после подключения аналитического API.</p>}
+      </section>}
+
+      {section==='buyers'&&<section>
+        <div className="admin-heading"><div><h1>Покупатели</h1><p>База клиентов и история покупок</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт покупателей</button></div>
+        <div className="admin-toolbar"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по имени, почте или телефону"/><div className="admin-filters">{['Все','Новый','Повторный'].map(f=><button className={buyerFilter===f?'active':''} key={f} onClick={()=>setBuyerFilter(f)}>{f}</button>)}</div><small>39 покупателей</small></div>
+        <div className="admin-table">
+          <div className="admin-table-head buyer-cols"><span>Покупатель</span><span>Заказы</span><span>Всего потрачено</span><span>Последний заказ</span><span>Сегмент</span><span>Действия</span></div>
+          {filteredBuyers.map(b=><div className="admin-table-row buyer-cols" key={b.id}>
+            <div className="admin-primary-cell"><b>{b.name}</b><small>{b.email}</small></div><b>{b.orders}</b><b>{b.spent}</b><small>{b.last}</small><Status value={b.segment}/><button className="admin-outline-button tiny" onClick={()=>setSaved(true)}>Открыть карточку</button>
+          </div>)}
+        </div>
+        <p className="admin-footnote">Показано {filteredBuyers.length} записей из 39 покупателей</p>
+      </section>}
+
+      {section==='orders'&&<section>
+        <div className="admin-heading"><div><h1>Заказы</h1><p>Управление заказами и их обработкой</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт заказов</button></div>
+        <div className="admin-toolbar"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Номер заказа или покупатель"/><div className="admin-filters">{['Все','Новые','В обработке','Завершённые'].map(f=><button className={orderFilter===f?'active':''} key={f} onClick={()=>setOrderFilter(f)}>{f}</button>)}</div><small>41 заказ</small></div>
+        <div className="admin-table">
+          <div className="admin-table-head order-cols"><span>Заказ</span><span>Дата</span><span>Покупатель</span><span>Сумма</span><span>Оплата</span><span>Статус</span><span>Действия</span></div>
+          {filteredOrders.map(o=><div className="admin-table-row order-cols" key={o.id}>
+            <div className="admin-primary-cell"><b>#{o.id}</b><small>{o.items} товара</small></div><small>{o.date}</small><div className="admin-primary-cell"><b>{o.customer}</b><small>{o.email}</small></div><b>{o.amount}</b><Status value={o.payment}/><Status value={o.status}/><button className="admin-outline-button tiny" onClick={()=>{setSelectedOrder(o);setModal('order');}}>Открыть</button>
+          </div>)}
+        </div>
+        <p className="admin-footnote">Показано {filteredOrders.length} заказов из 41</p>
+      </section>}
+
+      {section==='content'&&<section>
+        <div className="admin-heading"><div><h1>Контент</h1><p>Управление страницами и материалами сайта</p></div><button className="admin-outline-button" onClick={()=>openModal('content')}>Создать страницу</button></div>
+        <div className="admin-filters content-tabs">{['Страницы','Баннеры','Блоки главной','SEO'].map(tab=><button key={tab} className={contentTab===tab?'active':''} onClick={()=>setContentTab(tab)}>{tab}</button>)}</div>
+        {contentTab==='Страницы'?<div className="admin-table">
+          <div className="admin-table-head content-cols"><span>Страница</span><span>Адрес</span><span>Тип</span><span>Обновлено</span><span>Статус</span><span>Действия</span></div>
+          {pages.map(p=><div className="admin-table-row content-cols" key={p.id}><div className="admin-primary-cell"><b>{p.name}</b><small>{p.kind==='Главная'?'Основная страница сайта':'Страница сайта'}</small></div><span>{p.path}</span><span>{p.kind}</span><small>{p.updated}</small><Status value={p.status}/><button className="admin-outline-button tiny" onClick={()=>{setFormPage(p.name);setFormPath(p.path);setModal('content');}}>Редактировать</button></div>)}
+        </div>:<div className="admin-empty-panel"><h3>{contentTab}</h3><p>Здесь будут отображаться {contentTab.toLowerCase()} сайта.</p><button className="admin-light-button" onClick={()=>setSaved(true)}>Добавить материал</button></div>}
+        <p className="admin-footnote">Содержимое можно редактировать отдельно для каждой страницы.</p>
+      </section>}
+
+      {section==='settings'&&<section>
+        <div className="admin-heading"><div><h1>Настройки</h1><p>Параметры магазина и административной панели</p></div><button className="admin-light-button" onClick={()=>setSaved(true)}>Сохранить изменения</button></div>
+        <div className="admin-filters settings-tabs">{['Основные','Контакты','Заказы','Уведомления','Безопасность'].map(t=><button key={t} className={settingsTab===t?'active':''} onClick={()=>setSettingsTab(t)}>{t}</button>)}</div>
+        <div className="admin-settings-grid">
+          <div className="admin-settings-card"><h3>{settingsTab==='Основные'?'Основные данные':settingsTab}</h3><p>Изменения вступят в силу после сохранения.</p>
+            {settingsTab==='Основные'&&<div className="admin-form-grid">
+              <label>Название магазина<input value={settings.store} onChange={e=>setSettings({...settings,store:e.target.value})}/></label>
+              <label>Адрес сайта<input value={settings.domain} onChange={e=>setSettings({...settings,domain:e.target.value})}/></label>
+              <label>Язык интерфейса<select value={settings.language} onChange={e=>setSettings({...settings,language:e.target.value})}><option>Русский</option><option>English</option></select></label>
+              <label>Валюта магазина<select value={settings.currency} onChange={e=>setSettings({...settings,currency:e.target.value})}><option>RUB · ₽</option><option>EUR · €</option></select></label>
+            </div>}
+            {settingsTab==='Контакты'&&<div className="admin-form-grid">
+              <label>Телефон<input value={settings.phone} onChange={e=>setSettings({...settings,phone:e.target.value})} placeholder="Не указан"/></label>
+              <label>Электронная почта<input value={settings.email} onChange={e=>setSettings({...settings,email:e.target.value})} placeholder="Не указана"/></label>
+              <label className="span-two">Адрес<input value={settings.address} onChange={e=>setSettings({...settings,address:e.target.value})} placeholder="Не указан"/></label>
+            </div>}
+            {settingsTab==='Заказы'&&<div className="admin-setting-switch"><span>Автоматически подтверждать заказы</span><input type="checkbox" defaultChecked/></div>}
+            {settingsTab==='Уведомления'&&<div className="admin-setting-switch"><span>Отправлять уведомления о новых заказах</span><input type="checkbox" defaultChecked/></div>}
+            {settingsTab==='Безопасность'&&<div className="admin-setting-switch"><span>Подтверждать вход по ключу доступа</span><input type="checkbox" defaultChecked/></div>}
+          </div>
+          <div className="admin-settings-card"><h3>{settingsTab==='Основные'?'Контакты магазина':'Справка'}</h3><p>Данные для отображения покупателям</p><div className="admin-setting-info"><b>Телефон</b><span>{settings.phone||'Не указан'}</span><b>Электронная почта</b><span>{settings.email||'Не указана'}</span><b>Адрес</b><span>{settings.address||'Не указан'}</span></div></div>
+        </div>
+        {saved&&<p className="admin-footnote">Настройки сохранены в демонстрационном состоянии интерфейса.</p>}
+      </section>}
+
+      {section==='keys'&&<section>
+        <div className="admin-heading"><div><h1>Ключи доступа</h1><p>Выпущенные ключи для входа в административную панель</p></div><button className="admin-light-button" onClick={()=>openModal('key')}>Создать ключ</button></div>
+        <div className="admin-key-generator"><div><b>Параметры нового ключа</b><small>Полный ключ показывается только один раз после генерации.</small></div><div className="admin-generator-fields"><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label><label>Срок действия<select><option>Выбрать срок</option><option>7 дней</option><option>30 дней</option><option>Бессрочно</option></select></label><label>Лимит активаций<select><option>1 использование</option><option>5 использований</option></select></label><button className="admin-light-button" onClick={()=>{const key='BN-'+Math.random().toString(36).slice(2,6).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();setGeneratedKey(key);setModal('key');}}>Сгенерировать ключ</button></div></div>
+        <div className="admin-table">
+          <div className="admin-table-head key-cols"><span>Ключ</span><span>Роль</span><span>Создан</span><span>Истекает</span><span>Активации</span><span>Статус</span><span>Действия</span></div>
+          {['••••••••8F2A','••••••••31BD','••••••••A92C','••••••••F4C1'].map((k,i)=><div className="admin-table-row key-cols" key={k}><b>{k}</b><span>{i===1?'Контент-менеджер':'Менеджер'}</span><small>11 дек 2026</small><small>{i===0?'Бессрочно':'20 дек 2026'}</small><span>{i===1?'1 / 1':'0 / 1'}</span><Status value={['Активен','Использован','Истекает','Истёк'][i]}/><button className="admin-danger-button tiny" onClick={e=>{(e.currentTarget as HTMLButtonElement).textContent='Отозван';}}>Отозвать</button></div>)}
+        </div>
+      </section>}
+
+      {section==='profile'&&<section>
+        <div className="admin-heading"><div><h1>Аккаунт</h1><p>Личные данные и безопасность профиля</p></div></div>
+        <div className="admin-settings-grid profile-grid">
+          <div className="admin-settings-card"><h3>Профиль администратора</h3><div className="admin-profile-fields"><label>Имя<input defaultValue="Главный администратор"/></label><label>Электронная почта<input placeholder="Не указана"/></label><label>Роль<input readOnly value="Главный администратор"/></label></div><p>Эти данные используются для идентификации администратора.</p><button className="admin-light-button" onClick={()=>setSaved(true)}>Сохранить изменения</button></div>
+          <div className="admin-settings-card"><h3>Безопасность</h3><b>Пароль</b><p>Регулярно обновляйте пароль для защиты аккаунта.</p><button className="admin-outline-button" onClick={()=>setSaved(true)}>Изменить пароль</button><h3>Активные сеансы</h3><p>Текущий сеанс · Вы используете эту сессию.</p><button className="admin-danger-button" onClick={()=>{setAuthorized(false);onExit();}}>Выйти из аккаунта</button></div>
+        </div>
+      </section>}
+    </main>
+
+    {modal&&<div className="admin-modal-backdrop" onClick={()=>setModal(null)}><div className="admin-modal" onClick={e=>e.stopPropagation()}>
+      <button className="admin-modal-close" onClick={()=>setModal(null)}>×</button>
+      {modal==='employee'&&<><h2>Сотрудник</h2><label>Имя<input value={formName} onChange={e=>setFormName(e.target.value)} placeholder="Имя и фамилия"/></label><label>Электронная почта<input value={formEmail} onChange={e=>setFormEmail(e.target.value)} placeholder="name@example.com"/></label><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Администратор</option><option>Менеджер</option><option>Контент-менеджер</option></select></label><button className="admin-light-button" onClick={()=>{if(formName.trim()&&formEmail.includes('@'))setEmployees(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formName,email:formEmail,role:formRole,active:true,last:'Только что'}]);setModal(null);}}>Сохранить сотрудника</button></>}
+      {modal==='key'&&<><h2>{generatedKey?'Ключ доступа создан':'Создать ключ доступа'}</h2><p>{generatedKey?'Скопируйте ключ — он больше не будет показан полностью.':'Укажите роль и параметры ключа доступа.'}</p>{generatedKey?<div className="generated-key">{generatedKey}</div>:<label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label>}<button className="admin-light-button" onClick={()=>{setGeneratedKey('');setModal(null);}}>Готово</button></>}
+      {modal==='content'&&<><h2>Страница сайта</h2><label>Название<input value={formPage} onChange={e=>setFormPage(e.target.value)} placeholder="Название страницы"/></label><label>Адрес<input value={formPath} onChange={e=>setFormPath(e.target.value)} placeholder="/page"/></label><button className="admin-light-button" onClick={()=>{if(formPage.trim()&&formPath.trim())setPages(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formPage,path:formPath,kind:'Информационная',updated:'Сегодня',status:'Черновик'}]);setModal(null);}}>Сохранить</button></>}
+      {modal==='order'&&selectedOrder&&<><h2>Заказ №{selectedOrder.id}</h2><p>Покупатель: {selectedOrder.customer}</p><p>Сумма: {selectedOrder.amount}</p><label>Статус<select value={selectedOrder.status} onChange={e=>setSelectedOrder({...selectedOrder,status:e.target.value as Order['status']})}><option>Новый</option><option>В обработке</option><option>Завершён</option><option>Отменён</option></select></label><button className="admin-light-button" onClick={()=>{if(selectedOrder)setOrders(old=>old.map(o=>o.id===selectedOrder.id?selectedOrder:o));setModal(null);}}>Сохранить статус</button></>}
+    </div></div>}
+  </div>;
+}
