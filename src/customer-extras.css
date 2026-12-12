@@ -934,3 +934,35 @@
     object-fit: contain;
   }
 }
+
+
+/* P2 #7: cookie heading follows the two-line Figma composition. */
+.cookie-title { width:900px; max-width:calc(100vw - 120px); white-space:normal; }
+
+/* P2 #8: consent text and its inline link remain one paragraph. */
+.account-auth-card .auth-consent { justify-content:flex-start; align-items:flex-start; text-align:left; }
+.account-auth-card .auth-consent-text { display:inline; min-width:0; line-height:1.35; }
+.account-auth-card .auth-consent .consent-link {
+  display:inline; height:auto; min-height:0; padding:0; border:0; border-radius:0;
+  background:transparent; color:#0375ff; font:inherit; font-weight:700; text-decoration:underline;
+}
+
+/* P2 #9: employee access sits below the login card instead of overlaying its footer. */
+.auth-page .auth-admin-link { position:static; left:auto; bottom:auto; transform:none; margin:22px auto 0; }
+
+/* P2 #12: account order filters mirror the Figma tab row. */
+.account-order-filters { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0 16px; }
+.account-order-filters button {
+  min-height:48px; padding:0 22px; border:1px solid #222; border-radius:26px;
+  background:#fff; color:#222; font-size:16px; font-weight:700;
+}
+.account-order-filters button.active { background:#1e1e1e; color:#fff; }
+.address-edit-row { grid-column:1 / -1; display:flex; gap:10px; min-width:0; }
+.address-edit-row input { flex:1; min-width:0; height:40px; padding:0 12px; border:1px solid #bbb; border-radius:12px; }
+.address-edit-row button { flex:0 0 auto; }
+@media (max-width:680px) {
+  .cookie-title { width:auto; max-width:100%; }
+  .account-order-filters { gap:8px; }
+  .account-order-filters button { min-height:40px; padding:0 12px; font-size:13px; }
+  .address-edit-row { flex-direction:column; }
+}
