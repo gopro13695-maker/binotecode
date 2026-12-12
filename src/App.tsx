@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
@@ -16,14 +16,14 @@ const categories = [
 
 const catalogCategories = [
   'Аккумуляторы',
-  'Блоки питания',
+  'Материнские платы',
+  'Клавиатуры',
   'Вентиляторы и кулеры',
   'Шлейфы',
-  'Блоки питания',
   'Корпусные детали',
+  'Блоки питания',
+  'Экраны и матрицы',
   'Разъёмы питания',
-  'Клавиатуры',
-  'Материнские платы',
 ];
 
 const brands = [
@@ -31,19 +31,109 @@ const brands = [
   'Fujitsu Siemens', 'Lenovo', 'Clevo', 'Toshiba', 'Panasonic', 'Sony', 'MSI', 'DNS',
 ];
 
-const products = Array.from({ length: 10 }, (_, index) => ({
-  id: index + 1,
-  title: 'Acer Nitro 7 AN715-51 (AP18E7M)',
-  brand: 'Acer',
-  price: 3200,
-  article: 'BT-AC-052',
-  capacity: '3574 mAh',
-  voltage: '15.4 V',
-}));
+type ProductSpec = { label: string; value: string };
+type CatalogProduct = {
+  id: number;
+  title: string;
+  brand: string;
+  category: string;
+  price: number;
+  article: string;
+  capacity: string;
+  voltage: string;
+  art: string;
+  specs: ProductSpec[];
+};
+
+const products: CatalogProduct[] = [
+  { id: 1, title: 'Аккумулятор Acer AP18E7M для Nitro 7', brand: 'Acer', category: 'Аккумуляторы', price: 5490, article: 'BT-AC-052', capacity: '3574 mAh', voltage: '15.4 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-AC-052'},{label:'Ёмкость аккумулятора',value:'3574 mAh'},{label:'Выходное напряжение',value:'15.4 V'}] },
+  { id: 2, title: 'Аккумулятор Samsung AA-PB9NC6B', brand: 'Samsung', category: 'Аккумуляторы', price: 3290, article: 'BT-SA-014', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-SA-014'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
+  { id: 3, title: 'Аккумулятор Apple A1496 для MacBook Air', brand: 'Apple', category: 'Аккумуляторы', price: 7990, article: 'BT-AP-096', capacity: '7150 mAh', voltage: '7.6 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-AP-096'},{label:'Ёмкость аккумулятора',value:'7150 mAh'},{label:'Выходное напряжение',value:'7.6 V'}] },
+  { id: 4, title: 'Аккумулятор LG 2ICP5/60/80', brand: 'LG', category: 'Аккумуляторы', price: 3690, article: 'BT-LG-033', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-LG-033'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
+  { id: 5, title: 'Аккумулятор Dell 4-cell Type WDX0R', brand: 'Dell', category: 'Аккумуляторы', price: 4190, article: 'BT-DE-041', capacity: '5200 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-DE-041'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
+  { id: 6, title: 'Аккумулятор Xiaomi Mi Notebook', brand: 'Xiaomi', category: 'Аккумуляторы', price: 4890, article: 'BT-XI-026', capacity: '4600 mAh', voltage: '7.6 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-XI-026'},{label:'Ёмкость аккумулятора',value:'4600 mAh'},{label:'Выходное напряжение',value:'7.6 V'}] },
+  { id: 7, title: 'Аккумулятор Honor MagicBook', brand: 'Honor', category: 'Аккумуляторы', price: 4590, article: 'BT-HO-018', capacity: '4900 mAh', voltage: '11.4 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-HO-018'},{label:'Ёмкость аккумулятора',value:'4900 mAh'},{label:'Выходное напряжение',value:'11.4 V'}] },
+  { id: 8, title: 'Аккумулятор Fujitsu Siemens FPCBP176', brand: 'Fujitsu Siemens', category: 'Аккумуляторы', price: 3790, article: 'BT-FS-031', capacity: '5200 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-FS-031'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
+  { id: 9, title: 'Аккумулятор Lenovo L12S4A02', brand: 'Lenovo', category: 'Аккумуляторы', price: 3490, article: 'BT-LE-021', capacity: '4400 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-LE-021'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
+  { id: 10, title: 'Аккумулятор Clevo P150', brand: 'Clevo', category: 'Аккумуляторы', price: 4390, article: 'BT-CL-009', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-CL-009'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
+  { id: 11, title: 'Аккумулятор Toshiba PA3817U', brand: 'Toshiba', category: 'Аккумуляторы', price: 3190, article: 'BT-TO-027', capacity: '5200 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-TO-027'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
+  { id: 12, title: 'Аккумулятор Panasonic CF-VZSU', brand: 'Panasonic', category: 'Аккумуляторы', price: 6290, article: 'BT-PA-012', capacity: '5800 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-PA-012'},{label:'Ёмкость аккумулятора',value:'5800 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
+  { id: 13, title: 'Аккумулятор Sony VGP-BPS26', brand: 'Sony', category: 'Аккумуляторы', price: 3890, article: 'BT-SO-035', capacity: '4400 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-SO-035'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
+  { id: 14, title: 'Аккумулятор MSI BTY-M6H', brand: 'MSI', category: 'Аккумуляторы', price: 5690, article: 'BT-MS-043', capacity: '5700 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-MS-043'},{label:'Ёмкость аккумулятора',value:'5700 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
+  { id: 15, title: 'Аккумулятор DNS 4-cell', brand: 'DNS', category: 'Аккумуляторы', price: 2890, article: 'BT-DN-006', capacity: '4000 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-DN-006'},{label:'Ёмкость аккумулятора',value:'4000 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
+  { id: 16, title: 'Материнская плата MSI B550-A PRO', brand: 'MSI', category: 'Материнские платы', price: 10990, article: 'MB-MSI-550', capacity: '—', voltage: '—', art: 'boards', specs: [{label:'Артикул',value:'MB-MSI-550'},{label:'Форм-фактор',value:'ATX'},{label:'Сокет',value:'AM4'},{label:'Чипсет',value:'AMD B550'}] },
+  { id: 17, title: 'Материнская плата ASUS PRIME B450M-K II', brand: 'ASUS', category: 'Материнские платы', price: 7290, article: 'MB-AS-452', capacity: '—', voltage: '—', art: 'boards', specs: [{label:'Артикул',value:'MB-AS-452'},{label:'Форм-фактор',value:'Micro-ATX'},{label:'Сокет',value:'AM4'},{label:'Чипсет',value:'AMD B450'}] },
+  { id: 18, title: 'Клавиатура Lenovo IdeaPad 330, чёрная', brand: 'Lenovo', category: 'Клавиатуры', price: 2190, article: 'KB-LE-330', capacity: '—', voltage: '—', art: 'keyboards', specs: [{label:'Артикул',value:'KB-LE-330'},{label:'Раскладка',value:'RU / EN'},{label:'Подсветка',value:'Без подсветки'},{label:'Цвет',value:'Чёрный'}] },
+  { id: 19, title: 'Клавиатура Acer Aspire A315', brand: 'Acer', category: 'Клавиатуры', price: 2490, article: 'KB-AC-A315', capacity: '—', voltage: '—', art: 'keyboards', specs: [{label:'Артикул',value:'KB-AC-A315'},{label:'Раскладка',value:'RU / EN'},{label:'Подсветка',value:'Без подсветки'},{label:'Цвет',value:'Чёрный'}] },
+  { id: 20, title: 'Вентилятор Acer Nitro 5 AN515', brand: 'Acer', category: 'Вентиляторы и кулеры', price: 1790, article: 'FN-AC-515', capacity: '—', voltage: '—', art: 'cooling', specs: [{label:'Артикул',value:'FN-AC-515'},{label:'Тип',value:'Система охлаждения'},{label:'Совместимость',value:'Acer Nitro 5 AN515'}] },
+  { id: 21, title: 'Вентилятор MSI GF63', brand: 'MSI', category: 'Вентиляторы и кулеры', price: 1890, article: 'FN-MS-GF63', capacity: '—', voltage: '—', art: 'cooling', specs: [{label:'Артикул',value:'FN-MS-GF63'},{label:'Тип',value:'Вентилятор CPU'},{label:'Совместимость',value:'MSI GF63'}] },
+  { id: 22, title: 'Шлейф матрицы Lenovo IdeaPad 320', brand: 'Lenovo', category: 'Шлейфы', price: 990, article: 'CB-LE-320', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'CB-LE-320'},{label:'Назначение',value:'Подключение дисплея'},{label:'Совместимость',value:'Lenovo IdeaPad 320'}] },
+  { id: 23, title: 'Шлейф дисплея Apple MacBook Pro', brand: 'Apple', category: 'Шлейфы', price: 3290, article: 'CB-AP-MBP', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'CB-AP-MBP'},{label:'Назначение',value:'Подключение дисплея'},{label:'Совместимость',value:'MacBook Pro'}] },
+  { id: 24, title: 'Нижняя крышка Dell Inspiron 15', brand: 'Dell', category: 'Корпусные детали', price: 2690, article: 'CS-DE-15', capacity: '—', voltage: '—', art: 'cases', specs: [{label:'Артикул',value:'CS-DE-15'},{label:'Материал',value:'ABS-пластик'},{label:'Совместимость',value:'Dell Inspiron 15'}] },
+  { id: 25, title: 'Крышка корпуса Lenovo IdeaPad 330', brand: 'Lenovo', category: 'Корпусные детали', price: 2990, article: 'CS-LE-330', capacity: '—', voltage: '—', art: 'cases', specs: [{label:'Артикул',value:'CS-LE-330'},{label:'Материал',value:'ABS-пластик'},{label:'Совместимость',value:'Lenovo IdeaPad 330'}] },
+  { id: 26, title: 'Блок питания Dell 65 W, 19.5 V', brand: 'Dell', category: 'Блоки питания', price: 2490, article: 'PS-DE-65', capacity: '—', voltage: '—', art: 'power', specs: [{label:'Артикул',value:'PS-DE-65'},{label:'Мощность',value:'65 W'},{label:'Выходное напряжение',value:'19.5 V'}] },
+  { id: 27, title: 'Блок питания Acer 90 W', brand: 'Acer', category: 'Блоки питания', price: 3290, article: 'PS-AC-90', capacity: '—', voltage: '—', art: 'power', specs: [{label:'Артикул',value:'PS-AC-90'},{label:'Мощность',value:'90 W'},{label:'Выходное напряжение',value:'19 V'}] },
+  { id: 28, title: 'Матрица Innolux 15.6″ Full HD IPS', brand: 'LG', category: 'Экраны и матрицы', price: 5490, article: 'LCD-IN-156', capacity: '—', voltage: '—', art: 'screens', specs: [{label:'Артикул',value:'LCD-IN-156'},{label:'Диагональ',value:'15.6″'},{label:'Разрешение',value:'1920 × 1080'},{label:'Тип матрицы',value:'IPS'}] },
+  { id: 29, title: 'Матрица Samsung 14″ HD', brand: 'Samsung', category: 'Экраны и матрицы', price: 4190, article: 'LCD-SA-140', capacity: '—', voltage: '—', art: 'screens', specs: [{label:'Артикул',value:'LCD-SA-140'},{label:'Диагональ',value:'14″'},{label:'Разрешение',value:'1366 × 768'},{label:'Тип матрицы',value:'TN'}] },
+  { id: 30, title: 'Разъём питания Acer 5.5 × 1.7 мм', brand: 'Acer', category: 'Разъёмы питания', price: 490, article: 'DC-AC-5517', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'DC-AC-5517'},{label:'Диаметр',value:'5.5 × 1.7 мм'},{label:'Тип',value:'Разъём питания'}] },
+];
 
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
+
+const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 'favorites', 'addresses', 'security'];
+
+function pageFromPath(pathname: string): Page {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (/^\/product\/\d+$/.test(path)) return 'product';
+  if (path.startsWith('/admin-preview')) return 'admin-preview';
+  if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
+  const routes: Record<string, Page> = {
+    '/': 'home', '/catalog': 'catalog', '/products': 'products',
+    '/cart': 'cart', '/checkout': 'checkout', '/order-success': 'order-success',
+    '/login': 'auth', '/login/password': 'login', '/login/email': 'login-email',
+    '/login/code': 'login-code', '/register': 'register', '/recover-password': 'recover-password',
+    '/favorites': 'favorites', '/compare': 'compare', '/account': 'account',
+    '/search': 'search', '/contacts': 'contacts', '/warranty': 'warranty',
+    '/privacy': 'privacy', '/404': 'not-found',
+  };
+  return routes[path] || 'not-found';
+}
+
+function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab): string {
+  if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
+  if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
+  if (page === 'product') return '/product/' + productId;
+  if (page === 'account') return '/account?tab=' + accountTab;
+  const routes: Partial<Record<Page, string>> = {
+    home:'/', cart:'/cart', checkout:'/checkout', 'order-success':'/order-success',
+    auth:'/login', login:'/login/password', 'login-email':'/login/email',
+    'login-code':'/login/code', register:'/register', 'recover-password':'/recover-password',
+    favorites:'/favorites', compare:'/compare', search:'/search', contacts:'/contacts',
+    warranty:'/warranty', privacy:'/privacy', admin:'/admin', 'admin-preview':'/admin-preview',
+    'not-found':'/404',
+  };
+  return routes[page] || '/';
+}
+
+function readStoredIds(key: string): number[] {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(key) || '[]');
+    return Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readStoredCity(): string {
+  try {
+    const value = window.localStorage.getItem('binote-city');
+    return value || 'Москва';
+  } catch {
+    return 'Москва';
+  }
+}
 
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, string> = {
@@ -69,18 +159,27 @@ function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
-function BatteryArt({ compact = false }: { compact?: boolean }) {
+function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
   return (
     <div className={compact ? 'battery-product battery-product-compact' : 'battery-product'} aria-hidden="true">
       <div className="battery-cable" />
       <div className="battery-body">
         <div className="battery-label"><i /><i /><i /><i /><i /></div>
-        <div className="battery-code">Li-ion · 15.4V</div>
+        <div className="battery-code">Li-ion · {voltage}</div>
       </div>
     </div>
   );
 }
 
+
+function ProductArt({ product, compact = false }: { product: CatalogProduct; compact?: boolean }) {
+  if (product.art === 'batteries') return <BatteryArt compact={compact} voltage={product.voltage} />;
+  return (
+    <div className={'product-art product-art-' + product.art + (compact ? ' compact' : '')} aria-hidden="true">
+      <CategoryIllustration type={product.art} />
+    </div>
+  );
+}
 
 function CategoryIllustration({ type }: { type: string }) {
   const common = { fill: 'none', stroke: '#202326', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -153,24 +252,23 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
-  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
-  const initialPage: Page = currentPath === '/admin-preview' ? 'admin-preview'
-    : currentPath.startsWith('/admin') ? 'admin'
-    : currentPath === '/contacts' ? 'contacts'
-    : currentPath === '/warranty' ? 'warranty'
-    : currentPath === '/privacy' ? 'privacy'
-    : currentPath === '/recover-password' ? 'recover-password'
-    : currentPath === '/' ? 'home'
-    : 'not-found';
-  const [page, setPage] = useState<Page>(initialPage);
-  const [category, setCategory] = useState('Аккумуляторы');
-  const [brand, setBrand] = useState('Acer');
-  const [selectedProduct, setSelectedProduct] = useState(products[0]);
-  const [cart, setCart] = useState<number[]>([]);
-  const [favorites, setFavorites] = useState<number[]>([]);
-  const [compare, setCompare] = useState<number[]>([]);
-  const [query, setQuery] = useState('');
-  const [city, setCity] = useState('Москва');
+  const initialUrl = new URL(window.location.href);
+  const initialProductId = Number(initialUrl.pathname.match(/^\/product\/(\d+)$/)?.[1] || 1);
+  const initialProduct = products.find(item => item.id === initialProductId) || products[0];
+  const initialCategory = initialUrl.searchParams.get('category') || initialProduct.category || 'Аккумуляторы';
+  const initialBrand = initialUrl.searchParams.get('brand') || initialProduct.brand || 'Acer';
+  const requestedTab = initialUrl.searchParams.get('tab') as AccountTab | null;
+  const initialAccountTab = requestedTab && accountTabs.includes(requestedTab) ? requestedTab : 'overview';
+  const [page, setPageState] = useState<Page>(() => pageFromPath(initialUrl.pathname));
+  const setPage = (nextPage: Page) => setPageState(nextPage);
+  const [category, setCategory] = useState(initialCategory);
+  const [brand, setBrand] = useState(initialBrand);
+  const [selectedProduct, setSelectedProduct] = useState<CatalogProduct>(initialProduct);
+  const [cart, setCart] = useState<number[]>(() => readStoredIds('binote-cart-v1'));
+  const [favorites, setFavorites] = useState<number[]>(() => readStoredIds('binote-favorites-v1'));
+  const [compare, setCompare] = useState<number[]>(() => readStoredIds('binote-compare-v1'));
+  const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
+  const [city, setCity] = useState(readStoredCity());
   const [cityModal, setCityModal] = useState(false);
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -189,7 +287,7 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
   const [signedIn, setSignedIn] = useState(false);
-  const [accountTab, setAccountTab] = useState<AccountTab>('overview');
+  const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authCode, setAuthCode] = useState('');
@@ -203,10 +301,57 @@ function App() {
   const [addressDraft, setAddressDraft] = useState('');
   const [showAddressForm, setShowAddressForm] = useState(false);
 
+  useEffect(() => {
+    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab);
+    const currentUrl = window.location.pathname + window.location.search;
+    if (currentUrl !== nextUrl) {
+      const nextPath = nextUrl.split('?')[0];
+      if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
+      else window.history.pushState({ page }, '', nextUrl);
+    }
+  }, [page, category, brand, selectedProduct.id, accountTab]);
+
+  useEffect(() => {
+    const syncFromHistory = () => {
+      const url = new URL(window.location.href);
+      const nextPage = pageFromPath(url.pathname);
+      setPageState(nextPage);
+      const nextCategory = url.searchParams.get('category');
+      const nextBrand = url.searchParams.get('brand');
+      if (nextCategory) setCategory(nextCategory);
+      if (nextBrand) setBrand(nextBrand);
+      if (url.pathname === '/search') setQuery(url.searchParams.get('q') || '');
+      const nextTab = url.searchParams.get('tab') as AccountTab | null;
+      if (nextTab && accountTabs.includes(nextTab)) setAccountTab(nextTab);
+      const productId = Number(url.pathname.match(/^\/product\/(\d+)$/)?.[1] || 0);
+      const product = products.find(item => item.id === productId);
+      if (product) {
+        setSelectedProduct(product);
+        setCategory(product.category);
+        setBrand(product.brand);
+      }
+    };
+    window.addEventListener('popstate', syncFromHistory);
+    return () => window.removeEventListener('popstate', syncFromHistory);
+  }, []);
+
+  useEffect(() => {
+    try { window.localStorage.setItem('binote-cart-v1', JSON.stringify(cart)); } catch { /* Storage is optional. */ }
+  }, [cart]);
+  useEffect(() => {
+    try { window.localStorage.setItem('binote-favorites-v1', JSON.stringify(favorites)); } catch { /* Storage is optional. */ }
+  }, [favorites]);
+  useEffect(() => {
+    try { window.localStorage.setItem('binote-compare-v1', JSON.stringify(compare)); } catch { /* Storage is optional. */ }
+  }, [compare]);
+  useEffect(() => {
+    try { window.localStorage.setItem('binote-city', city); } catch { /* Storage is optional. */ }
+  }, [city]);
 
   const visibleProducts = useMemo(() => {
     let list = products.filter(item =>
-      (item.title + ' ' + item.article + ' ' + item.brand).toLowerCase().includes(query.toLowerCase())
+      (page === 'search' || (item.category === category && item.brand === brand)) &&
+      (item.title + ' ' + item.article + ' ' + item.brand + ' ' + item.category).toLowerCase().includes(query.trim().toLowerCase())
     );
     if (capacityFilter === 'До 3000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) < 3000);
     if (capacityFilter === '3000–4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) >= 3000 && Number.parseInt(item.capacity, 10) <= 4000);
@@ -215,7 +360,12 @@ function App() {
     if (sort === 'price') list = [...list].sort((a, b) => a.price - b.price);
     if (sort === 'alphabet') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
     return list;
-  }, [query, sort, capacityFilter, voltageFilter]);
+  }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
+
+  const categoryBrands = useMemo(
+    () => brands.filter(name => products.some(item => item.category === category && item.brand === name)),
+    [category]
+  );
 
   const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
@@ -233,6 +383,7 @@ function App() {
 
   function openCategory(name: string) {
     setCategory(name);
+    setBrand(products.find(item => item.category === name)?.brand || 'Acer');
     setPage('catalog');
   }
 
@@ -323,12 +474,12 @@ function App() {
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {catalogCategories.map((item, index) => (
-                  <button key={item + index} className={category === item ? 'selected' : ''} onClick={() => setCategory(item)}>{item}</button>
+                  <button key={item + index} className={category === item ? 'selected' : ''} onClick={() => { setCategory(item); setBrand(products.find(product => product.category === item)?.brand || 'Acer'); }}>{item}</button>
                 ))}
               </nav>
               <div className="catalog-brands">
                 <div className="brand-list">
-                  {brands.map(item => (
+                  {categoryBrands.map(item => (
                     <button key={item} onClick={() => openProducts(item)}>{category} {item}</button>
                   ))}
                 </div>
@@ -340,6 +491,7 @@ function App() {
                 <span>Сортировка</span>
                 <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort" />По алфавиту</button>
                 <button className={sort === 'popular' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('popular')}><Icon name="sort" />По популярности</button>
+                <button className={sort === 'price' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('price')}><Icon name="sort" />По цене</button>
               </div>
             </div>
           </section>
@@ -353,7 +505,7 @@ function App() {
               {visibleProducts.map(item => (
                 <article className="listing-card" key={item.id}>
                   <button className="listing-main" onClick={() => chooseProduct(item.id)}>
-                    <div className="listing-image"><BatteryArt /></div>
+                    <div className="listing-image"><ProductArt product={item} /></div>
                     <strong className="listing-price">{formatPrice(item.price)}</strong>
                     <span className="listing-name">{item.title}</span>
                   </button>
@@ -373,6 +525,7 @@ function App() {
                 <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="battery" />Ёмкость</button>
                 <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Выходное напряжение</button>
               </div>
+              <button className="mobile-filter-trigger" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
             </div>
             {showFilters && (
               <div className="filter-popover">
@@ -387,13 +540,11 @@ function App() {
 
         {page === 'product' && (
           <section className="detail-screen">
-            <div className="detail-image"><BatteryArt /></div>
+            <div className="detail-image"><ProductArt product={selectedProduct} /></div>
             <div className="detail-content">
               <h1>{selectedProduct.title}</h1>
               <div className="spec-list">
-                <div><span>Артикул</span><b>{selectedProduct.article}</b></div>
-                <div><span>Ёмкость аккумулятора</span><b>{selectedProduct.capacity}</b></div>
-                <div><span>Выходное напряжение</span><b>{selectedProduct.voltage}</b></div>
+                {selectedProduct.specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
               </div>
               <strong className="detail-price">{formatPrice(selectedProduct.price)}</strong>
             </div>
@@ -419,7 +570,7 @@ function App() {
                   return (
                     <article className="cart-product" key={index}>
                       <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
-                        <div className="cart-product-image"><BatteryArt compact /></div>
+                        <div className="cart-product-image"><ProductArt product={item} compact /></div>
                         <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
                       </button>
                       <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
@@ -438,7 +589,7 @@ function App() {
                   <span>г. Москва, Пятницкое шоссе, д.18, пав.525, 2-й этаж, линия "Ж".</span>
                   <small>Бесплатно <em>с 10:00 до 18:00</em></small>
                 </button>
-                <button className={'delivery-option unavailable ' + (delivery === 'courier' ? 'chosen' : '')} onClick={() => setDelivery('courier')}>
+                <button type="button" className={'delivery-option unavailable ' + (delivery === 'courier' ? 'chosen' : '')} disabled aria-disabled="true">
                   <strong>Доставка и ПВЗ</strong><span>Временно недоступно</span>
                 </button>
                 <div className="checkout-actions">
@@ -499,7 +650,7 @@ function App() {
                     {cart.map((id, index) => {
                       const item = products.find(product => product.id === id) || products[0];
                       return <div className="checkout-product" key={id + '-' + index}>
-                        <div className="checkout-product-art"><BatteryArt compact /></div>
+                        <div className="checkout-product-art"><ProductArt product={item} compact /></div>
                         <div><strong>{formatPrice(item.price)}</strong><span>{item.title}</span></div>
                       </div>;
                     })}
@@ -608,13 +759,13 @@ function App() {
 
         {page === 'favorites' && (
           <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">ВАШИ ТОВАРЫ</p><h1>Избранное</h1>
-            {favorites.length ? <div className="compact-list">{favorites.map(id => <button key={id} onClick={() => chooseProduct(id)}>{products[id - 1].title} <span>{formatPrice(products[id - 1].price)}</span></button>)}</div> : <p>Вы пока не добавили товары в избранное.</p>}
+            {favorites.length ? <div className="compact-list">{favorites.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div> : <p>Вы пока не добавили товары в избранное.</p>}
           </div></section>
         )}
 
         {page === 'compare' && (
           <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">СРАВНЕНИЕ ТОВАРОВ</p><h1>Сравнение</h1>
-            {compare.length ? <div className="compact-list">{compare.map(id => <button key={id} onClick={() => chooseProduct(id)}>{products[id - 1].title} <span>{formatPrice(products[id - 1].price)}</span></button>)}</div> : <p>Добавьте товары к сравнению из каталога или карточки товара.</p>}
+            {compare.length ? <div className="compact-list">{compare.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div> : <p>Добавьте товары к сравнению из каталога или карточки товара.</p>}
           </div></section>
         )}
 
@@ -706,7 +857,7 @@ function App() {
         {page === 'search' && (
           <section className="search-results-page">
             <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {visibleProducts.length}</span></div>
-            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><BatteryArt/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
+            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
             : <div className="search-empty-state"><h2>Ничего не найдено</h2><p>Попробуйте изменить поисковый запрос.</p><button className="action-button blue-button" onClick={()=>{setQuery('');setPage('catalog')}}>Открыть каталог</button></div>}
             <div className="bottom-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
           </section>
@@ -742,7 +893,7 @@ function App() {
                 </>}
                 {accountTab==='favorites'&&<>
                   <div className="account-welcome"><b>Сохранённые товары</b><span>Товары, которые вы отметили в каталоге, чтобы вернуться к ним позже.</span></div>
-                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=products.find(p=>p.id===id)||products[0];return <article key={id}><div className="account-favorite-art"><BatteryArt compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
+                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=products.find(p=>p.id===id)||products[0];return <article key={id}><div className="account-favorite-art"><ProductArt product={item} compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
                 </>}
                 {accountTab==='addresses'&&<>
                   <div className="account-welcome"><b>Сохранённые адреса</b><span>Демонстрационные записи — здесь будут отображаться адреса пользователя.</span></div>
