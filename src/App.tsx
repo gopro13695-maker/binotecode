@@ -87,6 +87,7 @@ const products: CatalogProduct[] = [
 
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
+type StoredOrder = { id: number; customer: string; email: string; phone: string; date: string; items: number; amount: string; payment: string; status: 'Новый' | 'В обработке' | 'Завершён' | 'Отменён'; comment: string; productIds: number[] };
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'voltage' | 'filter' | 'sort' | 'sort-alphabet' | 'sort-popular' | 'back' | 'plus' | 'check';
 
 const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 'favorites', 'addresses', 'security'];
@@ -321,6 +322,7 @@ function App() {
   const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
+  const [placedOrders, setPlacedOrders] = useState<StoredOrder[]>(() => { try { const value = JSON.parse(window.localStorage.getItem('binote-orders-v1') || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } });
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'processing' | 'transit' | 'received'>('all');
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
@@ -787,7 +789,25 @@ function App() {
             ) : (
               <form className="checkout-layout" onSubmit={(event) => {
                 event.preventDefault();
-                setOrderNumber(String(Date.now()).slice(-6));
+                const nextOrderNumber = Number(String(Date.now()).slice(-6));
+                const placedOrder: StoredOrder = {
+                  id: nextOrderNumber,
+                  customer: checkoutData.fullName.trim(),
+                  email: checkoutData.email.trim(),
+                  phone: checkoutData.phone.trim(),
+                  date: new Date().toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }),
+                  items: cart.length,
+                  amount: formatPrice(cartTotal),
+                  payment: paymentMethod === 'cash' ? 'При получении' : paymentMethod === 'card' ? 'Картой' : 'СБП',
+                  status: 'Новый',
+                  comment: checkoutData.comment.trim(),
+                  productIds: [...cart]
+                };
+                const nextOrders = [placedOrder, ...placedOrders];
+                try { window.localStorage.setItem('binote-orders-v1', JSON.stringify(nextOrders)); }
+                catch { toast('Не удалось сохранить заказ в этом браузере'); return; }
+                setPlacedOrders(nextOrders);
+                setOrderNumber(String(nextOrderNumber));
                 setCart([]);
                 setPage('order-success');
               }}>
