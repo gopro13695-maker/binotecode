@@ -147,3 +147,38 @@ test('payment webhook rejects malformed signatures when configured', async () =>
   assert.equal(response.status, 401);
   assert.equal((await response.json()).error.code, 'INVALID_WEBHOOK_SIGNATURE');
 });
+
+test('scheduled reservation expiry releases expired stock and cancels unpaid orders', async () => {
+  const statements = [];
+  const scheduledDb = {
+    prepare(sql) {
+      return {
+        sql,
+        args: [],
+        bind(...args) { this.args = args; return this; },
+      };
+    },
+    async batch(batchStatements) {
+      statements.push(...batchStatements);
+      return batchStatements.map(() => ({ success: true, meta: { changes: 0 } }));
+    },
+  };
+  let scheduledPromise;
+  worker.scheduled(
+    { scheduledTime: Date.now(), cron: '*/5 * * * *' },
+    { DB: scheduledDb },
+    { waitUntil(promise) { scheduledPromise = promise; } },
+  );
+  assert.ok(scheduledPromise instanceof Promise);
+  await scheduledPromise;
+  assert.equal(statements.length, 8);
+  assert.match(statements[0].sql, /UPDATE stock_reservations/);
+  assert.match(statements[1].sql, /UPDATE variant_stock_reservations/);
+  assert.match(statements[2].sql, /UPDATE inventory SET quantity_reserved/);
+  assert.match(statements[3].sql, /UPDATE variant_inventory SET quantity_reserved/);
+  assert.match(statements[4].sql, /UPDATE orders SET status='cancelled'/);
+  assert.match(statements[5].sql, /order_status_history/);
+  assert.match(statements[6].sql, /notifications/);
+  assert.match(statements[7].sql, /DELETE FROM idempotency_keys/);
+  assert.equal(statements[0].args.length, 3);
+});
