@@ -170,7 +170,7 @@ async function expireReservations(env: Env, timestamp = now()): Promise<void> {
       AND (
         EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
         OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
-      )`).bind(id(),timestamp,timestamp,timestamp,timestamp),
+      )`).bind(timestamp,timestamp,timestamp,timestamp),
     env.DB.prepare(`INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at)
       SELECT lower(hex(randomblob(16))),o.user_id,'order.expired','Заказ отменён','Время оплаты истекло, товар снова доступен для покупки','order',o.id,?
       FROM orders o WHERE o.status='cancelled' AND o.updated_at=?
