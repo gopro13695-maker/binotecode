@@ -17,9 +17,7 @@
 /warranty /index.html 200
 /privacy /index.html 200
 /admin /index.html 200
-/admin/* /index.html 200
 /admin-preview /index.html 200
-/admin-preview/* /index.html 200
 /product/1 /index.html 200
 /product/2 /index.html 200
 /product/3 /index.html 200
@@ -50,4 +48,3 @@
 /product/28 /index.html 200
 /product/29 /index.html 200
 /product/30 /index.html 200
-/404 /404.html 404
