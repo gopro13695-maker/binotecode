@@ -859,7 +859,7 @@ async function yookassaWebhook(ctx:Context){
   const verified=await yookassaRequest(ctx,"/payments/"+encodeURIComponent(providerPaymentId));
   const amount=verified.amount as Record<string,unknown>|undefined,metadata=verified.metadata as Record<string,unknown>|undefined;
   const status=asString(verified.status);
-  if(verified.id!==providerPaymentId||metadata?.order_id!==payment.order_id||!amount||!/^\d+\.\d{2}$/.test(String(amount.value))||amount.currency!=="RUB")
+  if(verified.id!==providerPaymentId||metadata?.order_id!==payment.order_id||metadata?.binote_payment_id!==payment.id||!amount||!/^\d+\.\d{2}$/.test(String(amount.value))||amount.currency!=="RUB")
     throw new HttpError(409,"PAYMENT_PROVIDER_MISMATCH","Данные платежа в ЮKassa не совпадают с Binote");
   const amountKopecks=Math.round(Number(amount.value)*100);
   if(!Number.isSafeInteger(amountKopecks))throw new HttpError(409,"PAYMENT_AMOUNT_MISMATCH","Некорректная сумма подтверждения");
