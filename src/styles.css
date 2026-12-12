@@ -660,3 +660,48 @@ main { min-height: calc(100vh - 100px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+
+/* Home screen: match the supplied 1920 × 1080 Figma frame. */
+@media (min-width: 1501px) {
+  .home-screen {
+    height: calc(100vh - 100px);
+    min-height: 0;
+    padding: 30px 30px 30px;
+    overflow: hidden;
+  }
+  .category-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    height: 100%;
+  }
+  .category-card {
+    aspect-ratio: 1 / 1;
+    min-height: 0;
+    padding: 30px;
+    border-radius: 60px;
+    background: #EBEAEA;
+  }
+  .category-title {
+    font-size: 48px;
+    line-height: 1.08;
+    max-width: 390px;
+  }
+  .category-art {
+    background: transparent;
+    border-radius: 0;
+    transform: none;
+  }
+  .category-card.boards,
+  .category-card.keyboards,
+  .category-card.cooling,
+  .category-card.cables,
+  .category-card.cases,
+  .category-card.power,
+  .category-card.screens,
+  .category-card.batteries {
+    background: #EBEAEA;
+  }
+  .category-index { display: none; }
+}
