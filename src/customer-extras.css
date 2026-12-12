@@ -911,3 +911,109 @@
   .comparison-clear { width: auto; padding: 0 12px; font-size: 13px; }
   .comparison-note { font-size: 13px; }
 }
+
+
+/* Audit remediation — responsive composition and safe interactive areas. */
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.mobile-menu-button{display:none}
+.auth-field-label{display:block;margin:-8px 0 -12px;color:#555;font-size:15px;font-weight:700}
+.cookie-description{position:absolute;z-index:2;left:60px;top:310px;width:min(650px,42vw);margin:0;color:#626262;font-size:20px;line-height:1.45}
+.cookie-description button{border:0;padding:0;background:none;color:#0375ff;font:inherit;text-decoration:underline}
+.site-menu-modal{position:relative;width:min(100%,560px);max-height:min(82svh,760px);overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:34px;border-radius:28px;background:#fff;box-shadow:0 25px 80px #0003}
+.site-menu-modal h2{margin:0 0 10px;font-size:32px;letter-spacing:-.04em}
+.site-menu-modal>button:not(.popover-close){min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 16px;border:0;border-radius:14px;background:#f5f5f5;text-align:left;font-size:16px;font-weight:700}
+.site-menu-modal>button span{color:#0375ff}
+.site-menu-modal .menu-secondary-heading{margin:14px 0 0}
+.site-menu-modal .staff-menu-link{background:#eaf3ff!important;color:#0375ff}
+.toast{top:max(16px,env(safe-area-inset-top));bottom:auto;max-width:min(440px,calc(100vw - 32px))}
+@media(max-width:850px){
+ .site-header{height:auto;min-height:112px;display:grid;grid-template-columns:minmax(0,1fr) 48px;grid-template-rows:48px 48px;align-items:center;gap:10px 12px;padding:10px 16px}
+ .site-header .wordmark{grid-column:1;grid-row:1;min-width:0;width:max-content;max-width:100%;font-size:42px;line-height:.9}
+ .mobile-menu-button{grid-column:2;grid-row:1;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1.5px solid #1e1e1e;border-radius:50%;background:#fff}
+ .mobile-menu-button .app-icon{width:25px;height:25px}
+ .site-header .header-controls{display:contents}
+ .site-header .search-field{grid-column:1/-1;grid-row:2;width:100%;min-width:0;height:48px;padding:0 14px;gap:10px;border-width:1.5px;border-radius:28px}
+ .site-header .search-field .app-icon{width:22px;height:22px}
+ .site-header .search-field input{min-width:0;width:100%;font-size:16px;text-align:center}
+ .site-header .header-controls>.city-pill,.site-header .header-controls>.header-icon,.site-header .header-controls>.login-pill{display:none!important}
+ .site-header .header-controls>.search-field{display:flex}
+ .detail-screen{min-height:calc(100svh - 112px);padding:18px 16px 150px}
+ .detail-bottom{position:fixed;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));display:block;min-width:0}
+ .detail-bottom>.blue-button,.detail-actions>.outline-button{display:none!important}
+ .detail-actions{display:grid;grid-template-columns:48px 48px minmax(0,1fr);gap:10px;width:100%;align-items:center}
+ .detail-actions .round-action{width:48px;height:48px;min-width:48px;min-height:48px}
+ .detail-actions .round-action .app-icon{width:23px;height:23px}
+ .detail-actions .dark-button{grid-column:3;grid-row:1;width:100%;min-width:0;min-height:48px;height:48px;padding:0 12px;gap:8px;justify-content:center;white-space:nowrap;font-size:clamp(13px,3.5vw,16px)}
+ .detail-actions .dark-button .app-icon{width:20px;height:20px}
+ .favorites-empty-screen,.search-results-page{display:flex;flex-direction:column;align-items:stretch;gap:16px;width:100%;height:auto;min-height:calc(100svh - 112px);overflow:visible;padding:24px 16px calc(92px + env(safe-area-inset-bottom));box-sizing:border-box}
+ .favorites-empty-screen>h1,.search-results-heading h1{position:static;width:auto;margin:0;font-size:clamp(26px,7vw,32px);line-height:1.1}
+ .favorites-empty-art,.search-empty-art{position:static;display:block;width:min(76vw,300px);max-width:100%;height:auto;max-height:34svh;object-fit:contain;align-self:center;margin:2px auto}
+ .favorites-empty-screen>h2,.search-empty-state>h2{position:static;width:auto;max-width:none;margin:0;font-size:clamp(34px,9vw,48px);line-height:1.05;letter-spacing:-.045em;overflow-wrap:anywhere}
+ .favorites-empty-actions,.search-results-page>.bottom-actions{position:static;display:flex;flex-wrap:wrap;width:100%;gap:10px;margin-top:auto}
+ .favorites-empty-actions .action-button,.search-results-page>.bottom-actions .action-button{flex:1 1 140px;width:auto!important;min-width:0;height:48px;min-height:48px;padding:0 12px;gap:8px;justify-content:center;font-size:14px;white-space:nowrap}
+ .favorites-empty-actions .action-button .app-icon,.search-results-page>.bottom-actions .action-button .app-icon{width:22px;height:22px}
+ .search-results-heading{position:static;display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin:0}
+ .search-results-heading>span{position:static;margin:0;font-size:15px}
+ .search-empty-state{position:static;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:0;flex:1}
+ .search-empty-state .search-empty-art{width:min(68vw,260px);max-height:30svh}
+ .search-empty-state>h2{align-self:stretch;text-align:left}
+ .search-results-page:has(.search-results-grid){height:auto;min-height:calc(100svh - 112px)}
+ .search-results-page>.bottom-actions{margin-top:20px}
+ .products-bottom{left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));min-height:48px;gap:8px}
+ .products-bottom .filter-actions{display:none}
+ .products-bottom .mobile-filter-trigger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border:1.5px solid #1e1e1e;border-radius:28px;background:#fff;font-size:14px;font-weight:700}
+ .products-bottom .inline-actions .action-button{min-height:48px;height:48px;padding:0 12px;font-size:14px}
+ .filter-popover{right:14px;bottom:calc(74px + env(safe-area-inset-bottom));width:min(460px,calc(100vw - 28px));padding:22px 16px 16px}
+ .filter-popover .action-button{min-height:48px}
+ .register-auth-card{gap:14px;padding-bottom:20px}
+ .account-auth-card .auth-consent{align-items:flex-start;font-size:13px;line-height:1.35}
+ .account-auth-card .auth-consent input{flex:0 0 24px;width:24px;height:24px}
+ .account-auth-card .account-auth-submit{margin-top:4px;position:relative;z-index:1}
+ .auth-field-label{font-size:13px;margin:-4px 0 -10px}
+ .toast{top:max(12px,env(safe-area-inset-top));right:12px;left:12px;width:auto;text-align:center}
+ .cookie-consent{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;height:100svh;min-height:0;padding:max(22px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));overflow-y:auto;box-sizing:border-box}
+ .cookie-title{position:static;width:auto;max-width:none;transform:none;font-size:clamp(34px,9vw,46px);line-height:1.04;white-space:normal}
+ .cookie-description{position:static;width:auto;margin:0;font-size:14px;line-height:1.45}
+ .cookie-art{position:relative;display:block;left:auto;top:auto;align-self:center;width:min(48vw,190px);height:auto;max-height:26svh;object-fit:contain;margin:8px auto}
+ .cookie-actions{position:static;display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%;height:auto;margin-top:auto}
+ .cookie-actions button{position:static;width:100%;min-width:0;min-height:48px;height:48px;padding:0 14px;font-size:14px}
+ .site-menu-modal{padding:28px 18px 18px;border-radius:22px}
+ .site-menu-modal h2{font-size:26px}
+ .site-menu-modal>button:not(.popover-close){min-height:48px;font-size:14px}
+}
+@media(min-width:851px){.mobile-menu-button{display:none}}
+
+/* Audit: improve remaining compact touch targets and narrow product toolbars. */
+.map-footer button{min-height:44px;height:auto;padding:10px 16px;line-height:1.2}
+@media(max-width:520px){
+ .products-bottom .inline-actions .blue-button{display:none}
+ .products-bottom .inline-actions .dark-button{min-width:0}
+ .detail-actions .round-action{width:44px;height:44px;min-width:44px;min-height:44px}
+ .detail-actions{grid-template-columns:44px 44px minmax(0,1fr);gap:8px}
+ .detail-actions .dark-button{font-size:13px;padding:0 8px;gap:6px}
+}
+
+
+/* Registration errors stay attached to their fields and never cover the submit action. */
+.register-auth-card input[aria-invalid="true"] {
+  border-color: #c62828 !important;
+  box-shadow: 0 0 0 2px #c6282818;
+}
+.register-auth-card .field-error {
+  display: block;
+  margin-top: -4px;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.register-auth-card .auth-consent.has-error {
+  border-color: #c62828;
+  background: #fff8f7;
+}
+.register-auth-card .auth-consent.has-error > span {
+  color: #b42318;
+}
+.register-auth-card .auth-consent.has-error .consent-link {
+  color: #0375ff;
+}
