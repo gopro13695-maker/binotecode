@@ -178,6 +178,8 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   const [brandName,setBrandName]=useState('');
   const [brandSlug,setBrandSlug]=useState('');
   const [variantProductId,setVariantProductId]=useState('');
+  const [imageProductId,setImageProductId]=useState('');
+  const [productImages,setProductImages]=useState<Array<Record<string,any>>>([]);
   const [variantName,setVariantName]=useState('');
   const [variantSku,setVariantSku]=useState('');
   const [variantPrice,setVariantPrice]=useState('');
@@ -259,6 +261,10 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   },[authorized,previewMode]);
 
   useEffect(()=>{
+    if(!authorized||previewMode||!imageProductId)return;
+    void loadProductImages(imageProductId);
+  },[authorized,previewMode,imageProductId]);
+  useEffect(()=>{
     if(!authorized||previewMode||!selectedCategoryForRules||!adminPermissions.includes('categories.permissions.manage'))return;
     let active=true;
     apiRequest<{items:Array<Record<string,any>>}>('/admin/categories/'+encodeURIComponent(selectedCategoryForRules)+'/permissions')
@@ -275,6 +281,29 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses')
     ]);
     setCatalogCategories(cats.items||[]);setCatalogBrands(brands.items||[]);setCatalogRows(products.items||[]);setWarehouses(stockrooms.items||[]);
+  }
+  async function loadProductImages(productId:string){
+    if(!productId){setProductImages([]);return;}
+    try{const result=await apiRequest<{items:Array<Record<string,any>>}>('/admin/products/'+encodeURIComponent(productId)+'/images');setProductImages(result.items||[]);}
+    catch(error){setProductImages([]);setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить изображения товара.');}
+  }
+  async function uploadProductImage(file?:File){
+    if(!file||!imageProductId||catalogBusy)return;
+    if(file.size>10*1024*1024){setCatalogMessage('Изображение должно быть не больше 10 МБ.');return;}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setCatalogMessage('Поддерживаются JPEG, PNG и WebP.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      await apiRequest('/admin/products/'+encodeURIComponent(imageProductId)+'/images',{method:'POST',headers:{'Content-Type':file.type,'X-Image-Alt':file.name.replace(/\\.[^.]+$/,'').slice(0,240)},body:file});
+      await loadProductImages(imageProductId);await reloadAdminCatalog();setCatalogMessage('Изображение загружено.');
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить изображение.');}
+    finally{setCatalogBusy(false);}
+  }
+  async function deleteProductImage(imageId:string){
+    if(!imageProductId||catalogBusy)return;
+    setCatalogBusy(true);setCatalogMessage('');
+    try{await apiRequest('/admin/products/'+encodeURIComponent(imageProductId)+'/images/'+encodeURIComponent(imageId),{method:'DELETE'});await loadProductImages(imageProductId);await reloadAdminCatalog();setCatalogMessage('Изображение удалено.');}
+    catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось удалить изображение.');}
+    finally{setCatalogBusy(false);}
   }
   async function handleCatalogImportFile(file?:File){
     if(!file)return;
@@ -494,6 +523,17 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
               <label>Начальный остаток, шт.<input type="number" min="0" step="1" value={variantStock} onChange={e=>setVariantStock(e.target.value)}/></label>
               <button className="admin-outline-button" disabled={catalogBusy} onClick={()=>void createProductVariant()}>{catalogBusy?'Сохраняем…':'Создать вариант и принять на склад'}</button>
             </div>}
+            <div className="admin-image-manager">
+              <h3>Фотографии товаров</h3>
+              <label>Выберите товар<select value={imageProductId} onChange={event=>setImageProductId(event.target.value)}><option value="">Выберите товар для управления фото</option>{catalogRows.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)} · {String(item.sku)}</option>)}</select></label>
+              {imageProductId&&<>
+                <label className="admin-image-upload">Добавить изображения<input type="file" accept="image/jpeg,image/png,image/webp" disabled={catalogBusy} onChange={event=>{const file=event.target.files?.[0];void uploadProductImage(file);event.currentTarget.value='';}}/><small>JPEG, PNG или WebP · до 10 МБ. Первое изображение автоматически становится главным.</small></label>
+                <div className="admin-image-grid">{productImages.map(image=><div className="admin-image-item" key={String(image.id)}>
+                  <img src={String(image.url)} alt={String(image.alt||'Фото товара')}/>
+                  <div><span>{image.is_primary?'Главное фото':'Дополнительное фото'}</span><button type="button" className="admin-image-delete" disabled={catalogBusy} onClick={()=>void deleteProductImage(String(image.id))}>Удалить</button></div>
+                </div>)}{productImages.length===0&&<p className="admin-empty">У товара пока нет фотографий.</p>}</div>
+              </>}
+            </div>
             <div className="admin-catalog-table">
               <div className="admin-catalog-row admin-catalog-head"><span>Товар</span><span>SKU</span><span>Категория</span><span>Цена</span><span>Остаток</span></div>
               {catalogRows.map(item=><div className="admin-catalog-row" key={String(item.id)}><span><b>{String(item.name)}</b><small>{String(item.brand_name||'Без бренда')}</small></span><span>{String(item.sku)}</span><span>{String(item.category_name||'—')}</span><span>{(Number(item.price_kopecks||0)/100).toLocaleString('ru-RU')} ₽</span><span>{Number(item.available_quantity||0)} шт.</span></div>)}
