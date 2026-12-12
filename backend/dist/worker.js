@@ -1010,7 +1010,7 @@ async function yookassaWebhook(ctx) {
   const verified = await yookassaRequest(ctx, "/payments/" + encodeURIComponent(providerPaymentId));
   const amount = verified.amount, metadata = verified.metadata;
   const status = asString(verified.status);
-  if (verified.id !== providerPaymentId || metadata?.order_id !== payment.order_id || !amount || !/^\d+\.\d{2}$/.test(String(amount.value)) || amount.currency !== "RUB")
+  if (verified.id !== providerPaymentId || metadata?.order_id !== payment.order_id || metadata?.binote_payment_id !== payment.id || !amount || !/^\d+\.\d{2}$/.test(String(amount.value)) || amount.currency !== "RUB")
     throw new HttpError(409, "PAYMENT_PROVIDER_MISMATCH", "\u0414\u0430\u043D\u043D\u044B\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u0432 \u042EKassa \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 Binote");
   const amountKopecks = Math.round(Number(amount.value) * 100);
   if (!Number.isSafeInteger(amountKopecks)) throw new HttpError(409, "PAYMENT_AMOUNT_MISMATCH", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F");
