@@ -675,8 +675,8 @@ function App() {
     <h1>Страница не найдена</h1>
     <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="cart" />Вернуться на главную</button>
   </main>;
-  if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
-  if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
+  if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode accessToken={authToken} />;
+  if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} accessToken={authToken} />;
 
   const accountEntryPage = ['auth', 'login', 'login-email', 'login-code', 'register', 'recover-password'].includes(page);
 
