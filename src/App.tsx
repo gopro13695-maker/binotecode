@@ -138,7 +138,7 @@ function Icon({ name }: { name: IconName }) {
     phone: 'M7 3h3l2 5-2 2a14 14 0 0 0 4 4l2-2 5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 5 5a2 2 0 0 1 2-2Z',
     compare: 'M8 4v16M16 4v16M4 8h8M12 16h8M4 8l3-3M4 8l3 3M20 16l-3-3M20 16l-3 3',
     heart: 'M20.8 8.8c0 5.2-8.8 10-8.8 10S3.2 14 3.2 8.8A4.8 4.8 0 0 1 12 6.1a4.8 4.8 0 0 1 8.8 2.7Z',
-    settings: 'M12 8.3a3.7 3.7 0 1 0 0 7.4 3.7 3.7 0 0 0 0-7.4ZM19.4 13.5l1.2.9-1.2 2.1-1.4-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.5h-2.5l-.4-1.5a7.8 7.8 0 0 1-1.7 0l-.4 1.5H8.8l-.2-1.5a7.8 7.8 0 0 1-1.5-.9l-1.4.5-1.2-2.1 1.2-.9a7.8 7.8 0 0 1 0-1.8l-1.2-.9 1.2-2.1 1.4.5a7.8 7.8 0 0 1 1.5-.9l.2-1.5h2.5l.4 1.5a7.8 7.8 0 0 1 1.7 0l.4-1.5h2.5l.2 1.5a7.8 7.8 0 0 1 1.5.9l1.4-.5 1.2 2.1-1.2.9a7.8 7.8 0 0 1 0 1.8Z',
+    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.6 2.8-.2-.1a1.7 1.7 0 0 0-1.9.3l-.1.1h-3.2l-.1-.2a1.7 1.7 0 0 0-1.5-1 1.7 1.7 0 0 0-1.5 1l-.1.2H6.4l-.1-.1a1.7 1.7 0 0 0-1.9-.3l-.2.1-1.6-2.8.1-.1A1.7 1.7 0 0 0 3 15l-.1-.2v-3.2L3 11.5a1.7 1.7 0 0 0-.3-1.9l-.1-.1 1.6-2.8.2.1a1.7 1.7 0 0 0 1.9-.3l.1-.1h3.2l.1.2a1.7 1.7 0 0 0 1.5 1 1.7 1.7 0 0 0 1.5-1l.1-.2h3.2l.1.1a1.7 1.7 0 0 0 1.9.3l.2-.1 1.6 2.8-.1.1a1.7 1.7 0 0 0-.3 1.9l.1.2v3.2Z',
     user: 'M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
     cart: 'M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.9a2 2 0 0 0 2-1.6L22 8H6M10 21h.01M18 21h.01',
     menu: 'M4 7h16M4 12h16M4 17h16',
@@ -437,10 +437,10 @@ function App() {
             <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
           <button className="header-pill city-pill" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
-          <button className="header-icon" aria-label="Позвонить" onClick={() => toast('Телефон: 8 800 000-00-00')}><Icon name="phone" /></button>
+          <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
-          <button className="header-icon" aria-label="Информация и помощь" onClick={() => setSiteMenuOpen(true)}><Icon name="settings" /></button>
+          <button className="header-icon" aria-label="Административная панель" title="Административная панель" onClick={() => setPage('admin')}><Icon name="settings" /></button>
           <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
         </div>
       </header>}
