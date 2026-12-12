@@ -218,6 +218,35 @@ async function me(ctx) {
   if (!ctx.user) await authenticate(ctx);
   return json({ user: { id: ctx.user.id, email: ctx.user.email, fullName: ctx.user.full_name }, permissions: Array.from(ctx.permissions ?? []) });
 }
+async function bootstrapSuperAdmin(ctx) {
+  const secret = ctx.env.BOOTSTRAP_ADMIN_SECRET ?? "";
+  if (secret.length < 32) throw new HttpError(503, "BOOTSTRAP_NOT_CONFIGURED", "\u041F\u0435\u0440\u0432\u0438\u0447\u043D\u0430\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430");
+  const supplied = ctx.request.headers.get("X-Bootstrap-Secret") ?? "";
+  const expectedHash = await sha256(secret), suppliedHash = await sha256(supplied);
+  let mismatch = 0;
+  for (let i = 0; i < expectedHash.length; i++) mismatch |= expectedHash.charCodeAt(i) ^ suppliedHash.charCodeAt(i);
+  if (mismatch !== 0) throw new HttpError(403, "INVALID_BOOTSTRAP_SECRET", "\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u043A\u043B\u044E\u0447 \u043F\u0435\u0440\u0432\u0438\u0447\u043D\u043E\u0439 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438");
+  const count = await first(
+    ctx.env.DB,
+    "SELECT COUNT(*) AS total FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.code='super_admin' AND r.is_system=1"
+  );
+  if ((count?.total ?? 0) > 0) throw new HttpError(409, "BOOTSTRAP_ALREADY_COMPLETED", "\u0421\u0443\u043F\u0435\u0440\u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440 \u0443\u0436\u0435 \u0441\u043E\u0437\u0434\u0430\u043D");
+  const body = await bodyJson(ctx.request), email = asString(body.email).toLowerCase();
+  if (!isEmail(email)) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 email \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u043E\u0433\u043E \u0430\u043A\u043A\u0430\u0443\u043D\u0442\u0430", { email: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 email" });
+  const user = await first(ctx.env.DB, "SELECT id,status FROM users WHERE email_normalized=?", email);
+  if (!user || user.status !== "active") throw new HttpError(404, "USER_NOT_FOUND", "\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u0443\u0439\u0442\u0435 \u0430\u043A\u043A\u0430\u0443\u043D\u0442 \u0441 \u044D\u0442\u0438\u043C email");
+  const timestamp = now();
+  try {
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("INSERT INTO site_settings (key,value_json,updated_by,updated_at) VALUES ('system.bootstrap.completed','true',?,?)").bind(user.id, timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_roles (user_id,role_id,granted_by,created_at) SELECT ?,id,?,? FROM roles WHERE code='super_admin' AND is_system=1").bind(user.id, user.id, timestamp),
+      ctx.env.DB.prepare(`INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,after_json,created_at) VALUES (?,?,'system.bootstrap','user',?,'{"role":"super_admin"}',?)`).bind(id(), user.id, user.id, timestamp)
+    ]);
+  } catch {
+    throw new HttpError(409, "BOOTSTRAP_ALREADY_COMPLETED", "\u041F\u0435\u0440\u0432\u0438\u0447\u043D\u0430\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0430 \u0438\u043B\u0438 \u043A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u0443\u0435\u0442 \u0441 \u0434\u0440\u0443\u0433\u0438\u043C \u0437\u0430\u043F\u0440\u043E\u0441\u043E\u043C");
+  }
+  return json({ success: true, userId: user.id, role: "super_admin" });
+}
 async function logout(ctx) {
   await authenticate(ctx);
   const token = /^Bearer\s+(.+)$/i.exec(ctx.request.headers.get("Authorization") ?? "")?.[1] ?? "";
@@ -823,6 +852,7 @@ async function route(ctx) {
   }
   if (path === "/auth/register" && method === "POST") return register(ctx);
   if (path === "/auth/login" && method === "POST") return login(ctx);
+  if (path === "/auth/bootstrap/super-admin" && method === "POST") return bootstrapSuperAdmin(ctx);
   if (path === "/auth/me" && method === "GET") return me(ctx);
   if (path === "/auth/logout" && method === "POST") return logout(ctx);
   if (["/auth/oauth/yandex/start", "/auth/oauth/yandex/callback", "/auth/oauth/vk/start", "/auth/oauth/vk/callback"].includes(path)) throw new HttpError(503, "OAUTH_NOT_CONFIGURED", "OAuth-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u0431\u0443\u0434\u0435\u0442 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u043F\u043E\u0441\u043B\u0435 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F Client ID \u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u043E\u0432 \u0432 Cloudflare");
