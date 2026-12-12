@@ -484,7 +484,7 @@ async function route(ctx:Context):Promise<Response>{
   const productMatch=/^\/products\/([^/]+)$/.exec(path);
   if(productMatch&&method==="GET")return productDetail(ctx,decodeURIComponent(productMatch[1]));
   if(path==="/admin/products"&&method==="POST")return adminCreateProduct(ctx);
-  const variantMatch=/^\\/admin\\/products\\/([^/]+)\\/variants$/.exec(path);
+  const variantMatch=new RegExp("^/admin/products/([^/]+)/variants$").exec(path);
   if(variantMatch&&method==="POST")return adminCreateVariant(ctx,decodeURIComponent(variantMatch[1]));
   const adminProductMatch=/^\/admin\/products\/([^/]+)$/.exec(path);
   if(adminProductMatch&&method==="PATCH")return adminUpdateProduct(ctx,decodeURIComponent(adminProductMatch[1]));
