@@ -85,7 +85,7 @@ const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 
 function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (/^\/account\/orders\/[^/]+$/.test(path)) return 'order-detail';
-  if (/^\/product\/\d+$/.test(path)) return 'product';
+  if (/^\/product\/[^/]+$/.test(path)) return 'product';
   if (path.startsWith('/admin-preview')) return 'admin-preview';
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
   const routes: Record<string, Page> = {
@@ -944,7 +944,7 @@ function App() {
                       <span>Банковская карта и СБП — доступные способы будут показаны на защищённой странице оплаты.</span>
                     </div>
                   </div>
-                  {serverCartCount === 0 && <p className="checkout-backend-notice">Товары из демонстрационного каталога пока не связаны с серверным складом. Заказ станет доступен после загрузки реальных товаров и остатков.</p>}
+                  {serverCartCount === 0 && <p className="checkout-backend-notice">Добавьте товар в корзину, чтобы перейти к оформлению заказа.</p>}
                   <h2 className="checkout-products-title">Товары:</h2>
                   <div className="checkout-products">
                     {serverCartLines.map((line,index) => {
