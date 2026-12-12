@@ -71,14 +71,14 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 
 The staging Worker must be deployed from the compiled JavaScript entrypoint corresponding to `backend/src/index.ts`. Set `CORS_ORIGINS` to the exact staging frontend origin only after that origin is known. Do not use wildcard origins.
 
-## Migrations
+A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this staging database to exercise inventory flows; it is not a real warehouse address.\n\n## Migrations
 
 - `0001_initial_schema.sql`: initial relational schema.
 - `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
-## Local checks
+## Local checks\n\n`backend/wrangler.toml` points Wrangler at the isolated staging Worker and D1 database. It must not be copied to production unchanged.
 
 From the repository root:
 
