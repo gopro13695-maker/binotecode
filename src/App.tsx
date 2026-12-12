@@ -515,7 +515,7 @@ function App() {
             <Icon name="search" />
             <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
-          <button className="header-pill city-pill" type="button" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
+          <button className="header-pill city-pill" type="button"><Icon name="pin" /><span>{city}</span></button>
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
@@ -1138,7 +1138,7 @@ function App() {
           <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
             <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
             <p className="eyebrow">НАВИГАЦИЯ</p><h2>Разделы сайта</h2>
-            <button onClick={() => { setSiteMenuOpen(false); setCityModal(true); }}>Город: {city}<span>→</span></button>
+            <div className="menu-city-row" aria-label={'Город: ' + city}>Город: {city}</div>
             <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage(signedIn ? 'account' : 'auth'); }}>{signedIn ? 'Личный кабинет' : 'Войти'}<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage('favorites'); }}>Избранное<span>→</span></button>
