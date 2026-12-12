@@ -463,7 +463,7 @@ function App() {
             <Icon name="search" />
             <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
-          <button className="header-pill city-pill" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
+          <button className="header-pill city-pill" type="button"><Icon name="pin" /><span>{city}</span></button>
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
