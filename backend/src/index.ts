@@ -430,7 +430,7 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/auth/login"&&method==="POST")return login(ctx);
   if(path==="/auth/me"&&method==="GET")return me(ctx);
   if(path==="/auth/logout"&&method==="POST")return logout(ctx);
-  if(/^\\/auth\\/oauth\\/(yandex|vk)\\/(start|callback)$/.test(path))throw new HttpError(503,"OAUTH_NOT_CONFIGURED","OAuth-провайдер будет включён после добавления Client ID и секретов в Cloudflare");
+  if(["/auth/oauth/yandex/start","/auth/oauth/yandex/callback","/auth/oauth/vk/start","/auth/oauth/vk/callback"].includes(path))throw new HttpError(503,"OAUTH_NOT_CONFIGURED","OAuth-провайдер будет включён после добавления Client ID и секретов в Cloudflare");
   if(path==="/auth/verification/send"||path==="/auth/verification/confirm"||path==="/auth/password/forgot"||path==="/auth/password/reset"){
     throw new HttpError(503,"AUTH_DELIVERY_NOT_CONFIGURED","Подтверждение email и восстановление пароля будут включены после подключения почтового провайдера");
   }
