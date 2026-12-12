@@ -87,3 +87,18 @@ test('OAuth routes fail closed until provider credentials are configured', async
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, 'OAUTH_NOT_CONFIGURED');
 });
+
+test('cart, checkout and admin settings are protected by authentication', async () => {
+  const cases = [
+    ['GET', '/api/v1/cart'],
+    ['POST', '/api/v1/checkout/quote'],
+    ['GET', '/api/v1/admin/settings'],
+  ];
+  for (const [method, path] of cases) {
+    const response = await worker.fetch(new Request('https://api.example' + path, {
+      method,
+      ...(method === 'POST' ? { headers: { 'Content-Type': 'application/json' }, body: '{}' } : {}),
+    }), env);
+    assert.equal(response.status, 401, path);
+  }
+});
