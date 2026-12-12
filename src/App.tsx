@@ -41,7 +41,7 @@ const products = Array.from({ length: 10 }, (_, index) => ({
   voltage: '15.4 V',
 }));
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
 
@@ -153,7 +153,16 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
-  const [page, setPage] = useState<Page>(window.location.pathname.replace(/\/+$/, '') === '/admin-preview' ? 'admin-preview' : window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  const initialPage: Page = currentPath === '/admin-preview' ? 'admin-preview'
+    : currentPath.startsWith('/admin') ? 'admin'
+    : currentPath === '/contacts' ? 'contacts'
+    : currentPath === '/warranty' ? 'warranty'
+    : currentPath === '/privacy' ? 'privacy'
+    : currentPath === '/recover-password' ? 'recover-password'
+    : currentPath === '/' ? 'home'
+    : 'not-found';
+  const [page, setPage] = useState<Page>(initialPage);
   const [category, setCategory] = useState('Аккумуляторы');
   const [brand, setBrand] = useState('Acer');
   const [selectedProduct, setSelectedProduct] = useState(products[0]);
@@ -165,6 +174,10 @@ function App() {
   const [cityModal, setCityModal] = useState(false);
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [showCookieConsent, setShowCookieConsent] = useState(() => {
+    try { return window.localStorage.getItem('binote-cookie-choice') === null; }
+    catch { return false; }
+  });
   const [feedbackMessage, setFeedbackMessage] = useState('');
   const [notice, setNotice] = useState('');
   const [sort, setSort] = useState<'popular' | 'alphabet' | 'price'>('popular');
@@ -212,6 +225,12 @@ function App() {
     window.setTimeout(() => setNotice(''), 2300);
   }
 
+  function saveCookieChoice(choice: 'necessary' | 'all') {
+    try { window.localStorage.setItem('binote-cookie-choice', choice); }
+    catch { /* The preference remains session-only when storage is disabled. */ }
+    setShowCookieConsent(false);
+  }
+
   function openCategory(name: string) {
     setCategory(name);
     setPage('catalog');
@@ -255,7 +274,7 @@ function App() {
 
   const totalUnits = cart.length;
 
-  if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
+  if (page === 'not-found') return <main className="not-found-screen"><div><p className="eyebrow">ОШИБКА 404</p><h1>Страница не найдена</h1><p>Похоже, такой страницы больше нет или адрес был введён неверно.</p><button className="action-button dark-button" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}>Вернуться на главную</button></div><div className="not-found-art" aria-hidden="true"><span>4</span><span>0</span><span>4</span></div></main>;
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
   if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
 
@@ -738,6 +757,30 @@ function App() {
 
       </main>
 
+      {showCookieConsent && (
+        <div className="cookie-consent" role="dialog" aria-modal="true" aria-labelledby="cookie-title">
+          <div className="cookie-copy">
+            <h1 id="cookie-title">Мы используем куки</h1>
+            <p>Cookie помогают сайту работать корректно, запоминать выбранный город и сохранять настройки. Обязательные cookie нужны для работы корзины и авторизации. Аналитические cookie включаются только с вашего согласия.</p>
+            <div className="cookie-actions">
+              <button className="cookie-refuse" onClick={() => saveCookieChoice('necessary')}>Отказаться</button>
+              <div>
+                <button className="cookie-selected" onClick={() => saveCookieChoice('necessary')}>Принять нужные</button>
+                <button className="cookie-accept" onClick={() => saveCookieChoice('all')}>Принять все</button>
+              </div>
+            </div>
+          </div>
+          <div className="cookie-art" aria-hidden="true">
+            <div className="cookie-shape">
+              <i className="chip chip-one" /><i className="chip chip-two" /><i className="chip chip-three" />
+              <i className="chip chip-four" /><i className="chip chip-five" /><i className="chip chip-six" />
+            </div>
+            <i className="cookie-spark spark-one" /><i className="cookie-spark spark-two" />
+            <i className="cookie-spark spark-three" /><i className="cookie-spark spark-four" />
+          </div>
+        </div>
+      )}
+
       {siteMenuOpen && (
         <div className="modal-backdrop" onClick={()=>setSiteMenuOpen(false)}>
           <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
@@ -745,6 +788,7 @@ function App() {
             <p className="eyebrow">ИНФОРМАЦИЯ И ПОМОЩЬ</p><h2>Разделы сайта</h2>
             {[{label:'Контакты',page:'contacts' as Page},{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
             <button onClick={()=>{setSiteMenuOpen(false);setPage('admin-preview');}}>Посмотреть админ-панель (демо)</button>
+            <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
           </div>
         </div>
       )}
