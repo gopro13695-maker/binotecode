@@ -13,9 +13,9 @@ This directory is an isolated Cloudflare Worker API scaffold. It does not change
 
 ## Staging database
 
-A dedicated empty Cloudflare D1 database named `binote-staging` has been created in the EU jurisdiction, with primary region hint EEUR and read replication disabled. Its database UUID is `b9181a78-fe5d-4363-b8ef-3239cda9f2b3`.
+A dedicated Cloudflare D1 database named `binote-staging` has been created in the EU jurisdiction, with primary region hint EEUR and read replication disabled. Database UUID: `b9181a78-fe5d-4363-b8ef-3239cda9f2b3`.
 
-This database is staging-only. Do not put real customer data in it. The Worker has not been deployed or bound to this database. Production resources are not modified.
+The initial schema migration has been applied to this empty staging database through the D1 API and recorded in the standard `d1_migrations` bookkeeping table as `0001_initial_schema.sql`. The Worker has not been deployed or bound to this database. Do not put real customer data in staging. Production resources are not modified.
 
 ## Schema notes
 
