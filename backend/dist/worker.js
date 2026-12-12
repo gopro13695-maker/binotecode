@@ -757,6 +757,214 @@ async function cancelOwnOrder(ctx, orderId) {
   await ctx.env.DB.batch(statements);
   return json({ success: true, status: "cancelled" });
 }
+async function paymentWebhook(ctx, provider) {
+  const configuredProvider = ctx.env.PAYMENT_WEBHOOK_PROVIDER ?? "";
+  const secret = ctx.env.PAYMENT_WEBHOOK_SECRET ?? "";
+  if (!configuredProvider || provider !== configuredProvider || secret.length < 32)
+    throw new HttpError(503, "PAYMENT_WEBHOOK_NOT_CONFIGURED", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 webhook \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D");
+  const raw = await ctx.request.text();
+  if (raw.length > 65536) throw new HttpError(413, "WEBHOOK_TOO_LARGE", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 webhook");
+  const signature = (ctx.request.headers.get("X-Binote-Signature") ?? "").toLowerCase().replace(/^sha256=/, "");
+  if (!/^[a-f0-9]{64}$/.test(signature)) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw))));
+  let mismatch = 0;
+  for (let i = 0; i < 64; i++) mismatch |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  if (mismatch !== 0) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
+  let body;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    body = parsed;
+  } catch {
+    throw new HttpError(400, "INVALID_WEBHOOK_BODY", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0442\u0435\u043B\u043E webhook");
+  }
+  const eventId = asString(body.eventId), paymentId = asString(body.paymentId), status = asString(body.status);
+  if (!eventId || eventId.length > 200 || !paymentId || !["succeeded", "failed", "cancelled"].includes(status))
+    throw new HttpError(422, "INVALID_WEBHOOK_EVENT", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430");
+  const payment = await first(
+    ctx.env.DB,
+    "SELECT id,order_id,status,amount_kopecks,currency FROM payments WHERE id=? AND provider=?",
+    paymentId,
+    provider
+  );
+  if (!payment) throw new HttpError(404, "PAYMENT_NOT_FOUND", "\u041F\u043B\u0430\u0442\u0451\u0436 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  if (body.amountKopecks !== payment.amount_kopecks || body.currency !== payment.currency)
+    throw new HttpError(409, "PAYMENT_AMOUNT_MISMATCH", "\u0421\u0443\u043C\u043C\u0430 \u0438\u043B\u0438 \u0432\u0430\u043B\u044E\u0442\u0430 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0437\u0430\u043A\u0430\u0437\u043E\u043C");
+  const timestamp = now(), eventRecord = id();
+  const statements = [
+    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)").bind(eventRecord, provider, eventId, JSON.stringify({ eventId, paymentId, status, amountKopecks: body.amountKopecks, currency: body.currency }), timestamp)
+  ];
+  if (payment.status === "succeeded") return json({ success: true, duplicateOrFinal: true });
+  if (status === "succeeded") {
+    const order = await first(ctx.env.DB, "SELECT id,status,payment_status FROM orders WHERE id=?", payment.order_id);
+    if (!order || order.payment_status === "refunded" || order.payment_status === "partially_refunded")
+      throw new HttpError(409, "ORDER_PAYMENT_STATE_CONFLICT", "\u041D\u0435\u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u043E\u043F\u043B\u0430\u0442\u0443 \u0432 \u0442\u0435\u043A\u0443\u0449\u0435\u043C \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0438 \u0437\u0430\u043A\u0430\u0437\u0430");
+    statements.push(ctx.env.DB.prepare("UPDATE payments SET status='succeeded',updated_at=? WHERE id=? AND status IN ('created','pending')").bind(timestamp, paymentId));
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='paid',status=CASE WHEN status='pending_payment' THEN 'confirmed' ELSE status END,updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp, payment.order_id));
+    const reservations = await all(
+      ctx.env.DB,
+      "SELECT id,warehouse_id,product_id,NULL AS variant_id,quantity FROM stock_reservations WHERE order_id=? AND status='active' UNION ALL SELECT id,warehouse_id,NULL AS product_id,variant_id,quantity FROM variant_stock_reservations WHERE order_id=? AND status='active'",
+      payment.order_id,
+      payment.order_id
+    );
+    for (const reservation of reservations) {
+      if (reservation.variant_id) {
+        statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.variant_id, reservation.quantity, reservation.quantity));
+        statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430',? WHERE changes()=1").bind(id(), reservation.warehouse_id, reservation.variant_id, -reservation.quantity, payment.order_id, timestamp));
+      } else {
+        statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.product_id, reservation.quantity, reservation.quantity));
+        statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430',? WHERE changes()=1").bind(id(), reservation.warehouse_id, reservation.product_id, -reservation.quantity, payment.order_id, timestamp));
+      }
+    }
+    statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at) SELECT ?,?,'pending_payment','confirmed','\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430',? WHERE changes()>=0").bind(id(), payment.order_id, timestamp));
+    statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,user_id,'order.paid','\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430','\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430 \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430','order',id,? FROM orders WHERE id=?").bind(id(), timestamp, payment.order_id));
+  } else {
+    statements.push(ctx.env.DB.prepare("UPDATE payments SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending')").bind(status, timestamp, paymentId));
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='failed',updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp, payment.order_id));
+  }
+  statements.push(ctx.env.DB.prepare("UPDATE payment_events SET processed_at=? WHERE provider=? AND event_id=?").bind(timestamp, provider, eventId));
+  try {
+    await ctx.env.DB.batch(statements);
+  } catch {
+    throw new HttpError(409, "PAYMENT_PROCESSING_CONFLICT", "\u0421\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C; \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C webhook");
+  }
+  return json({ success: true, processed: true });
+}
+async function adminOrders(ctx) {
+  await requireAdmin(ctx, "orders.view");
+  const url = new URL(ctx.request.url), status = url.searchParams.get("status"), limit = intParam(url.searchParams.get("limit"), 50, 1, 100);
+  const rows = await all(
+    ctx.env.DB,
+    "SELECT id,order_number,user_id,status,payment_status,delivery_status,total_kopecks,currency,created_at,updated_at FROM orders WHERE (? IS NULL OR status=?) ORDER BY created_at DESC LIMIT ?",
+    status,
+    status,
+    limit
+  );
+  return json({ items: rows });
+}
+async function adminUpdateOrderStatus(ctx, orderId) {
+  await requireAdmin(ctx, "orders.update_status");
+  const body = await bodyJson(ctx.request), next = asString(body.status), comment = asString(body.comment).slice(0, 500);
+  if (!["processing", "shipped", "delivered", "cancelled"].includes(next)) throw new HttpError(422, "INVALID_ORDER_STATUS", "\u041D\u0435\u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0430\u043A\u0430\u0437\u0430");
+  const order = await first(
+    ctx.env.DB,
+    "SELECT id,user_id,status,payment_status FROM orders WHERE id=?",
+    orderId
+  );
+  if (!order) throw new HttpError(404, "ORDER_NOT_FOUND", "\u0417\u0430\u043A\u0430\u0437 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const allowed = { confirmed: ["processing"], processing: ["shipped"], shipped: ["delivered"] };
+  if (next === "cancelled") {
+    requirePermission(ctx, "orders.cancel");
+    if (order.status !== "pending_payment" || order.payment_status === "paid") throw new HttpError(409, "ORDER_CANNOT_BE_CANCELLED", "\u041E\u043F\u043B\u0430\u0447\u0435\u043D\u043D\u044B\u0439 \u0438\u043B\u0438 \u0443\u0436\u0435 \u043E\u0431\u0440\u0430\u0431\u0430\u0442\u044B\u0432\u0430\u0435\u043C\u044B\u0439 \u0437\u0430\u043A\u0430\u0437 \u043D\u0435\u043B\u044C\u0437\u044F \u043E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u044D\u0442\u0438\u043C \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435\u043C");
+    throw new HttpError(409, "USE_CUSTOMER_CANCELLATION", "\u0414\u043B\u044F \u043E\u0442\u043C\u0435\u043D\u044B \u043D\u0435\u043E\u043F\u043B\u0430\u0447\u0435\u043D\u043D\u043E\u0433\u043E \u0437\u0430\u043A\u0430\u0437\u0430 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E \u043E\u043F\u0435\u0440\u0430\u0446\u0438\u044E \u043E\u0442\u043C\u0435\u043D\u044B \u0441 \u043E\u0441\u0432\u043E\u0431\u043E\u0436\u0434\u0435\u043D\u0438\u0435\u043C \u0440\u0435\u0437\u0435\u0440\u0432\u0430");
+  }
+  if (!(allowed[order.status] ?? []).includes(next)) throw new HttpError(409, "INVALID_ORDER_TRANSITION", `\u041D\u0435\u043B\u044C\u0437\u044F \u043F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0437\u0430\u043A\u0430\u0437 \u0438\u0437 \xAB${order.status}\xBB \u0432 \xAB${next}\xBB`);
+  const timestamp = now(), deliveryStatus = next === "shipped" ? "shipped" : next === "delivered" ? "delivered" : null;
+  const statements = [
+    ctx.env.DB.prepare("UPDATE orders SET status=?,delivery_status=COALESCE(?,delivery_status),updated_at=? WHERE id=? AND status=?").bind(next, deliveryStatus, timestamp, orderId, order.status),
+    ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,?,?,?,?)").bind(id(), orderId, order.status, next, ctx.user.id, comment, timestamp),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'order',?,?)").bind(id(), order.user_id, "order." + next, "\u041E\u0431\u043D\u043E\u0432\u043B\u0451\u043D \u0441\u0442\u0430\u0442\u0443\u0441 \u0437\u0430\u043A\u0430\u0437\u0430", `\u0417\u0430\u043A\u0430\u0437 \u043F\u0435\u0440\u0435\u0432\u0435\u0434\u0451\u043D \u0432 \u0441\u0442\u0430\u0442\u0443\u0441: ${next}`, orderId, timestamp)
+  ];
+  if (next === "shipped") {
+    const shipmentId = id();
+    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)").bind(shipmentId, asString(body.provider) || null, asString(body.trackingNumber) || null, timestamp, timestamp, orderId, orderId));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx, "orders.status.update", "order", orderId, { from: order.status, to: next });
+  return json({ success: true, status: next });
+}
+async function createReturnRequest(ctx) {
+  await authenticate(ctx);
+  const body = await bodyJson(ctx.request), orderId = asString(body.orderId), reason = asString(body.reason), comment = asString(body.comment).slice(0, 1e3);
+  const order = await first(ctx.env.DB, "SELECT id,status FROM orders WHERE id=? AND user_id=?", orderId, ctx.user.id);
+  if (!order) throw new HttpError(404, "ORDER_NOT_FOUND", "\u0417\u0430\u043A\u0430\u0437 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  if (order.status !== "delivered") throw new HttpError(409, "RETURN_NOT_AVAILABLE", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u0442\u043E\u043B\u044C\u043A\u043E \u0434\u043B\u044F \u0434\u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043D\u043E\u0433\u043E \u0437\u0430\u043A\u0430\u0437\u0430");
+  if (reason.length < 2 || reason.length > 120) throw new HttpError(422, "INVALID_RETURN_REASON", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043F\u0440\u0438\u0447\u0438\u043D\u0443 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430");
+  if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 50) throw new HttpError(422, "INVALID_RETURN_ITEMS", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u043E\u0432\u0430\u0440\u044B \u0434\u043B\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430");
+  const requestId = id(), timestamp = now(), statements = [
+    ctx.env.DB.prepare("INSERT INTO return_requests (id,order_id,user_id,status,reason,customer_comment,created_at,updated_at) VALUES (?,?,?,'requested',?,?,?,?)").bind(requestId, orderId, ctx.user.id, reason, comment, timestamp, timestamp)
+  ];
+  for (const entry of body.items) {
+    const item = entry, orderItemId = asString(item.orderItemId), quantity = Number(item.quantity);
+    const orderItem = await first(ctx.env.DB, "SELECT quantity FROM order_items WHERE id=? AND order_id=?", orderItemId, orderId);
+    if (!orderItem || !Number.isInteger(quantity) || quantity < 1 || quantity > orderItem.quantity) throw new HttpError(422, "INVALID_RETURN_ITEM", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0442\u043E\u0432\u0430\u0440 \u0438\u043B\u0438 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0434\u043B\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430");
+    const already = await first(
+      ctx.env.DB,
+      "SELECT COALESCE(SUM(ri.quantity),0) AS quantity FROM return_request_items ri JOIN return_requests rr ON rr.id=ri.return_request_id WHERE ri.order_item_id=? AND rr.status IN ('requested','approved','received','refunded')",
+      orderItemId
+    );
+    if (Number(already?.quantity ?? 0) + quantity > orderItem.quantity) throw new HttpError(409, "RETURN_QUANTITY_EXCEEDED", "\u0414\u043B\u044F \u044D\u0442\u043E\u0433\u043E \u0442\u043E\u0432\u0430\u0440\u0430 \u0443\u0436\u0435 \u0437\u0430\u043F\u0440\u043E\u0448\u0435\u043D \u0432\u043E\u0437\u0432\u0440\u0430\u0442 \u0432\u0441\u0435\u0433\u043E \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E\u0433\u043E \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u0430");
+    statements.push(ctx.env.DB.prepare("INSERT INTO return_request_items (id,return_request_id,order_item_id,quantity) VALUES (?,?,?,?)").bind(id(), requestId, orderItemId, quantity));
+  }
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.requested','\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u0440\u0438\u043D\u044F\u0442','\u041C\u044B \u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0438\u043C \u0432\u0430\u0448 \u0437\u0430\u043F\u0440\u043E\u0441','return',?,?)").bind(id(), ctx.user.id, requestId, timestamp));
+  await ctx.env.DB.batch(statements);
+  return json({ id: requestId, status: "requested" }, 201);
+}
+async function accountReturns(ctx) {
+  await authenticate(ctx);
+  return json({ items: await all(ctx.env.DB, "SELECT id,order_id,status,reason,customer_comment,created_at,updated_at FROM return_requests WHERE user_id=? ORDER BY created_at DESC LIMIT 100", ctx.user.id) });
+}
+async function adminReturns(ctx) {
+  await requireAdmin(ctx, "orders.view");
+  return json({ items: await all(ctx.env.DB, "SELECT rr.*,o.order_number FROM return_requests rr JOIN orders o ON o.id=rr.order_id ORDER BY rr.created_at DESC LIMIT 100") });
+}
+async function reviewReturn(ctx, returnId) {
+  await requireAdmin(ctx, "orders.update_status");
+  const body = await bodyJson(ctx.request), decision = asString(body.decision), comment = asString(body.comment).slice(0, 500);
+  if (!["approved", "rejected"].includes(decision)) throw new HttpError(422, "INVALID_RETURN_DECISION", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 approved \u0438\u043B\u0438 rejected");
+  const request = await first(ctx.env.DB, "SELECT id,user_id,status FROM return_requests WHERE id=?", returnId);
+  if (!request) throw new HttpError(404, "RETURN_NOT_FOUND", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  if (request.status !== "requested") throw new HttpError(409, "RETURN_ALREADY_REVIEWED", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D");
+  const timestamp = now();
+  await ctx.env.DB.batch([
+    ctx.env.DB.prepare("UPDATE return_requests SET status=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE id=? AND status='requested'").bind(decision, ctx.user.id, timestamp, timestamp, returnId),
+    ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,'return',?,?)").bind(id(), request.user_id, "return." + decision, decision === "approved" ? "\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043E\u0434\u043E\u0431\u0440\u0435\u043D" : "\u0412 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0435 \u043E\u0442\u043A\u0430\u0437\u0430\u043D\u043E", comment || (decision === "approved" ? "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 \u0442\u043E\u0432\u0430\u0440 \u0432 \u043C\u0430\u0433\u0430\u0437\u0438\u043D \u0434\u043B\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438" : "\u041E\u0431\u0440\u0430\u0442\u0438\u0442\u0435\u0441\u044C \u0432 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u043A\u0443 \u0437\u0430 \u043F\u043E\u0434\u0440\u043E\u0431\u043D\u043E\u0441\u0442\u044F\u043C\u0438"), returnId, timestamp)
+  ]);
+  await audit(ctx, "returns.review", "return", returnId, { decision });
+  return json({ success: true, status: decision });
+}
+async function receiveReturn(ctx, returnId) {
+  await requireAdmin(ctx, "inventory.receive");
+  const request = await first(ctx.env.DB, "SELECT id,order_id,user_id,status FROM return_requests WHERE id=?", returnId);
+  if (!request) throw new HttpError(404, "RETURN_NOT_FOUND", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  if (request.status !== "approved") throw new HttpError(409, "RETURN_NOT_APPROVED", "\u041F\u0440\u0438\u043D\u044F\u0442\u044C \u043D\u0430 \u0441\u043A\u043B\u0430\u0434 \u043C\u043E\u0436\u043D\u043E \u0442\u043E\u043B\u044C\u043A\u043E \u043E\u0434\u043E\u0431\u0440\u0435\u043D\u043D\u044B\u0439 \u0432\u043E\u0437\u0432\u0440\u0430\u0442");
+  const items = await all(
+    ctx.env.DB,
+    "SELECT ri.order_item_id,ri.quantity,oi.product_id,oi.variant_id,oi.sku_snapshot FROM return_request_items ri JOIN order_items oi ON oi.id=ri.order_item_id WHERE ri.return_request_id=?",
+    returnId
+  );
+  const warehouse = await first(ctx.env.DB, "SELECT id FROM warehouses WHERE is_active=1 ORDER BY created_at,id LIMIT 1");
+  if (!warehouse) throw new HttpError(503, "WAREHOUSE_NOT_CONFIGURED", "\u041D\u0435\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0433\u043E \u0441\u043A\u043B\u0430\u0434\u0430 \u0434\u043B\u044F \u043F\u0440\u0438\u0451\u043C\u043A\u0438 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430");
+  const timestamp = now(), statements = [];
+  for (const item of items) {
+    if (item.variant_id) {
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.variant_id, item.quantity, timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(), warehouse.id, item.variant_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
+    } else if (item.product_id) {
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?) ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at").bind(warehouse.id, item.product_id, item.quantity, timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'return',?,'return',?,?,?,?)").bind(id(), warehouse.id, item.product_id, item.quantity, returnId, ctx.user.id, "\u041F\u0440\u0438\u0451\u043C\u043A\u0430 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430", timestamp));
+    }
+  }
+  statements.push(ctx.env.DB.prepare("UPDATE return_requests SET status='received',received_by=?,received_at=?,updated_at=? WHERE id=? AND status='approved'").bind(ctx.user.id, timestamp, timestamp, returnId));
+  statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) VALUES (?,?, 'return.received','\u0422\u043E\u0432\u0430\u0440 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434','\u0412\u043E\u0437\u0432\u0440\u0430\u0442 \u043F\u0440\u0438\u043D\u044F\u0442 \u043D\u0430 \u0441\u043A\u043B\u0430\u0434. \u0412\u043E\u0437\u043C\u0435\u0449\u0435\u043D\u0438\u0435 \u0441\u0440\u0435\u0434\u0441\u0442\u0432 \u043E\u0444\u043E\u0440\u043C\u043B\u044F\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E.','return',?,?)").bind(id(), request.user_id, returnId, timestamp));
+  await ctx.env.DB.batch(statements);
+  await audit(ctx, "returns.receive", "return", returnId, { items: items.length, warehouseId: warehouse.id });
+  return json({ success: true, status: "received", refundStatus: "not_started" });
+}
+async function accountNotifications(ctx) {
+  await authenticate(ctx);
+  const rows = await all(ctx.env.DB, "SELECT id,type,title,body,entity_type,entity_id,read_at,created_at FROM notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100", ctx.user.id);
+  return json({ items: rows, unreadCount: rows.filter((row) => row.read_at === null).length });
+}
+async function markNotificationRead(ctx, notificationId) {
+  await authenticate(ctx);
+  const result = await run(ctx.env.DB, "UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND user_id=?", now(), notificationId, ctx.user.id);
+  if ((result.meta?.changes ?? 0) !== 1) throw new HttpError(404, "NOTIFICATION_NOT_FOUND", "\u0423\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+  return json({ success: true });
+}
 async function adminSettings(ctx, write) {
   await requireAdmin(ctx, write ? "settings.manage" : "settings.view");
   if (!write) {
@@ -884,7 +1092,22 @@ async function route(ctx) {
   if (cartItemMatch && method === "DELETE") return cartDeleteItem(ctx, decodeURIComponent(cartItemMatch[1]));
   if (path === "/checkout/quote" && method === "POST") return checkoutQuote(ctx);
   if (path === "/checkout/orders" && method === "POST") return checkoutCreateOrder(ctx);
+  const webhookMatch = /^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
+  if (webhookMatch && method === "POST") return paymentWebhook(ctx, webhookMatch[1]);
   if (path === "/account/orders" && method === "GET") return accountOrders(ctx);
+  if (path === "/account/returns" && method === "GET") return accountReturns(ctx);
+  if (path === "/account/returns" && method === "POST") return createReturnRequest(ctx);
+  if (path === "/account/notifications" && method === "GET") return accountNotifications(ctx);
+  const notificationMatch = /^\/account\/notifications\/([^/]+)\/read$/.exec(path);
+  if (notificationMatch && method === "POST") return markNotificationRead(ctx, decodeURIComponent(notificationMatch[1]));
+  if (path === "/admin/orders" && method === "GET") return adminOrders(ctx);
+  const adminOrderStatusMatch = /^\/admin\/orders\/([^/]+)\/status$/.exec(path);
+  if (adminOrderStatusMatch && method === "PATCH") return adminUpdateOrderStatus(ctx, decodeURIComponent(adminOrderStatusMatch[1]));
+  if (path === "/admin/returns" && method === "GET") return adminReturns(ctx);
+  const returnReviewMatch = /^\/admin\/returns\/([^/]+)\/review$/.exec(path);
+  if (returnReviewMatch && method === "POST") return reviewReturn(ctx, decodeURIComponent(returnReviewMatch[1]));
+  const returnReceiveMatch = /^\/admin\/returns\/([^/]+)\/receive$/.exec(path);
+  if (returnReceiveMatch && method === "POST") return receiveReturn(ctx, decodeURIComponent(returnReceiveMatch[1]));
   const accountOrderMatch = new RegExp("^/(?:account/)?orders/([^/]+)$").exec(path);
   if (accountOrderMatch && method === "GET") return accountOrderDetail(ctx, decodeURIComponent(accountOrderMatch[1]));
   const cancelOrderMatch = new RegExp("^/orders/([^/]+)/cancel$").exec(path);
