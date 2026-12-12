@@ -112,3 +112,38 @@ test('super-admin bootstrap is disabled without a Worker secret', async () => {
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, 'BOOTSTRAP_NOT_CONFIGURED');
 });
+
+test('payment webhook fails closed until provider and secret are configured', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/demo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventId: 'evt_1', paymentId: 'pay_1', status: 'succeeded', amountKopecks: 1000, currency: 'RUB' }),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'PAYMENT_WEBHOOK_NOT_CONFIGURED');
+});
+
+test('return and notification account endpoints require authentication', async () => {
+  for (const path of ['/api/v1/account/returns', '/api/v1/account/notifications']) {
+    const response = await worker.fetch(new Request('https://api.example' + path), env);
+    assert.equal(response.status, 401, path);
+  }
+});
+
+test('admin order and return endpoints require authentication', async () => {
+  for (const path of ['/api/v1/admin/orders', '/api/v1/admin/returns']) {
+    const response = await worker.fetch(new Request('https://api.example' + path), env);
+    assert.equal(response.status, 401, path);
+  }
+});
+
+test('payment webhook rejects malformed signatures when configured', async () => {
+  const configured = { ...env, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: 'x'.repeat(40) };
+  const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/demo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Binote-Signature': 'bad' },
+    body: JSON.stringify({ eventId: 'evt_1', paymentId: 'pay_1', status: 'succeeded', amountKopecks: 1000, currency: 'RUB' }),
+  }), configured);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error.code, 'INVALID_WEBHOOK_SIGNATURE');
+});
