@@ -43,10 +43,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .header-icon.is-active { color: var(--blue); border-color: var(--blue); }
 .login-pill { padding: 0 18px; }
 main { min-height: calc(100vh - 100px); }
-.home-screen { height: calc(100vh - 100px); min-height: 0; position: relative; padding: 30px 30px 116px; overflow: hidden; }
-.category-grid { height: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.home-screen { min-height: calc(100vh - 100px); position: relative; padding: 30px 30px 116px; }
+.category-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
 .category-card {
-  min-width: 0; min-height: 0; aspect-ratio: auto; position: relative; overflow: hidden; border: 0; border-radius: 60px;
+  min-width: 0; aspect-ratio: 1 / 1; position: relative; overflow: hidden; border: 0; border-radius: 60px;
   padding: 30px; text-align: left; background: #ebeaea; isolation: isolate; display: flex; flex-direction: column;
   justify-content: space-between;
 }
@@ -235,8 +235,8 @@ main { min-height: calc(100vh - 100px); }
   .search-field { height: 50px; min-width: 140px; padding: 0 12px; }
   .search-field input { font-size: 16px; }
   .search-field svg, .header-pill svg, .header-icon svg { width: 20px; height: 20px; }
-  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); }
-  .home-screen { height: calc(100vh - 82px); min-height: 0; padding: 20px 20px 100px; }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-screen { min-height: calc(100vh - 82px); padding: 20px 20px 100px; }
   .category-card { border-radius: 30px; }
   .bottom-actions { bottom: 20px; left: 20px; }
   .catalog-screen, .products-screen, .cart-screen { padding-left: 20px; padding-right: 20px; }
@@ -284,9 +284,9 @@ main { min-height: calc(100vh - 100px); }
   .login-pill { grid-column: 5; grid-row: 1; width: 42px; padding: 0; }
   .header-icon svg, .header-pill svg, .search-field svg { width: 18px; height: 18px; }
   main { min-height: calc(100vh - 126px); }
-  .home-screen { height: calc(100vh - 126px); min-height: 0; padding: 14px 14px 88px; }
-  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .category-card { min-height: 0; padding: 14px; border-radius: 22px; }
+  .home-screen { padding: 14px 14px 88px; min-height: calc(100vh - 126px); }
+  .category-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .category-card { min-height: 170px; padding: 14px; border-radius: 22px; }
   .category-title { font-size: clamp(16px, 4vw, 22px); }
   .category-art { width: 72%; height: 50%; left: 15%; bottom: 12%; }
   .category-art span { font-size: 100px; }
