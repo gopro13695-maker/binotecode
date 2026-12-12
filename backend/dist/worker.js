@@ -827,31 +827,7 @@ async function cancelOwnOrder(ctx, orderId) {
   await ctx.env.DB.batch(statements);
   return json({ success: true, status: "cancelled" });
 }
-async function paymentWebhook(ctx, provider) {
-  const configuredProvider = ctx.env.PAYMENT_WEBHOOK_PROVIDER ?? "";
-  const secret = ctx.env.PAYMENT_WEBHOOK_SECRET ?? "";
-  if (!configuredProvider || provider !== configuredProvider || secret.length < 32)
-    throw new HttpError(503, "PAYMENT_WEBHOOK_NOT_CONFIGURED", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 webhook \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D");
-  const raw = await ctx.request.text();
-  if (raw.length > 65536) throw new HttpError(413, "WEBHOOK_TOO_LARGE", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 webhook");
-  const signature = (ctx.request.headers.get("X-Binote-Signature") ?? "").toLowerCase().replace(/^sha256=/, "");
-  if (!/^[a-f0-9]{64}$/.test(signature)) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw))));
-  let mismatch = 0;
-  for (let i = 0; i < 64; i++) mismatch |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
-  if (mismatch !== 0) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
-  let body;
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
-    body = parsed;
-  } catch {
-    throw new HttpError(400, "INVALID_WEBHOOK_BODY", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0442\u0435\u043B\u043E webhook");
-  }
-  const eventId = asString(body.eventId), paymentId = asString(body.paymentId), status = asString(body.status);
-  if (!eventId || eventId.length > 200 || !paymentId || !["succeeded", "failed", "cancelled"].includes(status))
-    throw new HttpError(422, "INVALID_WEBHOOK_EVENT", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430");
+async function applyPaymentEvent(ctx, provider, eventId, paymentId, status, amountKopecks, currency) {
   const payment = await first(
     ctx.env.DB,
     "SELECT id,order_id,status,amount_kopecks,currency FROM payments WHERE id=? AND provider=?",
@@ -859,7 +835,7 @@ async function paymentWebhook(ctx, provider) {
     provider
   );
   if (!payment) throw new HttpError(404, "PAYMENT_NOT_FOUND", "\u041F\u043B\u0430\u0442\u0451\u0436 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
-  if (body.amountKopecks !== payment.amount_kopecks || body.currency !== payment.currency)
+  if (amountKopecks !== payment.amount_kopecks || currency !== payment.currency)
     throw new HttpError(409, "PAYMENT_AMOUNT_MISMATCH", "\u0421\u0443\u043C\u043C\u0430 \u0438\u043B\u0438 \u0432\u0430\u043B\u044E\u0442\u0430 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0437\u0430\u043A\u0430\u0437\u043E\u043C");
   if (payment.status === "succeeded") return json({ success: true, duplicateOrFinal: true });
   const seen = await first(
@@ -871,7 +847,7 @@ async function paymentWebhook(ctx, provider) {
   if (seen) return json({ success: true, duplicate: true });
   const timestamp = now();
   const statements = [
-    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)").bind(id(), provider, eventId, JSON.stringify({ eventId, paymentId, status, amountKopecks: body.amountKopecks, currency: body.currency }), timestamp),
+    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)").bind(id(), provider, eventId, JSON.stringify({ eventId, paymentId, status, amountKopecks, currency }), timestamp),
     ctx.env.DB.prepare("UPDATE payments SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending') AND changes()=1").bind(status, timestamp, paymentId),
     // A failing assertion aborts the D1 batch, rolling back the event and every state change.
     ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0")
@@ -921,6 +897,155 @@ async function paymentWebhook(ctx, provider) {
     throw new HttpError(409, "PAYMENT_PROCESSING_CONFLICT", "\u0421\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u0446\u0435\u043B\u0438\u043A\u043E\u043C; \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C webhook");
   }
   return json({ success: true, processed: true });
+}
+function yookassaAmount(kopecks) {
+  return (kopecks / 100).toFixed(2);
+}
+function yookassaConfigured(ctx) {
+  const shopId = ctx.env.YOOKASSA_SHOP_ID ?? "", secret = ctx.env.YOOKASSA_SECRET_KEY ?? "", appUrl = ctx.env.PUBLIC_APP_URL ?? "";
+  if (ctx.env.PAYMENT_PROVIDER !== "yookassa" || !shopId || !secret || !appUrl)
+    throw new HttpError(503, "PAYMENT_PROVIDER_NOT_CONFIGURED", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D");
+  let url;
+  try {
+    url = new URL(appUrl);
+  } catch {
+    throw new HttpError(503, "PAYMENT_RETURN_URL_INVALID", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u0435\u043D \u0430\u0434\u0440\u0435\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043F\u043E\u0441\u043B\u0435 \u043E\u043F\u043B\u0430\u0442\u044B");
+  }
+  if (url.protocol !== "https:") throw new HttpError(503, "PAYMENT_RETURN_URL_INVALID", "\u0410\u0434\u0440\u0435\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u0434\u043E\u043B\u0436\u0435\u043D \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C HTTPS");
+  return { shopId, secret, appUrl: url.origin };
+}
+async function yookassaRequest(ctx, path, options = {}) {
+  const { shopId, secret } = yookassaConfigured(ctx);
+  const headers = new Headers({ Authorization: "Basic " + btoa(shopId + ":" + secret), Accept: "application/json" });
+  if (options.body !== void 0) headers.set("Content-Type", "application/json");
+  if (options.idempotenceKey) headers.set("Idempotence-Key", options.idempotenceKey);
+  let response;
+  try {
+    response = await fetch("https://api.yookassa.ru/v3" + path, { method: options.method ?? "GET", headers, body: options.body === void 0 ? void 0 : JSON.stringify(options.body) });
+  } catch {
+    throw new HttpError(502, "PAYMENT_PROVIDER_UNAVAILABLE", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D");
+  }
+  const text = await response.text();
+  let data = {};
+  try {
+    data = JSON.parse(text);
+  } catch {
+  }
+  if (!response.ok) throw new HttpError(response.status === 429 ? 503 : 502, "PAYMENT_PROVIDER_ERROR", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441 \u043E\u0442\u043A\u043B\u043E\u043D\u0438\u043B \u0437\u0430\u043F\u0440\u043E\u0441");
+  return data;
+}
+async function createOrderPayment(ctx, orderId) {
+  await authenticate(ctx);
+  const { appUrl } = yookassaConfigured(ctx);
+  const order = await first(
+    ctx.env.DB,
+    "SELECT id,order_number,status,payment_status,total_kopecks,currency FROM orders WHERE id=? AND user_id=?",
+    orderId,
+    ctx.user.id
+  );
+  if (!order) throw new HttpError(404, "ORDER_NOT_FOUND", "\u0417\u0430\u043A\u0430\u0437 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  if (order.status !== "pending_payment" || order.payment_status !== "pending") throw new HttpError(409, "ORDER_NOT_PAYABLE", "\u0417\u0430\u043A\u0430\u0437 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u043E\u0436\u0438\u0434\u0430\u0435\u0442 \u043E\u043F\u043B\u0430\u0442\u044B");
+  if (order.total_kopecks <= 0 || order.currency !== "RUB") throw new HttpError(409, "ORDER_AMOUNT_INVALID", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u0437\u0430\u043A\u0430\u0437\u0430");
+  const existing = await first(
+    ctx.env.DB,
+    "SELECT id,provider_payment_id,confirmation_url,status,amount_kopecks,currency FROM payments WHERE order_id=? AND provider='yookassa' AND status IN ('created','pending') ORDER BY created_at DESC LIMIT 1",
+    orderId
+  );
+  if (existing?.confirmation_url && existing.provider_payment_id)
+    return json({ paymentId: existing.id, status: existing.status, confirmationUrl: existing.confirmation_url, amountKopecks: existing.amount_kopecks, currency: existing.currency });
+  const paymentId = existing?.id ?? id(), idempotenceKey = paymentId, timestamp = now();
+  if (!existing) {
+    try {
+      await run(ctx.env.DB, "INSERT INTO payments (id,order_id,provider,status,amount_kopecks,currency,idempotency_key,created_at,updated_at) VALUES (?,?,'yookassa','created',?,'RUB',?,?,?)", paymentId, orderId, order.total_kopecks, idempotenceKey, timestamp, timestamp);
+    } catch {
+      throw new HttpError(409, "PAYMENT_ALREADY_STARTED", "\u0421\u043E\u0437\u0434\u0430\u043D\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F; \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u0437\u0430\u043F\u0440\u043E\u0441 \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u0441\u0435\u043A\u0443\u043D\u0434");
+    }
+  }
+  const providerPayment = await yookassaRequest(ctx, "/payments", { method: "POST", idempotenceKey, body: {
+    amount: { value: yookassaAmount(order.total_kopecks), currency: "RUB" },
+    capture: true,
+    confirmation: { type: "redirect", return_url: appUrl + "/account/orders/" + encodeURIComponent(orderId) + "?payment=return" },
+    description: "\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430 " + order.order_number,
+    metadata: { order_id: orderId, binote_payment_id: paymentId }
+  } });
+  const providerId = asString(providerPayment.id), status = asString(providerPayment.status), confirmation = providerPayment.confirmation;
+  const confirmationUrl = asString(confirmation?.confirmation_url), amount = providerPayment.amount;
+  if (!providerId || !confirmationUrl || !confirmationUrl.startsWith("https://") || amount?.value !== yookassaAmount(order.total_kopecks) || amount?.currency !== "RUB" || !["pending", "succeeded"].includes(status))
+    throw new HttpError(502, "PAYMENT_PROVIDER_RESPONSE_INVALID", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 \u0441\u0435\u0440\u0432\u0438\u0441 \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u043E\u0442\u0432\u0435\u0442");
+  await run(
+    ctx.env.DB,
+    "UPDATE payments SET provider_payment_id=?,provider_status=?,confirmation_url=?,status=?,updated_at=? WHERE id=? AND status='created'",
+    providerId,
+    status,
+    confirmationUrl,
+    status === "succeeded" ? "pending" : "pending",
+    now(),
+    paymentId
+  );
+  if (status === "succeeded") return applyPaymentEvent(ctx, "yookassa", "payment.succeeded:" + providerId, paymentId, "succeeded", order.total_kopecks, "RUB");
+  return json({ paymentId, status: "pending", confirmationUrl, amountKopecks: order.total_kopecks, currency: "RUB" });
+}
+async function yookassaWebhook(ctx) {
+  yookassaConfigured(ctx);
+  const raw = await ctx.request.text();
+  if (raw.length > 65536) throw new HttpError(413, "WEBHOOK_TOO_LARGE", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 webhook");
+  let notification;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    notification = parsed;
+  } catch {
+    throw new HttpError(400, "INVALID_WEBHOOK_BODY", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0443\u0432\u0435\u0434\u043E\u043C\u043B\u0435\u043D\u0438\u0435 \u042EKassa");
+  }
+  const event = asString(notification.event), object = notification.object;
+  const providerPaymentId = asString(object?.id);
+  if (notification.type !== "notification" || !providerPaymentId || !["payment.succeeded", "payment.canceled"].includes(event))
+    throw new HttpError(422, "INVALID_WEBHOOK_EVENT", "\u041D\u0435\u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u043C\u043E\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \u042EKassa");
+  const payment = await first(
+    ctx.env.DB,
+    "SELECT id,order_id,provider_payment_id FROM payments WHERE provider='yookassa' AND provider_payment_id=?",
+    providerPaymentId
+  );
+  if (!payment) throw new HttpError(404, "PAYMENT_NOT_FOUND", "\u041F\u043B\u0430\u0442\u0451\u0436 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const verified = await yookassaRequest(ctx, "/payments/" + encodeURIComponent(providerPaymentId));
+  const amount = verified.amount, metadata = verified.metadata;
+  const status = asString(verified.status);
+  if (verified.id !== providerPaymentId || metadata?.order_id !== payment.order_id || !amount || !/^\d+\.\d{2}$/.test(String(amount.value)) || amount.currency !== "RUB")
+    throw new HttpError(409, "PAYMENT_PROVIDER_MISMATCH", "\u0414\u0430\u043D\u043D\u044B\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u0432 \u042EKassa \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 Binote");
+  const amountKopecks = Math.round(Number(amount.value) * 100);
+  if (!Number.isSafeInteger(amountKopecks)) throw new HttpError(409, "PAYMENT_AMOUNT_MISMATCH", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u044F");
+  const mapped = status === "succeeded" ? "succeeded" : status === "canceled" ? "cancelled" : null;
+  if (!mapped) return json({ success: true, ignored: true, status });
+  return applyPaymentEvent(ctx, "yookassa", event + ":" + providerPaymentId, payment.id, mapped, amountKopecks, "RUB");
+}
+async function paymentWebhook(ctx, provider) {
+  const configuredProvider = ctx.env.PAYMENT_WEBHOOK_PROVIDER ?? "";
+  const secret = ctx.env.PAYMENT_WEBHOOK_SECRET ?? "";
+  if (!configuredProvider || provider !== configuredProvider || secret.length < 32)
+    throw new HttpError(503, "PAYMENT_WEBHOOK_NOT_CONFIGURED", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 webhook \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D");
+  const raw = await ctx.request.text();
+  if (raw.length > 65536) throw new HttpError(413, "WEBHOOK_TOO_LARGE", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u043E\u0439 webhook");
+  const signature = (ctx.request.headers.get("X-Binote-Signature") ?? "").toLowerCase().replace(/^sha256=/, "");
+  if (!/^[a-f0-9]{64}$/.test(signature)) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const expected = hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw))));
+  let mismatch = 0;
+  for (let i = 0; i < 64; i++) mismatch |= expected.charCodeAt(i) ^ signature.charCodeAt(i);
+  if (mismatch !== 0) throw new HttpError(401, "INVALID_WEBHOOK_SIGNATURE", "\u041F\u043E\u0434\u043F\u0438\u0441\u044C webhook \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430");
+  let body;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
+    body = parsed;
+  } catch {
+    throw new HttpError(400, "INVALID_WEBHOOK_BODY", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0442\u0435\u043B\u043E webhook");
+  }
+  const eventId = asString(body.eventId), paymentId = asString(body.paymentId), status = asString(body.status);
+  if (!eventId || eventId.length > 200 || !paymentId || !["succeeded", "failed", "cancelled"].includes(status))
+    throw new HttpError(422, "INVALID_WEBHOOK_EVENT", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430");
+  if (!Number.isSafeInteger(body.amountKopecks) || typeof body.currency !== "string")
+    throw new HttpError(422, "INVALID_WEBHOOK_EVENT", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0443\u043C\u043C\u0430 \u0438\u043B\u0438 \u0432\u0430\u043B\u044E\u0442\u0430");
+  return applyPaymentEvent(ctx, provider, eventId, paymentId, status, body.amountKopecks, body.currency);
 }
 async function adminOrders(ctx) {
   await requireAdmin(ctx, "orders.view");
@@ -1198,6 +1323,9 @@ async function route(ctx) {
   if (cartItemMatch && method === "DELETE") return cartDeleteItem(ctx, decodeURIComponent(cartItemMatch[1]));
   if (path === "/checkout/quote" && method === "POST") return checkoutQuote(ctx);
   if (path === "/checkout/orders" && method === "POST") return checkoutCreateOrder(ctx);
+  const paymentStartMatch = /^\/orders\/([^/]+)\/payment$/.exec(path);
+  if (paymentStartMatch && method === "POST") return createOrderPayment(ctx, decodeURIComponent(paymentStartMatch[1]));
+  if (path === "/payments/webhook/yookassa" && method === "POST") return yookassaWebhook(ctx);
   const webhookMatch = /^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
   if (webhookMatch && method === "POST") return paymentWebhook(ctx, webhookMatch[1]);
   if (path === "/account/orders" && method === "GET") return accountOrders(ctx);
