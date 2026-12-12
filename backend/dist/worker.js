@@ -58,6 +58,34 @@ async function verifyPassword(password, stored) {
   for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
   return diff === 0;
 }
+async function consumeAuthRateLimit(ctx, bucket, limit, windowMs = 15 * 60 * 1e3) {
+  const timestamp = now(), bucketHash = await sha256("binote-auth:" + bucket);
+  const blocked = await ctx.env.DB.prepare(`
+    INSERT INTO auth_rate_limits (bucket_hash, window_started_at, attempts, blocked_until)
+    VALUES (?, ?, 1, NULL)
+    ON CONFLICT(bucket_hash) DO UPDATE SET
+      attempts = CASE WHEN auth_rate_limits.window_started_at <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+      window_started_at = CASE WHEN auth_rate_limits.window_started_at <= ? THEN ? ELSE auth_rate_limits.window_started_at END,
+      blocked_until = CASE
+        WHEN auth_rate_limits.window_started_at <= ? THEN NULL
+        WHEN auth_rate_limits.blocked_until > ? THEN auth_rate_limits.blocked_until
+        WHEN auth_rate_limits.attempts + 1 >= ? THEN ? ELSE auth_rate_limits.blocked_until END
+    RETURNING attempts, blocked_until
+  `).bind(
+    bucketHash,
+    timestamp,
+    timestamp - windowMs,
+    timestamp - windowMs,
+    timestamp,
+    timestamp - windowMs,
+    timestamp,
+    limit,
+    timestamp + windowMs
+  ).first();
+  if (blocked?.blocked_until && blocked.blocked_until > timestamp) {
+    throw new HttpError(429, "AUTH_RATE_LIMITED", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u043F\u043E\u043F\u044B\u0442\u043E\u043A. \u041F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u0437\u0436\u0435.");
+  }
+}
 async function bodyJson(request) {
   const type = request.headers.get("Content-Type") ?? "";
   if (!type.toLowerCase().includes("application/json")) throw new HttpError(415, "UNSUPPORTED_MEDIA_TYPE", "\u041E\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044F JSON");
@@ -148,7 +176,8 @@ async function expireReservations(env, timestamp = now()) {
         EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
         OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
       )`).bind(timestamp, timestamp, timestamp, timestamp),
-    env.DB.prepare("DELETE FROM idempotency_keys WHERE expires_at<=?").bind(timestamp)
+    env.DB.prepare("DELETE FROM idempotency_keys WHERE expires_at<=?").bind(timestamp),
+    env.DB.prepare("DELETE FROM auth_rate_limits WHERE window_started_at<? AND (blocked_until IS NULL OR blocked_until<?)").bind(timestamp - 24 * 60 * 60 * 1e3, timestamp)
   ];
   await env.DB.batch(statements);
 }
@@ -275,12 +304,16 @@ async function login(ctx) {
   const email = asString(body.email).toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
   if (!isEmail(email) || !password) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 email \u0438 \u043F\u0430\u0440\u043E\u043B\u044C", { email: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 email" });
+  const ip = ctx.request.headers.get("CF-Connecting-IP") || "unknown";
+  await consumeAuthRateLimit(ctx, "identity:" + email, 8);
+  await consumeAuthRateLimit(ctx, "ip:" + ip, 40);
   const row = await first(
     ctx.env.DB,
     "SELECT u.id,u.email,u.full_name,u.status,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE u.email_normalized=?",
     email
   );
   if (!row || row.status !== "active" || !await verifyPassword(password, row.password_hash)) throw new HttpError(401, "INVALID_CREDENTIALS", "\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 email \u0438\u043B\u0438 \u043F\u0430\u0440\u043E\u043B\u044C");
+  await run(ctx.env.DB, "DELETE FROM auth_rate_limits WHERE bucket_hash=?", await sha256("binote-auth:identity:" + email));
   const token = await createSession(ctx, row.id);
   return json({ user: { id: row.id, email: row.email, fullName: row.full_name }, accessToken: token, tokenType: "Bearer", expiresIn: SESSION_TTL_MS / 1e3 });
 }
