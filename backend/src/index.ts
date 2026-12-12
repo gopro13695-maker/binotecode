@@ -842,6 +842,85 @@ async function createOrderPayment(ctx:Context,orderId:string){
   if(status==="succeeded")return applyPaymentEvent(ctx,"yookassa","payment.succeeded:"+providerId,paymentId,"succeeded",order.total_kopecks,"RUB");
   return json({paymentId,status:"pending",confirmationUrl,amountKopecks:order.total_kopecks,currency:"RUB"});
 }
+
+async function applyYooKassaRefundEvent(ctx:Context,providerRefundId:string){
+  const refund=await first<{id:string;payment_id:string;provider:string;provider_refund_id:string|null;status:string;amount_kopecks:number;currency:string}>(ctx.env.DB,
+    "SELECT id,payment_id,provider,provider_refund_id,status,amount_kopecks,currency FROM payment_refunds WHERE provider='yookassa' AND provider_refund_id=?",providerRefundId);
+  if(!refund)throw new HttpError(404,"REFUND_NOT_FOUND","Возврат не найден");
+  if(refund.status==="succeeded"||refund.status==="failed"||refund.status==="cancelled")return json({success:true,duplicateOrFinal:true,status:refund.status});
+  const verified=await yookassaRequest(ctx,"/refunds/"+encodeURIComponent(providerRefundId));
+  const amount=verified.amount as Record<string,unknown>|undefined,metadata=verified.metadata as Record<string,unknown>|undefined;
+  const paymentId=asString(verified.payment_id),providerStatus=asString(verified.status);
+  const payment=await first<{order_id:string;amount_kopecks:number;currency:string}>(ctx.env.DB,"SELECT order_id,amount_kopecks,currency FROM payments WHERE id=? AND provider='yookassa'",refund.payment_id);
+  if(!payment||verified.id!==providerRefundId||paymentId!==asString((await first<{provider_payment_id:string}>(ctx.env.DB,"SELECT provider_payment_id FROM payments WHERE id=?",refund.payment_id))?.provider_payment_id)||
+    metadata?.binote_refund_id!==refund.id||metadata?.binote_payment_id!==refund.payment_id||metadata?.order_id!==payment.order_id||
+    !amount||!/^[0-9]+\\.[0-9]{2}$/.test(String(amount.value))||amount.currency!==refund.currency||
+    Math.round(Number(amount.value)*100)!==refund.amount_kopecks)
+    throw new HttpError(409,"REFUND_PROVIDER_MISMATCH","Данные возврата в ЮKassa не совпадают с Binote");
+  if(!["succeeded","canceled"].includes(providerStatus))return json({success:true,ignored:true,status:providerStatus});
+  const next=providerStatus==="succeeded"?"succeeded":"cancelled",timestamp=now();
+  const statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("UPDATE payment_refunds SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending')").bind(next,timestamp,refund.id),
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0")
+  ];
+  if(next==="succeeded"){
+    statements.push(ctx.env.DB.prepare(`UPDATE orders SET payment_status=CASE
+      WHEN (SELECT COALESCE(SUM(amount_kopecks),0) FROM payment_refunds WHERE payment_id=? AND status='succeeded') >=
+           (SELECT amount_kopecks FROM payments WHERE id=?) THEN 'refunded' ELSE 'partially_refunded' END,
+      updated_at=? WHERE id=? AND payment_status IN ('paid','partially_refunded','refunded') AND changes()=1`)
+      .bind(refund.payment_id,refund.payment_id,timestamp,payment.order_id));
+    statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
+    statements.push(ctx.env.DB.prepare(`UPDATE payments SET status='refunded',updated_at=? WHERE id=? AND status='succeeded'
+      AND (SELECT COALESCE(SUM(amount_kopecks),0) FROM payment_refunds WHERE payment_id=? AND status='succeeded') >= amount_kopecks AND changes()=1`)
+      .bind(timestamp,refund.payment_id,refund.payment_id));
+    statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,o.user_id,'payment.refunded','Возврат средств оформлен',?,'order',o.id,? FROM orders o WHERE o.id=? AND changes()=1")
+      .bind(id(),`Возвращено ${yookassaAmount(refund.amount_kopecks)} ₽. Средства поступят согласно правилам банка.`,timestamp,payment.order_id));
+  }
+  try{await ctx.env.DB.batch(statements);}
+  catch{throw new HttpError(409,"REFUND_PROCESSING_CONFLICT","Событие возврата не удалось применить целиком; уведомление можно безопасно повторить");}
+  return json({success:true,processed:true,status:next});
+}
+async function createAdminYooKassaRefund(ctx:Context,paymentId:string){
+  await requireAdmin(ctx,"orders.refund");
+  const { }=yookassaConfigured(ctx);
+  const body=await bodyJson(ctx.request),amountKopecks=body.amountKopecks,reason=asString(body.reason).slice(0,250);
+  if(!Number.isSafeInteger(amountKopecks)||Number(amountKopecks)<=0)throw new HttpError(422,"INVALID_REFUND_AMOUNT","Сумма возврата должна быть положительным целым числом копеек");
+  const requestKey=ctx.request.headers.get("Idempotency-Key")??"";
+  if(requestKey.length<8||requestKey.length>128)throw new HttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Передайте Idempotency-Key длиной от 8 до 128 символов");
+  const keyHash=await sha256(requestKey);
+  const payment=await first<{id:string;order_id:string;provider_payment_id:string|null;status:string;amount_kopecks:number;currency:string}>(ctx.env.DB,
+    "SELECT id,order_id,provider_payment_id,status,amount_kopecks,currency FROM payments WHERE id=? AND provider='yookassa'",paymentId);
+  if(!payment)throw new HttpError(404,"PAYMENT_NOT_FOUND","Платёж не найден");
+  if(payment.status!=="succeeded"||!payment.provider_payment_id||payment.currency!=="RUB")throw new HttpError(409,"PAYMENT_NOT_REFUNDABLE","Возврат доступен только по успешно оплаченному платежу ЮKassa");
+  const existing=await first<{id:string;payment_id:string;amount_kopecks:number;status:string;provider_refund_id:string|null}>(ctx.env.DB,
+    "SELECT id,payment_id,amount_kopecks,status,provider_refund_id FROM payment_refunds WHERE idempotency_key=?",keyHash);
+  if(existing&&(existing.payment_id!==paymentId||existing.amount_kopecks!==amountKopecks))throw new HttpError(409,"IDEMPOTENCY_KEY_REUSED","Этот Idempotency-Key уже использован для другой операции");
+  if(existing?.provider_refund_id)return json({refundId:existing.id,status:existing.status,providerRefundId:existing.provider_refund_id,amountKopecks:existing.amount_kopecks});
+  if(["failed","cancelled","succeeded"].includes(existing?.status??""))throw new HttpError(409,"REFUND_FINAL","Операция возврата уже завершена");
+  const totals=await first<{reserved:number}>(ctx.env.DB,
+    "SELECT COALESCE(SUM(amount_kopecks),0) AS reserved FROM payment_refunds WHERE payment_id=? AND status IN ('created','pending','succeeded')",paymentId);
+  if(Number(totals?.reserved??0)+Number(amountKopecks)>payment.amount_kopecks)throw new HttpError(409,"REFUND_EXCEEDS_PAYMENT","Сумма возврата превышает ещё не возвращённую сумму платежа");
+  const refundId=existing?.id??id(),timestamp=now();
+  if(!existing){
+    try{await run(ctx.env.DB,"INSERT INTO payment_refunds (id,payment_id,provider,status,amount_kopecks,currency,reason,idempotency_key,created_by,created_at,updated_at) VALUES (?,?,'yookassa','created',?,'RUB',?,?,?,?,?)",
+      refundId,paymentId,Number(amountKopecks),reason,keyHash,ctx.user!.id,timestamp,timestamp);}
+    catch{throw new HttpError(409,"REFUND_CONFLICT","Возврат с такими параметрами уже создаётся; повторите запрос с тем же Idempotency-Key");}
+  }
+  const providerRefund=await yookassaRequest(ctx,"/refunds",{method:"POST",idempotenceKey:keyHash,body:{
+    payment_id:payment.provider_payment_id,
+    amount:{value:yookassaAmount(Number(amountKopecks)),currency:"RUB"},
+    ...(reason?{description:reason.slice(0,128)}:{}),
+    metadata:{order_id:payment.order_id,binote_payment_id:paymentId,binote_refund_id:refundId}
+  }});
+  const providerId=asString(providerRefund.id),status=asString(providerRefund.status),providerAmount=providerRefund.amount as Record<string,unknown>|undefined;
+  if(!providerId||!["pending","succeeded"].includes(status)||!providerAmount||providerAmount.value!==yookassaAmount(Number(amountKopecks))||providerAmount.currency!=="RUB"||providerRefund.payment_id!==payment.provider_payment_id)
+    throw new HttpError(502,"REFUND_PROVIDER_RESPONSE_INVALID","ЮKassa вернула некорректный ответ на запрос возврата");
+  await run(ctx.env.DB,"UPDATE payment_refunds SET provider_refund_id=?,status='pending',updated_at=? WHERE id=? AND status='created'",
+    providerId,now(),refundId);
+  if(status==="succeeded")return applyYooKassaRefundEvent(ctx,providerId);
+  return json({refundId,status:"pending",providerRefundId:providerId,amountKopecks:Number(amountKopecks)},201);
+}
+
 async function yookassaWebhook(ctx:Context){
   yookassaConfigured(ctx);
   const raw=await ctx.request.text();
@@ -851,7 +930,13 @@ async function yookassaWebhook(ctx:Context){
   catch{throw new HttpError(400,"INVALID_WEBHOOK_BODY","Некорректное уведомление ЮKassa");}
   const event=asString(notification.event),object=notification.object as Record<string,unknown>|undefined;
   const providerPaymentId=asString(object?.id);
-  if(notification.type!=="notification"||!providerPaymentId||!["payment.succeeded","payment.canceled"].includes(event))
+  if(notification.type!=="notification")throw new HttpError(422,"INVALID_WEBHOOK_EVENT","Некорректный тип уведомления ЮKassa");
+  const providerRefundId=asString(object?.id);
+  if(["refund.succeeded","refund.canceled"].includes(event)){
+    if(!providerRefundId)throw new HttpError(422,"INVALID_WEBHOOK_EVENT","В уведомлении отсутствует ID возврата");
+    return applyYooKassaRefundEvent(ctx,providerRefundId);
+  }
+  if(!providerPaymentId||!["payment.succeeded","payment.canceled"].includes(event))
     throw new HttpError(422,"INVALID_WEBHOOK_EVENT","Неподдерживаемое событие ЮKassa");
   const payment=await first<{id:string;order_id:string;provider_payment_id:string|null}>(ctx.env.DB,
     "SELECT id,order_id,provider_payment_id FROM payments WHERE provider='yookassa' AND provider_payment_id=?",providerPaymentId);
@@ -1134,6 +1219,8 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
   const paymentStartMatch=/^\/orders\/([^/]+)\/payment$/.exec(path);
   if(paymentStartMatch&&method==="POST")return createOrderPayment(ctx,decodeURIComponent(paymentStartMatch[1]));
+  const refundMatch=/^\\/admin\\/payments\\/([^/]+)\\/refunds$/.exec(path);
+  if(refundMatch&&method==="POST")return createAdminYooKassaRefund(ctx,decodeURIComponent(refundMatch[1]));
   if(path==="/payments/webhook/yookassa"&&method==="POST")return yookassaWebhook(ctx);
   const webhookMatch=/^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
   if(webhookMatch&&method==="POST")return paymentWebhook(ctx,webhookMatch[1]);
