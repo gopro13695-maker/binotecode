@@ -1036,3 +1036,34 @@
  .register-auth-card .account-auth-submit{font-size:14px;line-height:1.2;padding:0 12px}
  .register-auth-card .account-auth-footer button{font-size:12px;line-height:1.2;padding:0 8px}
 }
+
+/* Checkout payment and customer order detail */
+.order-detail-screen{width:min(100% - 48px,1440px);margin:0 auto;padding:52px 0 80px}
+.order-detail-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:32px}
+.order-detail-heading h1{font-size:clamp(34px,4vw,56px);letter-spacing:-.045em;margin:4px 0 0}
+.order-detail-status{display:grid;grid-template-columns:1fr auto 1fr auto;gap:12px 24px;align-items:center;padding:22px 26px;border:1px solid #dedede;border-radius:20px;margin-bottom:24px}
+.order-detail-status span{color:#777;font-size:15px}
+.order-detail-status strong{text-transform:capitalize}
+.order-detail-content{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.8fr);gap:24px;align-items:start}
+.order-detail-items,.order-detail-total{border:1px solid #dedede;border-radius:22px;padding:26px;background:#fff}
+.order-detail-items h2,.order-detail-total h2{font-size:22px;margin:0 0 20px}
+.order-detail-item{display:flex;justify-content:space-between;gap:20px;padding:18px 0;border-top:1px solid #eee}
+.order-detail-item div{display:grid;gap:8px}
+.order-detail-item small{color:#777}
+.order-detail-total>strong{display:block;font-size:30px;margin:0 0 16px}
+.order-detail-total p{color:#686868;line-height:1.5}
+.order-detail-total .action-button{width:100%;margin-top:12px}
+.order-detail-footer{display:flex;gap:12px;margin-top:24px}
+.order-detail-state{padding:42px;border:1px solid #ddd;border-radius:20px;text-align:center}
+.payment-options .payment-option{display:grid;gap:6px;text-align:left;width:100%;padding:18px;border:1px solid #1e1e1e;border-radius:14px;background:#f7f7f7}
+.payment-options .payment-option span{font-size:14px;line-height:1.45;color:#666;font-weight:400}
+@media(max-width:700px){
+ .order-detail-screen{width:calc(100% - 28px);padding:28px 0 56px}
+ .order-detail-heading{align-items:flex-start;flex-direction:column}
+ .order-detail-status{grid-template-columns:1fr auto;padding:18px;gap:12px}
+ .order-detail-content{grid-template-columns:1fr}
+ .order-detail-items,.order-detail-total{padding:20px}
+ .order-detail-item{gap:12px}
+ .order-detail-footer{flex-direction:column}
+ .order-detail-footer .action-button{width:100%}
+}
