@@ -14,28 +14,18 @@ function walk(dir) {
 
 const iconFiles = walk(iconRoot).filter((file) => file.toLowerCase().endsWith('.svg'));
 const iconTargets = [
-  ['search', ['значок поиска']],
-  ['pin', ['значок карты']],
-  ['phone', ['значок телефона']],
-  ['compare', ['значок сравнения']],
-  ['heart', ['значок избранного']],
-  ['settings', ['значок настроек']],
-  ['user', ['значок профиля']],
-  ['cart', ['значок корзины']],
-  ['menu', ['значок меню']],
-  ['close', ['значок закрытия']],
-  ['external', ['значок перехода']],
-  ['trash', ['значок удаления']],
-  ['battery', ['значок аккумулятора']],
-  ['voltage', ['значок напряжения']],
-  ['sort-alphabet', ['значок сортировки по алфавиту']],
-  ['sort-popular', ['значок сортировки по популярности']],
+  ['search', 'значок поиска'], ['pin', 'значок карты'], ['phone', 'значок телефона'],
+  ['compare', 'значок сравнения'], ['heart', 'значок избранного'], ['settings', 'значок настроек'],
+  ['user', 'значок профиля'], ['cart', 'значок корзины'], ['menu', 'значок меню'],
+  ['close', 'значок закрытия'], ['external', 'значок перехода'], ['trash', 'значок удаления'],
+  ['battery', 'значок аккумулятора'], ['voltage', 'значок напряжения'],
+  ['sort-alphabet', 'значок сортировки по алфавиту'], ['sort-popular', 'значок сортировки по популярности'],
 ];
 
-const normalize = (value) => path.basename(value).toLocaleLowerCase('ru').replace(/\\s+/g, ' ');
+const normalize = (value) => path.basename(value).toLocaleLowerCase('ru').replace(/\s+/g, ' ');
 const missing = [];
-for (const [target, candidates] of iconTargets) {
-  const match = iconFiles.find((file) => candidates.some((candidate) => normalize(file).includes(candidate)));
+for (const [target, candidate] of iconTargets) {
+  const match = iconFiles.find((file) => normalize(file).includes(candidate));
   if (!match) {
     missing.push(target);
     continue;
@@ -47,12 +37,12 @@ if (missing.length) {
     '. Archive contains: ' + iconFiles.map((file) => path.relative(iconRoot, file)).join(', '));
 }
 
-const fontFiles = walk(fontRoot).filter((file) => /\\.(woff2?|ttf|otf)$/i.test(file));
-const fontCssFiles = walk(fontRoot).filter((file) => /\\.css$/i.test(file));
+const fontFiles = walk(fontRoot).filter((file) => /\.(woff2?|ttf|otf)$/i.test(file));
+const fontCssFiles = walk(fontRoot).filter((file) => /\.css$/i.test(file));
 const mabryCss = fontCssFiles.find((file) => /mabry/i.test(fs.readFileSync(file, 'utf8')) && /@font-face/i.test(fs.readFileSync(file, 'utf8')));
 let css = '';
 if (mabryCss) {
-  css = fs.readFileSync(mabryCss, 'utf8').replace(/url\\((['"]?)([^)'"]+)\\1\\)/g, (_match, quote, source) => {
+  css = fs.readFileSync(mabryCss, 'utf8').replace(/url\((['"]?)([^)'"]+)\1\)/g, (_match, _quote, source) => {
     if (/^(data:|https?:|\/)/i.test(source)) return 'url(' + source + ')';
     const resolved = path.resolve(path.dirname(mabryCss), source.split('?')[0]);
     const publicPath = '/assets/fonts/' + path.relative(fontRoot, resolved).split(path.sep).map(encodeURIComponent).join('/');
@@ -71,16 +61,17 @@ if (mabryCss) {
     });
     if (file) {
       const publicPath = '/assets/fonts/' + path.relative(fontRoot, file).split(path.sep).map(encodeURIComponent).join('/');
-      faces.push("@font-face{font-family:'Mabry Pro';font-style:normal;font-weight:" + weight + ";font-display:swap;src:url('" + publicPath + "') format('" + (file.toLowerCase().endsWith('.woff2') ? 'woff2' : file.toLowerCase().endsWith('.woff') ? 'woff' : 'truetype') + "')}");
+      const format = file.toLowerCase().endsWith('.woff2') ? 'woff2' : file.toLowerCase().endsWith('.woff') ? 'woff' : 'truetype';
+      faces.push("@font-face{font-family:'Mabry Pro';font-style:normal;font-weight:" + weight + ";font-display:swap;src:url('" + publicPath + "') format('" + format + "')}");
     }
   }
   if (!faces.length) {
     throw new Error('No Mabry Pro stylesheet or recognizable font files found. Fonts: ' +
       fontFiles.map((file) => path.relative(fontRoot, file)).join(', '));
   }
-  css = faces.join('\\n');
+  css = faces.join('\n');
 }
-fs.writeFileSync(path.join(fontRoot, 'stylesheet.css'), css + '\\n');
+fs.writeFileSync(path.join(fontRoot, 'stylesheet.css'), css + '\n');
 
 console.log('Prepared ' + iconTargets.length + ' original SVG icons and Mabry Pro font stylesheet.');
 console.log('Font files: ' + fontFiles.map((file) => path.relative(fontRoot, file)).join(', '));
