@@ -76,6 +76,15 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 
 Authenticated requests use `Authorization: Bearer <accessToken>`. The token should be kept in application memory, not localStorage.
 
+## Enabling YooKassa in a controlled environment
+
+1. Obtain an active YooKassa merchant account and enable the required payment methods in the merchant cabinet.
+2. Add Worker secrets/vars without sharing them in source control or chat: `PAYMENT_PROVIDER=yookassa`, secret `YOOKASSA_SHOP_ID`, secret `YOOKASSA_SECRET_KEY`, and `PUBLIC_APP_URL=https://<your-frontend-host>`.
+3. Configure HTTPS notifications in the YooKassa merchant cabinet for `payment.succeeded` and `payment.canceled`, pointing to `https://<worker-host>/api/v1/payments/webhook/yookassa`.
+4. Run a test payment in the provider's test mode and verify the provider dashboard, Binote order state, and inventory ledger before enabling live credentials.
+
+The adapter does not trust browser return redirects as proof of payment. Only a provider notification followed by a server-to-server GET of the authoritative payment object can confirm the order. The current staging environment intentionally has no YooKassa credentials and therefore cannot accept real payments.
+
 ## Explicitly not enabled
 
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
