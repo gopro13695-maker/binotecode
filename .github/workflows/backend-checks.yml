@@ -36,6 +36,11 @@ jobs:
           curl --fail --silent --show-error 'https://binote-api-staging.gopro13695.workers.dev/api/v1/products?limit=1' | grep -q '"items":'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/cart)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/settings)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/orders)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/returns)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/account/notifications)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/account/returns)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://binote-api-staging.gopro13695.workers.dev/api/v1/payments/webhook/demo)" = "503"
       - name: Commit compiled Worker bundle
         run: |
           git config user.name "github-actions[bot]"
