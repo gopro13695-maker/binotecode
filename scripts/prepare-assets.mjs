@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { inflateRawSync } from 'node:zlib';
 
 const fontRoot = path.resolve('public/assets/fonts');
 const iconRoot = path.resolve('public/assets/icons');
@@ -12,22 +13,89 @@ function walk(dir) {
   });
 }
 const relative = (root, files) => files.map((file) => path.relative(root, file).split(path.sep).join('/'));
-const iconFiles = walk(iconRoot).filter((file) => file.toLowerCase().endsWith('.svg'));
-const iconTargets = [
-  ['search', 'значок поиска'], ['pin', 'значок карты'], ['phone', 'значок телефона'],
-  ['compare', 'значок сравнения'], ['heart', 'значок избранного'], ['settings', 'значок настроек'],
-  ['user', 'значок профиля'], ['cart', 'значок корзины'], ['menu', 'значок меню'],
-  ['close', 'значок закрытия'], ['external', 'значок перехода'], ['trash', 'значок удаления'],
-  ['battery', 'значок аккумулятора'], ['voltage', 'значок напряжения'],
-  ['sort-alphabet', 'значок сортировки по алфавиту'], ['sort-popular', 'значок сортировки по популярности'],
-];
-const normalize = (value) => path.basename(value).toLocaleLowerCase('ru').replace(/\s+/g, ' ');
-const missing = [];
-for (const [target, candidate] of iconTargets) {
-  const match = iconFiles.find((file) => normalize(file).includes(candidate));
-  if (!match) { missing.push(target); continue; }
-  fs.copyFileSync(match, path.join(iconRoot, target + '.svg'));
+
+function readZipEntries(filePath) {
+  const zip = fs.readFileSync(filePath);
+  const minOffset = Math.max(0, zip.length - 22 - 0xffff);
+  let eocd = -1;
+  for (let offset = zip.length - 22; offset >= minOffset; offset -= 1) {
+    if (zip.readUInt32LE(offset) === 0x06054b50) { eocd = offset; break; }
+  }
+  if (eocd < 0) throw new Error('ZIP end-of-central-directory record not found: ' + filePath);
+
+  const entriesCount = zip.readUInt16LE(eocd + 10);
+  let cursor = zip.readUInt32LE(eocd + 16);
+  const entries = [];
+  for (let index = 0; index < entriesCount; index += 1) {
+    if (zip.readUInt32LE(cursor) !== 0x02014b50) throw new Error('Invalid ZIP central-directory entry at ' + cursor);
+    const method = zip.readUInt16LE(cursor + 10);
+    const compressedSize = zip.readUInt32LE(cursor + 20);
+    const uncompressedSize = zip.readUInt32LE(cursor + 24);
+    const nameLength = zip.readUInt16LE(cursor + 28);
+    const extraLength = zip.readUInt16LE(cursor + 30);
+    const commentLength = zip.readUInt16LE(cursor + 32);
+    const localOffset = zip.readUInt32LE(cursor + 42);
+    const name = zip.toString('utf8', cursor + 46, cursor + 46 + nameLength);
+
+    if (name && !name.endsWith('/')) {
+      if (zip.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('Invalid ZIP local header for ' + name);
+      const localNameLength = zip.readUInt16LE(localOffset + 26);
+      const localExtraLength = zip.readUInt16LE(localOffset + 28);
+      const dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+      const compressed = zip.subarray(dataOffset, dataOffset + compressedSize);
+      let content;
+      if (method === 0) content = Buffer.from(compressed);
+      else if (method === 8) content = inflateRawSync(compressed);
+      else throw new Error('Unsupported ZIP compression method ' + method + ' for ' + name);
+      if (content.length !== uncompressedSize) throw new Error('Unexpected uncompressed size for ' + name);
+      entries.push({ name, content });
+    }
+    cursor += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
 }
+
+const iconSources = [
+  ['search', 'Значок поиска.svg'],
+  ['pin', 'Значок карты.svg'],
+  ['phone', 'Значок телефона.svg'],
+  ['compare', 'Значок сравнения.svg'],
+  ['heart', 'Значок «Избранное».svg'],
+  ['settings', 'Значок настроек.svg'],
+  ['user', 'Значок профиля.svg'],
+  ['cart', 'Значок корзины.svg'],
+  ['menu', 'Значок меню.svg'],
+  ['close', 'Значок закрытия.svg'],
+  ['external', 'Значок перехода.svg'],
+  ['trash', 'Значок удаления.svg'],
+  ['battery', 'Значок аккумулятора.svg'],
+  ['voltage', 'Значок напряжения.svg'],
+  ['sort-alphabet', 'Значок сортировки по алфавиту.svg'],
+  ['sort-popular', 'Значок сортировки по популярности.svg'],
+];
+
+const archiveEntries = readZipEntries(path.resolve('icons.zip'));
+const svgEntries = archiveEntries.filter((entry) => entry.name.toLowerCase().endsWith('.svg'));
+const originalIcons = {};
+const missingIcons = [];
+for (const [target, filename] of iconSources) {
+  const normalizedFilename = filename.normalize('NFC');
+  const match = svgEntries.find((entry) => path.posix.basename(entry.name).normalize('NFC') === normalizedFilename);
+  if (!match) { missingIcons.push({ target, expected: filename }); continue; }
+  const svg = match.content.toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .replace(/^\s*<\?xml[^>]*\?>\s*/i, '')
+    .replace(/^\s*<!DOCTYPE[^>]*>\s*/i, '');
+  originalIcons[target] = svg;
+  fs.writeFileSync(path.join(iconRoot, target + '.svg'), svg);
+}
+if (missingIcons.length) {
+  throw new Error('Original Figma SVG icons are missing from icons.zip: ' + JSON.stringify(missingIcons) +
+    '; archive SVGs: ' + svgEntries.map((entry) => entry.name).join(' | '));
+}
+fs.writeFileSync(path.resolve('src/generated-icons.ts'),
+  '// Generated from icons.zip by scripts/prepare-assets.mjs. Do not edit by hand.\n' +
+  'export const originalIcons: Partial<Record<string, string>> = ' + JSON.stringify(originalIcons, null, 2) + ';\n');
 
 const fontFiles = walk(fontRoot).filter((file) => /\.(woff2?|ttf|otf)$/i.test(file));
 const fontCssFiles = walk(fontRoot).filter((file) => /\.css$/i.test(file));
@@ -57,8 +125,11 @@ if (sourceCss) {
 }
 fs.writeFileSync(path.join(fontRoot, 'stylesheet.css'), css + '\n');
 fs.writeFileSync(path.resolve('public/assets/asset-debug.json'), JSON.stringify({
-  icons: relative(iconRoot, iconFiles), missingIcons: missing,
-  fonts: relative(fontRoot, fontFiles), stylesheets: relative(fontRoot, fontCssFiles),
+  icons: svgEntries.map((entry) => entry.name),
+  generatedIcons: Object.keys(originalIcons),
+  missingIcons,
+  fonts: relative(fontRoot, fontFiles),
+  stylesheets: relative(fontRoot, fontCssFiles),
   selectedStylesheet: sourceCss ? path.relative(fontRoot, sourceCss) : null,
 }, null, 2));
-console.log('Asset preparation complete; missing icons: ' + missing.join(', '));
+console.log('Generated original Figma SVG icons: ' + Object.keys(originalIcons).join(', '));

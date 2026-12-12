@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import AdminPanel from './AdminPanel';
+import { originalIcons } from './generated-icons';
 import './admin.css';
 import './customer-extras.css';
 
@@ -143,25 +144,6 @@ function readStoredCity(): string {
 }
 
 function Icon({ name }: { name: IconName }) {
-  const [assetFailed, setAssetFailed] = useState(false);
-  const iconAssets: Partial<Record<IconName, string>> = {
-    search: '/assets/icons/search.svg',
-    pin: '/assets/icons/pin.svg',
-    phone: '/assets/icons/phone.svg',
-    compare: '/assets/icons/compare.svg',
-    heart: '/assets/icons/heart.svg',
-    settings: '/assets/icons/settings.svg',
-    user: '/assets/icons/user.svg',
-    cart: '/assets/icons/cart.svg',
-    menu: '/assets/icons/menu.svg',
-    close: '/assets/icons/close.svg',
-    external: '/assets/icons/external.svg',
-    trash: '/assets/icons/trash.svg',
-    battery: '/assets/icons/battery.svg',
-    voltage: '/assets/icons/voltage.svg',
-    'sort-alphabet': '/assets/icons/sort-alphabet.svg',
-    'sort-popular': '/assets/icons/sort-popular.svg',
-  };
   const paths: Record<IconName, string> = {
     search: 'M20 20l-4.5-4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
     pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z M12 10a2 2 0 1 0 0-.01',
@@ -185,10 +167,8 @@ function Icon({ name }: { name: IconName }) {
     plus: 'M12 5v14M5 12h14',
     check: 'm5 12 4 4L19 6',
   };
-  const asset = iconAssets[name];
-  if (asset && !assetFailed) {
-    return <img className="app-icon" src={asset} alt="" aria-hidden="true" draggable={false} onError={() => setAssetFailed(true)} />;
-  }
+  const original = originalIcons[name];
+  if (original) return <span className="app-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: original }} />;
   return <svg className="app-icon-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
