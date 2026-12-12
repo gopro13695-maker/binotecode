@@ -907,3 +907,11 @@ main { min-height: calc(100vh - 100px); }
     height: 44px;
   }
 }
+
+
+/* The cooling tile's pale inset is painted above its illustration, as in Figma. */
+@media (min-width: 1900px) {
+  .cooling .cooling-art-patch {
+    z-index: 2;
+  }
+}
