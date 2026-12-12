@@ -70,7 +70,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`, `POST /api/v1/admin/products/:id/variants`
 - `POST /api/v1/admin/brands`, `GET /api/v1/admin/warehouses`
 - `POST /api/v1/admin/categories`
-- `PUT /api/v1/admin/categories/:id/permissions`
+- `GET/PUT /api/v1/admin/categories/:id/permissions`
 - `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
 - `GET/POST /api/v1/admin/roles`
 - `GET/PATCH /api/v1/admin/settings`
