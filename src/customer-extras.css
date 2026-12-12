@@ -1162,3 +1162,54 @@
 .cookie-selected {
   color: #003b82;
 }
+
+
+/* P3 #19 — preserve full artwork bounds at narrower desktop widths. */
+.cart-empty-art {
+  overflow: visible;
+}
+.cart-empty-art img {
+  object-fit: contain;
+  object-position: right top;
+  background: transparent;
+}
+.favorites-empty-art,
+.search-empty-art {
+  left: 46.2%;
+  top: 30px;
+  width: 53.8%;
+  height: auto;
+  max-height: calc(100% + 20px);
+  object-fit: contain;
+  object-position: right top;
+  background: transparent;
+}
+@media (max-width: 1500px) {
+  .cart-empty-art {
+    left: 49.74%;
+    width: 51.15%;
+  }
+}
+@media (max-width: 900px) {
+  .favorites-empty-art,
+  .search-empty-art {
+    left: 30%;
+    top: 100px;
+    width: 70%;
+    height: auto;
+    max-height: 60vh;
+    object-fit: contain;
+  }
+}
+@media (max-width: 850px) {
+  .cart-empty-art {
+    left: 15%;
+    top: 28%;
+    width: 85%;
+    height: 62%;
+  }
+  .cart-empty-art img {
+    object-fit: contain;
+    object-position: right center;
+  }
+}
