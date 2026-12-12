@@ -298,6 +298,15 @@ test('admin refund endpoint requires authentication', async () => {
   assert.equal(response.status, 401);
 });
 
+test('catalog import endpoint requires authentication', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/admin/catalog/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ warehouseId: 'warehouse_staging_moscow', rows: [] }),
+  }), env);
+  assert.equal(response.status, 401);
+});
+
 test('YooKassa refund notifications fail closed until merchant credentials are configured', async () => {
   const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/yookassa', {
     method: 'POST',
