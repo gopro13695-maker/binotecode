@@ -260,16 +260,17 @@ async function products(ctx) {
   }
   const min = url.searchParams.get("minPrice");
   if (min !== null && /^\d+$/.test(min)) {
-    clauses.push("p.price_kopecks>=?");
+    clauses.push("COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks)>=?");
     args.push(Number(min));
   }
   const max = url.searchParams.get("maxPrice");
   if (max !== null && /^\d+$/.test(max)) {
-    clauses.push("p.price_kopecks<=?");
+    clauses.push("COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks)<=?");
     args.push(Number(max));
   }
   const sort = url.searchParams.get("sort");
-  const order = sort === "price_asc" ? "p.price_kopecks ASC" : sort === "price_desc" ? "p.price_kopecks DESC" : sort === "name" ? "p.name COLLATE NOCASE ASC" : "p.created_at DESC";
+  const effectivePrice = "COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks)";
+  const order = sort === "price_asc" ? effectivePrice + " ASC" : sort === "price_desc" ? effectivePrice + " DESC" : sort === "name" ? "p.name COLLATE NOCASE ASC" : "p.created_at DESC";
   const where = clauses.join(" AND ");
   const count = await first(ctx.env.DB, `SELECT COUNT(*) AS total FROM products p WHERE ${where}`, ...args);
   const items = await all(
@@ -469,24 +470,27 @@ async function adminInventory(ctx) {
   const url = new URL(ctx.request.url), productId = url.searchParams.get("productId"), warehouseId = url.searchParams.get("warehouseId");
   const where = [], args = [];
   if (productId) {
-    where.push("i.product_id=?");
+    where.push("stock.product_id=?");
     args.push(productId);
   }
   if (warehouseId) {
-    where.push("i.warehouse_id=?");
+    where.push("stock.warehouse_id=?");
     args.push(warehouseId);
   }
   const rows = await all(
     ctx.env.DB,
-    `SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,NULL AS variant_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
-     FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id JOIN products p ON p.id=i.product_id
-     UNION ALL
-     SELECT vi.warehouse_id,w.name AS warehouse_name,v.product_id,v.id AS variant_id,v.sku,CASE WHEN v.name='' THEN p.name ELSE p.name||' \u2014 '||v.name END AS product_name,vi.quantity_on_hand,vi.quantity_reserved,(vi.quantity_on_hand-vi.quantity_reserved) AS available_quantity,vi.updated_at
-     FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id JOIN products p ON p.id=v.product_id
-     ORDER BY warehouse_name,product_name LIMIT 500`
+    `SELECT * FROM (
+       SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,NULL AS variant_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
+       FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id JOIN products p ON p.id=i.product_id
+       UNION ALL
+       SELECT vi.warehouse_id,w.name AS warehouse_name,v.product_id,v.id AS variant_id,v.sku,CASE WHEN v.name='' THEN p.name ELSE p.name||' \u2014 '||v.name END AS product_name,vi.quantity_on_hand,vi.quantity_reserved,(vi.quantity_on_hand-vi.quantity_reserved) AS available_quantity,vi.updated_at
+       FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id JOIN products p ON p.id=v.product_id
+     ) stock
+     ${where.length ? "WHERE " + where.join(" AND ") : ""}
+     ORDER BY warehouse_name,product_name LIMIT 500`,
+    ...args
   );
-  const filtered = rows.filter((row) => (!productId || row.product_id === productId) && (!warehouseId || row.warehouse_id === warehouseId));
-  return json({ items: filtered });
+  return json({ items: rows });
 }
 async function adminInventoryMovement(ctx) {
   await authenticate(ctx);
