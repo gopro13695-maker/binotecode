@@ -400,7 +400,7 @@ function App() {
             <div className="detail-bottom">
               <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
               <div className="detail-actions">
-                <button className="action-button outline-button" onClick={() => toast('Страница бренда будет подключена к каталогу')}><Icon name="external" />Перейти к бренду {selectedProduct.brand}</button>
+                <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand)}><Icon name="external" />Перейти к бренду {selectedProduct.brand}</button>
                 <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
                 <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
                 <button className="action-button dark-button" onClick={() => addToCart(selectedProduct.id)}><Icon name="cart" />Добавить в корзину</button>
@@ -418,8 +418,10 @@ function App() {
                   const item = products.find(product => product.id === id) || products[0];
                   return (
                     <article className="cart-product" key={index}>
-                      <div className="cart-product-image"><BatteryArt compact /></div>
-                      <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
+                      <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
+                        <div className="cart-product-image"><BatteryArt compact /></div>
+                        <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
+                      </button>
                       <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
                     </article>
                   );
