@@ -102,3 +102,13 @@ test('cart, checkout and admin settings are protected by authentication', async 
     assert.equal(response.status, 401, path);
   }
 });
+
+test('super-admin bootstrap is disabled without a Worker secret', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/bootstrap/super-admin', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@example.com' }),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'BOOTSTRAP_NOT_CONFIGURED');
+});
