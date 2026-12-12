@@ -982,3 +982,13 @@
  .site-menu-modal>button:not(.popover-close){min-height:48px;font-size:14px}
 }
 @media(min-width:851px){.mobile-menu-button{display:none}}
+
+/* Audit: improve remaining compact touch targets and narrow product toolbars. */
+.map-footer button{min-height:44px;height:auto;padding:10px 16px;line-height:1.2}
+@media(max-width:520px){
+ .products-bottom .inline-actions .blue-button{display:none}
+ .products-bottom .inline-actions .dark-button{min-width:0}
+ .detail-actions .round-action{width:44px;height:44px;min-width:44px;min-height:44px}
+ .detail-actions{grid-template-columns:44px 44px minmax(0,1fr);gap:8px}
+ .detail-actions .dark-button{font-size:13px;padding:0 8px;gap:6px}
+}
