@@ -248,7 +248,9 @@ async function products(ctx: Context) {
   const items=await all(ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,p.price_kopecks,p.old_price_kopecks,
       (SELECT object_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_key,
-      COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) AS available_quantity
+      CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
+        THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
+        ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
      FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
      WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,...args,limit,(page-1)*limit);
   return json({items,page,limit,total:count?.total??0,pages:Math.ceil((count?.total??0)/limit)});
@@ -259,12 +261,17 @@ async function productDetail(ctx: Context, productKey: string) {
      FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
      WHERE p.status='active' AND (p.id=? OR p.slug=?)`,productKey,productKey);
   if(!product)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
-  const [images,attributes,stock]=await Promise.all([
+  const [images,attributes,variants,legacyStock]=await Promise.all([
     all(ctx.env.DB,"SELECT id,object_key,alt,sort_order,is_primary FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order",product.id),
     all(ctx.env.DB,"SELECT id,name,value,unit,sort_order FROM product_attributes WHERE product_id=? ORDER BY sort_order,name",product.id),
+    all(ctx.env.DB,
+      `SELECT v.id,v.sku,v.barcode,v.name,v.attributes_json,v.price_kopecks,v.old_price_kopecks,v.status,
+        COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0) AS available_quantity
+       FROM product_variants v WHERE v.product_id=? AND v.status='active' ORDER BY v.sort_order,v.name`,product.id),
     first<{available_quantity:number}>(ctx.env.DB,"SELECT COALESCE(SUM(i.quantity_on_hand-i.quantity_reserved),0) AS available_quantity FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1",product.id),
   ]);
-  return json({product,images,attributes,availableQuantity:stock?.available_quantity??0});
+  const availableQuantity=variants.length?variants.reduce((sum,v)=>sum+Number((v as {available_quantity:number}).available_quantity??0),0):legacyStock?.available_quantity??0;
+  return json({product,images,attributes,variants,availableQuantity});
 }
 async function requireAdmin(ctx:Context, permission:string){await authenticate(ctx);requirePermission(ctx,permission);}
 async function adminCreateProduct(ctx:Context){
@@ -286,6 +293,28 @@ async function adminCreateProduct(ctx:Context){
   }catch{throw new HttpError(409,"PRODUCT_CONFLICT","Артикул, slug или связанная сущность уже существуют");}
   await audit(ctx,"products.create","product",productId,{sku,name,price_kopecks:price});
   return json({id:productId,sku,name,slug,priceKopecks:price,status:body.status==="active"?"active":"draft"},201);
+}
+async function adminCreateVariant(ctx:Context,productId:string){
+  await requireAdmin(ctx,"products.update");
+  const body=await bodyJson(ctx.request);
+  const product=await first<{id:string;category_id:string|null}>(ctx.env.DB,"SELECT id,category_id FROM products WHERE id=?",productId);
+  if(!product)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
+  await requireCategoryPermission(ctx,product.category_id,"products.update");
+  const sku=asString(body.sku).toUpperCase(),name=asString(body.name),barcode=asString(body.barcode)||null;
+  const price=body.priceKopecks;
+  if(!/^[A-Z0-9._-]{2,64}$/.test(sku)||typeof price!=="number"||!Number.isSafeInteger(price)||price<0||name.length>120)
+    throw new HttpError(422,"VALIDATION_ERROR","Укажите корректные SKU, название и цену в копейках");
+  const attributes=body.attributes&&typeof body.attributes==="object"&&!Array.isArray(body.attributes)?body.attributes:{};
+  const variantId=id(),timestamp=now();
+  try{
+    await run(ctx.env.DB,
+      "INSERT INTO product_variants (id,product_id,sku,barcode,name,attributes_json,price_kopecks,old_price_kopecks,status,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      variantId,productId,sku,barcode,name,JSON.stringify(attributes),price,
+      typeof body.oldPriceKopecks==="number"&&Number.isSafeInteger(body.oldPriceKopecks)&&body.oldPriceKopecks>=0?body.oldPriceKopecks:null,
+      body.status==="archived"?"archived":"active",typeof body.sortOrder==="number"&&Number.isInteger(body.sortOrder)?body.sortOrder:0,timestamp,timestamp);
+  }catch{throw new HttpError(409,"VARIANT_CONFLICT","Такой SKU или штрихкод уже существует");}
+  await audit(ctx,"products.variant.create","product_variant",variantId,{productId,sku,price_kopecks:price});
+  return json({id:variantId,productId,sku,barcode,name,priceKopecks:price},201);
 }
 async function adminUpdateProduct(ctx:Context,productId:string){
   await requireAdmin(ctx,"products.update");
@@ -347,33 +376,47 @@ async function adminInventory(ctx:Context){
   if(productId){where.push("i.product_id=?");args.push(productId);}
   if(warehouseId){where.push("i.warehouse_id=?");args.push(warehouseId);}
   const rows=await all(ctx.env.DB,
-    `SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
+    `SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,NULL AS variant_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
      FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id JOIN products p ON p.id=i.product_id
-     ${where.length?"WHERE "+where.join(" AND "):""} ORDER BY w.name,p.name LIMIT 500`,...args);
-  return json({items:rows});
+     UNION ALL
+     SELECT vi.warehouse_id,w.name AS warehouse_name,v.product_id,v.id AS variant_id,v.sku,CASE WHEN v.name='' THEN p.name ELSE p.name||' — '||v.name END AS product_name,vi.quantity_on_hand,vi.quantity_reserved,(vi.quantity_on_hand-vi.quantity_reserved) AS available_quantity,vi.updated_at
+     FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id JOIN products p ON p.id=v.product_id
+     ORDER BY warehouse_name,product_name LIMIT 500`);
+  const filtered=rows.filter((row:any)=>(!productId||row.product_id===productId)&&(!warehouseId||row.warehouse_id===warehouseId));
+  return json({items:filtered});
 }
 async function adminInventoryMovement(ctx:Context){
   await authenticate(ctx);
-  const body=await bodyJson(ctx.request),type=asString(body.type),productId=asString(body.productId),warehouseId=asString(body.warehouseId),quantity=Number(body.quantity);
+  const body=await bodyJson(ctx.request),type=asString(body.type),productId=asString(body.productId),variantId=asString(body.variantId),warehouseId=asString(body.warehouseId),quantity=Number(body.quantity);
   const permission=type==="receipt"||type==="return"?"inventory.receive":type==="write_off"?"inventory.write_off":"inventory.adjust";
   requirePermission(ctx,permission);
-  if(!["receipt","return","write_off","adjustment"].includes(type)||!productId||!warehouseId||!Number.isSafeInteger(quantity)||quantity===0)
-    throw new HttpError(422,"VALIDATION_ERROR","Укажите корректный тип движения, склад, товар и количество");
+  if(!["receipt","return","write_off","adjustment"].includes(type)||(!productId&&!variantId)||(productId&&variantId)||!warehouseId||!Number.isSafeInteger(quantity)||quantity===0)
+    throw new HttpError(422,"VALIDATION_ERROR","Укажите один товар или вариант SKU, склад, тип движения и количество");
   const delta=type==="write_off"?-Math.abs(quantity):type==="adjustment"?quantity:Math.abs(quantity);
   const movementId=id(),timestamp=now(),comment=asString(body.comment).slice(0,500);
-  const results=await ctx.env.DB.batch([
+  const statements=variantId?[
+    ctx.env.DB.prepare(`INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at)
+      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
+      ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
+      WHERE variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=variant_inventory.quantity_reserved AND variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=0`)
+      .bind(warehouseId,variantId,delta,timestamp,warehouseId),
+    ctx.env.DB.prepare(`INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
+      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`)
+      .bind(movementId,warehouseId,variantId,type,delta,movementId,ctx.user!.id,comment,timestamp),
+  ]:[
     ctx.env.DB.prepare(`INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at)
       SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
       ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
       WHERE inventory.quantity_on_hand+excluded.quantity_on_hand>=inventory.quantity_reserved AND inventory.quantity_on_hand+excluded.quantity_on_hand>=0`)
       .bind(warehouseId,productId,delta,timestamp,warehouseId),
     ctx.env.DB.prepare(`INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
-      SELECT ?,?,?,?, ?, 'manual', ?,?,?,? WHERE changes()=1`)
+      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`)
       .bind(movementId,warehouseId,productId,type,delta,movementId,ctx.user!.id,comment,timestamp),
-  ]);
-  if((results[0]?.meta?.changes??0)!==1||(results[1]?.meta?.changes??0)!==1)throw new HttpError(409,"INVENTORY_CONFLICT","Не удалось изменить остаток: проверьте склад, товар и доступное количество");
-  await audit(ctx,"inventory.movement.create","inventory_movement",movementId,{warehouseId,productId,type,delta});
-  return json({id:movementId,warehouseId,productId,type,quantityDelta:delta},201);
+  ];
+  const results=await ctx.env.DB.batch(statements);
+  if((results[0]?.meta?.changes??0)!==1||(results[1]?.meta?.changes??0)!==1)throw new HttpError(409,"INVENTORY_CONFLICT","Не удалось изменить остаток: проверьте склад, SKU и доступное количество");
+  await audit(ctx,"inventory.movement.create",variantId?"variant_inventory_movement":"inventory_movement",movementId,{warehouseId,productId:productId||null,variantId:variantId||null,type,delta});
+  return json({id:movementId,warehouseId,productId:productId||null,variantId:variantId||null,type,quantityDelta:delta},201);
 }
 async function rolesList(ctx:Context){
   await requireAdmin(ctx,"roles.view");
@@ -441,6 +484,8 @@ async function route(ctx:Context):Promise<Response>{
   const productMatch=/^\/products\/([^/]+)$/.exec(path);
   if(productMatch&&method==="GET")return productDetail(ctx,decodeURIComponent(productMatch[1]));
   if(path==="/admin/products"&&method==="POST")return adminCreateProduct(ctx);
+  const variantMatch=/^\\/admin\\/products\\/([^/]+)\\/variants$/.exec(path);
+  if(variantMatch&&method==="POST")return adminCreateVariant(ctx,decodeURIComponent(variantMatch[1]));
   const adminProductMatch=/^\/admin\/products\/([^/]+)$/.exec(path);
   if(adminProductMatch&&method==="PATCH")return adminUpdateProduct(ctx,decodeURIComponent(adminProductMatch[1]));
   if(path==="/admin/categories"&&method==="POST")return adminCreateCategory(ctx);
