@@ -616,11 +616,11 @@
 .favorites-products-page {
   position: relative;
   min-height: calc(100vh - 100px);
-  padding: 130px 30px 150px;
+  padding: 30px 30px 150px;
   background: #fff;
 }
 .favorites-products-page > h1 {
-  margin: 0 0 40px;
+  margin: 0 0 30px;
   color: #1e1e1e;
   font-size: 48px;
   line-height: 58px;
@@ -690,7 +690,7 @@
 .comparison-page {
   position: relative;
   min-height: calc(100vh - 100px);
-  padding: 130px 30px 150px;
+  padding: 30px 30px 150px;
   background: #fff;
   color: #1e1e1e;
 }
