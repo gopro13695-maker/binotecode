@@ -77,6 +77,72 @@ function BatteryArt({ compact = false }: { compact?: boolean }) {
   );
 }
 
+
+function CategoryIllustration({ type }: { type: string }) {
+  const common = { fill: 'none', stroke: '#202326', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
+  return (
+    <svg className={'category-illustration illustration-' + type} viewBox="0 0 420 300" role="presentation">
+      {type === 'boards' && <g transform="rotate(-8 210 150)">
+        <path d="M66 54 338 42 367 235 85 252Z" fill="#243d52" stroke="#172c3c" strokeWidth="8" />
+        <path d="M96 82h78v64H96zM217 76h89v83h-89z" fill="#364b60" stroke="#101c27" strokeWidth="6"/>
+        <path d="M114 100h42v27h-42zM234 94h55v48h-55z" fill="#151d26"/>
+        {Array.from({length:7},(_,i)=><path key={i} d={"M"+(92+i*12)+" 184v30"} stroke="#b6c1ca" strokeWidth="5"/>)}
+        <path d="M74 100h-16v72h16M338 86h18v60h-18M140 47v-14h74v14" {...common}/>
+        <circle cx="330" cy="210" r="13" fill="#b5c3cc"/><circle cx="98" cy="226" r="8" fill="#b5c3cc"/>
+      </g>}
+      {type === 'keyboards' && <g transform="rotate(-10 210 150)">
+        <path d="m49 90 300-30 30 142-302 31Z" fill="#25292d" stroke="#111518" strokeWidth="9"/>
+        {Array.from({length:4},(_,row)=>Array.from({length:13},(_,col)=><rect key={row+'-'+col} x={70+col*21+row*2} y={91+row*28-col*.7} width="15" height="17" rx="3" fill={row===0?'#68717a':'#555e67'} stroke="#a9b0b6" strokeWidth="1.6"/>))}
+        <path d="m133 204 128-13 4 17-128 13z" fill="#49515a"/>
+      </g>}
+      {type === 'cooling' && <g transform="rotate(-8 210 150)">
+        <rect x="95" y="50" width="230" height="205" rx="36" fill="#25282b" stroke="#101214" strokeWidth="8"/>
+        <circle cx="210" cy="150" r="88" fill="#343a40" stroke="#0f1215" strokeWidth="9"/>
+        <circle cx="210" cy="150" r="70" fill="#151a20" stroke="#858d95" strokeWidth="5"/>
+        {Array.from({length:7},(_,i)=><path key={i} d={"M210 150 Q"+(210+Math.cos(i*Math.PI/3.5)*82)+" "+(150+Math.sin(i*Math.PI/3.5)*82)+" "+(210+Math.cos((i+.4)*Math.PI/3.5)*30)+" "+(150+Math.sin((i+.4)*Math.PI/3.5)*30)} fill="#5b626a" stroke="#171b20" strokeWidth="4"/>)}
+        <circle cx="210" cy="150" r="26" fill="#707983" stroke="#14181d" strokeWidth="5"/>
+        <circle cx="113" cy="68" r="9" fill="#b9c1c6"/><circle cx="307" cy="68" r="9" fill="#b9c1c6"/><circle cx="113" cy="237" r="9" fill="#b9c1c6"/><circle cx="307" cy="237" r="9" fill="#b9c1c6"/>
+      </g>}
+      {type === 'cables' && <g>
+        <path d="M62 175c40-104 123-135 205-78 58 41 80 119 28 139-45 18-99-42-144-49-33-5-62 16-67 41-4 18 12 30 30 29" fill="none" stroke="#e0a32a" strokeWidth="28" strokeLinecap="round"/>
+        <path d="M62 175c40-104 123-135 205-78 58 41 80 119 28 139-45 18-99-42-144-49-33-5-62 16-67 41-4 18 12 30 30 29" fill="none" stroke="#f8c64b" strokeWidth="18" strokeLinecap="round"/>
+        <rect x="30" y="147" width="58" height="65" rx="8" fill="#343b43" transform="rotate(18 59 180)"/>
+        <rect x="275" y="213" width="78" height="50" rx="8" fill="#343b43" transform="rotate(-12 314 238)"/>
+        {Array.from({length:6},(_,i)=><path key={i} d={"M"+(291+i*8)+" 220v30"} stroke="#d4d7d9" strokeWidth="4"/>)}
+      </g>}
+      {type === 'cases' && <g transform="rotate(-8 210 150)">
+        <path d="M49 103 333 60q20-3 24 18l13 109q2 18-17 23L73 250q-20 4-24-17L36 126q-3-18 13-23Z" fill="#8d9399" stroke="#454b51" strokeWidth="7"/>
+        <path d="m76 119 253-39 14 92-253 41z" fill="#aeb4b9" stroke="#6b7177" strokeWidth="4"/>
+        {Array.from({length:12},(_,i)=><path key={i} d={"M"+(123+i*13)+" 188l2 26"} stroke="#5d646b" strokeWidth="4"/>)}
+        <rect x="79" y="117" width="40" height="13" rx="6" fill="#3c444b"/><rect x="296" y="82" width="30" height="12" rx="5" fill="#3c444b"/>
+        <circle cx="80" cy="220" r="7" fill="#333b42"/><circle cx="337" cy="180" r="7" fill="#333b42"/>
+      </g>}
+      {type === 'power' && <g transform="rotate(-8 210 150)">
+        <rect x="106" y="72" width="174" height="132" rx="34" fill="#f3f3f0" stroke="#c4c9c8" strokeWidth="7"/>
+        <path d="M280 117c61-6 79 25 58 66-12 25-37 31-73 26" fill="none" stroke="#e9e9e5" strokeWidth="17" strokeLinecap="round"/>
+        <path d="M105 115c-24-13-40-8-43 12-3 15 7 28 23 32" fill="none" stroke="#dddeda" strokeWidth="13" strokeLinecap="round"/>
+        <rect x="67" y="111" width="15" height="27" rx="3" fill="#bcc3c2"/><rect x="93" y="85" width="10" height="47" rx="4" fill="#b7bfbe"/>
+        <path d="M123 71V49h40M175 71V49h40" stroke="#b8c0be" strokeWidth="9" strokeLinecap="round"/>
+      </g>}
+      {type === 'screens' && <g transform="rotate(-7 210 150)">
+        <path d="M66 57h282q18 0 18 18v154H48V75q0-18 18-18Z" fill="#222b37" stroke="#111923" strokeWidth="8"/>
+        <path d="M66 75h282v135H66z" fill="#2589ed"/>
+        <path d="m66 75 282 135M348 75 66 210" stroke="#8ac4ff" strokeWidth="3" opacity=".35"/>
+        <path d="M48 229h318l-22 26H70Z" fill="#a9b0b5" stroke="#4b535b" strokeWidth="5"/>
+        <path d="M182 255h54l9 23h-73z" fill="#727b83"/>
+      </g>}
+      {type === 'batteries' && <g transform="rotate(-13 210 150)">
+        <path d="M63 109q0-18 19-21l250-18q20-1 22 17l12 94q2 19-17 23L99 229q-18 2-23-16Z" fill="#292c31" stroke="#111419" strokeWidth="8"/>
+        <path d="m94 109 245-19 6 62-245 20z" fill="#171a1f" stroke="#697078" strokeWidth="4"/>
+        <path d="m107 117 206-16 2 38-206 16z" fill="#343941"/>
+        <path d="M112 125h188M112 135h132M112 145h155" stroke="#9da5ad" strokeWidth="3" opacity=".8"/>
+        <path d="M105 220v12h30v-12M318 198v12h27v-12" fill="#777f87"/>
+        <path d="M66 132c-34-12-52 2-57 22" fill="none" stroke="#24282c" strokeWidth="6"/>
+      </g>}
+    </svg>
+  );
+}
+
 function App() {
   const [page, setPage] = useState<Page>('home');
   const [category, setCategory] = useState('Аккумуляторы');
@@ -99,13 +165,17 @@ function App() {
     let list = products.filter(item =>
       (item.title + ' ' + item.article + ' ' + item.brand).toLowerCase().includes(query.toLowerCase())
     );
+    if (capacityFilter === 'До 3000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) < 3000);
+    if (capacityFilter === '3000–4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) >= 3000 && Number.parseInt(item.capacity, 10) <= 4000);
+    if (capacityFilter === 'От 4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) > 4000);
+    if (voltageFilter !== 'Любое напряжение') list = list.filter(item => item.voltage === voltageFilter);
     if (sort === 'price') list = [...list].sort((a, b) => a.price - b.price);
     if (sort === 'alphabet') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
     return list;
-  }, [query, sort]);
+  }, [query, sort, capacityFilter, voltageFilter]);
 
   const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
-  const formatPrice = (value: number) => value.toLocaleString('ru-RU') + '₽';
+  const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
 
   function toast(message: string) {
     setNotice(message);
@@ -168,7 +238,7 @@ function App() {
               {categories.map((item, index) => (
                 <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
                   <span className="category-title">{item.title}</span>
-                  <span className="category-art"><span>{item.mark}</span></span>
+                  <div className="category-art"><CategoryIllustration type={item.key} /></div>
                   <span className="category-index">0{index + 1}</span>
                 </button>
               ))}
@@ -211,6 +281,7 @@ function App() {
           <section className="products-screen">
             <h1 className="listing-title">{category} {brand}</h1>
             <div className="listing-grid">
+              {visibleProducts.length === 0 && <p className="empty-cart">По выбранным параметрам товары не найдены.</p>}
               {visibleProducts.map(item => (
                 <article className="listing-card" key={item.id}>
                   <button className="listing-main" onClick={() => chooseProduct(item.id)}>
