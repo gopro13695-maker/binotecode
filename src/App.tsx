@@ -780,7 +780,7 @@ function App() {
                   </button>
                   <div className="checkout-actions">
                     <button className="promo-button" onClick={() => toast('Поле промокода появится после подключения оформления')}>Промокод</button>
-                    <button className="action-button dark-button" disabled={!cart.length} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
+                    <button className="action-button dark-button" disabled={!cart.length} onClick={() => { if (!signedIn) { setPage('auth'); toast('Войдите в аккаунт для оформления заказа'); } else setPage('checkout'); }}><Icon name="external" />Оформить заказ</button>
                   </div>
                 </aside>
               </div>
@@ -891,7 +891,6 @@ function App() {
             <div className="auth-card">
               <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по логину и паролю</button>
               <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
-              <button className="auth-choice" onClick={() => toast('Вход через Google подключим после настройки OAuth на backend')}>Войти с Google</button>
               <button className="auth-choice" onClick={() => toast('Вход через VK ID подключим после настройки OAuth на backend')}>Войти с VK ID</button>
               <button className="auth-choice" onClick={() => toast('Вход через Yandex ID подключим после настройки OAuth на backend')}>Войти с Yandex ID</button>
               <div className="auth-register"><span>Нет аккаунта?</span><button onClick={() => setPage('register')}>Зарегистрироваться</button></div>
@@ -906,7 +905,7 @@ function App() {
               <h1>Электронная почта</h1>
               <label className="auth-field-label" htmlFor="login-email-input">Электронная почта</label>
               <input id="login-email-input" type="email" autoComplete="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))}/>
-              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}setPage('login-code');}}>Войти</button>
+              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}setAuthLogin(checkoutData.email.trim());setPage('login');}}>Продолжить</button>
               <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
               <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
             </div>
@@ -978,7 +977,7 @@ function App() {
           <section className="account-auth-screen">
             <div className="account-auth-card">
               <h1>Логин и пароль</h1>
-              <label>Логин<input value={authLogin} onChange={e=>setAuthLogin(e.target.value)} placeholder="Логин или электронная почта"/></label>
+              <label>Электронная почта<input type="email" autoComplete="email" value={authLogin} onChange={e=>setAuthLogin(e.target.value)} placeholder="example@mail.com"/></label>
               <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Пароль"/></label>
               <button className="account-auth-forgot" onClick={()=>setPage('login-email')}>Забыли пароль?</button>
               <button className="account-auth-submit" onClick={()=>{if(!authLogin.trim()||!authPassword){toast('Введите логин и пароль');return;}finishSignIn();}}>Войти</button>
@@ -1187,7 +1186,7 @@ function App() {
               <aside className="account-sidebar">
                 <div className="account-user-card"><div className="account-avatar">ИИ</div><div><b>{profileData.firstName} {profileData.lastName}</b><small>{profileData.email}</small></div></div>
                 {([{id:'overview',label:'Обзор'},{id:'orders',label:'Мои заказы'},{id:'profile',label:'Личные данные'},{id:'favorites',label:'Избранное'},{id:'addresses',label:'Адреса доставки'},{id:'security',label:'Безопасность'}] as {id:AccountTab;label:string}[]).map(t=><button key={t.id} className={accountTab===t.id||accountTab==='tracking'&&t.id==='orders'?'active':''} onClick={()=>setAccountTab(t.id)}>{t.label}</button>)}
-                <button className="account-logout" onClick={()=>{setSignedIn(false);setPage('home')}}>Выйти из аккаунта</button>
+                <button className="account-logout" onClick={()=>{void logout();}}>Выйти из аккаунта</button>
               </aside>
               <div className="account-main">
                 {accountTab==='overview'&&<>
