@@ -375,6 +375,7 @@
   position: absolute;
   left: 30px;
   top: 54px;
+  transform: translateY(-50%);
   margin: 0;
   font-size: 48px;
   line-height: 1;
@@ -383,7 +384,8 @@
 .cart-empty-screen > h2 {
   position: absolute;
   left: 30px;
-  top: 132px;
+  top: 182px;
+  transform: translateY(-50%);
   width: min(65.3vw, 1253px);
   margin: 0;
   color: #1e1e1e;
@@ -427,7 +429,7 @@
 @media (max-width: 850px) {
   .cart-empty-screen { height: calc(100svh - 76px); min-height: 0; padding: 28px 16px 90px; }
   .cart-empty-screen > h1 { left: 16px; top: 28px; font-size: 28px; }
-  .cart-empty-screen > h2 { left: 16px; top: 82px; width: calc(100% - 32px); font-size: clamp(42px, 11vw, 64px); z-index: 1; }
+  .cart-empty-screen > h2 { left: 16px; top: 82px; transform: none; width: calc(100% - 32px); font-size: clamp(42px, 11vw, 64px); z-index: 1; }
   .cart-empty-art { left: 15%; top: 28%; width: 85%; height: 62%; }
   .cart-empty-catalog { left: 16px; right: 16px; bottom: 16px; width: calc(100% - 32px); min-height: 52px; justify-content: center; font-size: 16px; padding: 10px 16px; }
   .cart-empty-catalog svg { width: 24px; height: 24px; }
