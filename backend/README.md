@@ -32,6 +32,15 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Atomic D1 batch update + movement record; negative available stock is rejected.
 - Monetary values are integer kopecks.
 
+### Orders, payments and fulfilment foundations
+- Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
+- A shipment record is created when an order is marked shipped; carrier/tracking values are optional metadata only, not a courier integration.
+- Payment webhook contract is provider-neutral and fails closed unless PAYMENT_WEBHOOK_PROVIDER and a 32+ character PAYMENT_WEBHOOK_SECRET are configured. It verifies HMAC-SHA-256 over the exact raw request body (X-Binote-Signature: sha256=<hex>), checks amount/currency, deduplicates provider event IDs, and applies idempotent payment state changes.
+- A successful payment event consumes reserved stock and records sale movements; failed/cancelled events do not confirm orders.
+- No payment session creation, hosted checkout, acquiring, SBP, refund provider, fiscal receipt or reconciliation adapter is connected. Do not configure the generic webhook contract as a substitute for a real provider adapter.
+- Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Refunds are deliberately not automatic and are not implemented.
+- In-app notifications are available to customers for payment, order and return events.
+
 ## API routes
 
 - `POST /api/v1/auth/register`\n- `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
@@ -58,7 +67,10 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
-- Payment-provider sessions/webhooks, refunds, delivery integrations, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented. Orders currently remain `pending_payment` until a payment provider is connected.
+- Payment-provider session creation/acquiring (cards and SBP), provider-specific signature adapters, refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
+- Automatic expiry/release of unpaid reservations is not implemented. Unpaid orders can continue to hold stock until cancelled; this must be resolved with a scheduled expiry process before production.
+- Returns intake and warehouse receipt are implemented separately from any financial refund. No automatic or manual provider refund endpoint is exposed.
+- R2 media upload, CSV/XLSX import/export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
 
 ## Staging resources
@@ -75,6 +87,7 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 
 - `0001_initial_schema.sql`: initial relational schema.
 - `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.\n- `0004_cart_checkout.sql`: SKU-aware cart lines and variant references on order items.
+- `0005_payments_returns_notifications.sql`: return requests/items and in-app notifications.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
