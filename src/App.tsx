@@ -41,7 +41,7 @@ const products = Array.from({ length: 10 }, (_, index) => ({
   voltage: '15.4 V',
 }));
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'favorites' | 'compare' | 'account' | 'search' | 'admin' | 'admin-preview';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
 
@@ -163,6 +163,9 @@ function App() {
   const [query, setQuery] = useState('');
   const [city, setCity] = useState('Москва');
   const [cityModal, setCityModal] = useState(false);
+  const [siteMenuOpen, setSiteMenuOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackMessage, setFeedbackMessage] = useState('');
   const [notice, setNotice] = useState('');
   const [sort, setSort] = useState<'popular' | 'alphabet' | 'price'>('popular');
   const [showFilters, setShowFilters] = useState(false);
@@ -253,11 +256,14 @@ function App() {
   const totalUnits = cart.length;
 
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
+  if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
   if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
+
+  const accountEntryPage = ['auth', 'login', 'login-email', 'login-code', 'register', 'recover-password'].includes(page);
 
   return (
     <div className="app-shell">
-      <header className="site-header">
+      {!accountEntryPage && <header className="site-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <div className="header-controls">
           <label className="search-field">
@@ -268,10 +274,11 @@ function App() {
           <button className="header-icon" aria-label="Позвонить" onClick={() => toast('Телефон: 8 800 000-00-00')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
-          <button className="header-icon" aria-label="Настройки" onClick={() => setCityModal(true)}><Icon name="settings" /></button>
+          <button className="header-icon" aria-label="Информация и помощь" onClick={() => setSiteMenuOpen(true)}><Icon name="settings" /></button>
           <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
         </div>
-      </header>
+      </header>}
+      {accountEntryPage && <header className="auth-header"><button onClick={() => setPage('home')}>бинот аккаунт</button></header>}
 
       <main>
         {page === 'home' && (
@@ -502,7 +509,6 @@ function App() {
 
         {page === 'auth' && (
           <section className="auth-page">
-            <div className="auth-brand">бинот аккаунт</div>
             <div className="auth-card">
               <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по логину и паролю</button>
               <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
@@ -537,6 +543,18 @@ function App() {
               <label className="auth-consent"><input type="checkbox" checked={authConsent} onChange={e=>setAuthConsent(e.target.checked)}/>Я согласен на обработку персональных данных</label>
               <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')||authPassword.length<8||!authName.trim()||!authConsent){toast('Заполните поля и подтвердите согласие');return;}setPage('login-code');}}>Зарегистрироваться</button>
               <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад ко входу</button>
+            </div>
+          </section>
+        )}
+
+        {page === 'recover-password' && (
+          <section className="account-auth-screen">
+            <div className="account-auth-card recovery-auth-card">
+              <h1>Восстановление пароля</h1>
+              <p>Введите адрес электронной почты, указанный при регистрации. Инструкции для восстановления пароля появятся после подключения сервиса авторизации.</p>
+              <label>Электронная почта<input type="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event=>setCheckoutData(current=>({...current,email:event.target.value}))}/></label>
+              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}toast('Функция восстановления станет доступна после подключения backend');}}>Отправить ссылку</button>
+              <button className="account-auth-back" onClick={()=>setPage('login')}>Вернуться ко входу</button>
             </div>
           </section>
         )}
@@ -577,6 +595,88 @@ function App() {
           <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">СРАВНЕНИЕ ТОВАРОВ</p><h1>Сравнение</h1>
             {compare.length ? <div className="compact-list">{compare.map(id => <button key={id} onClick={() => chooseProduct(id)}>{products[id - 1].title} <span>{formatPrice(products[id - 1].price)}</span></button>)}</div> : <p>Добавьте товары к сравнению из каталога или карточки товара.</p>}
           </div></section>
+        )}
+
+        {page === 'contacts' && (
+          <section className="info-page contacts-page">
+            <h1>Контакты</h1>
+            <div className="contacts-layout">
+              <article className="info-outline-card contacts-details">
+                <h2>Контактная информация</h2>
+                <p>Свяжитесь с нами — поможем с выбором комплектующих и вопросами по заказу.</p>
+                <div><small>Телефон</small><a href="tel:+79251859612">+7 (925) 185-96-12</a></div>
+                <div><small>Электронная почта</small><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></div>
+                <div><small>Мессенджер</small><a href="https://max.ru/" target="_blank" rel="noreferrer">Мы в MAX</a></div>
+                <div><small>График работы</small><b>Ежедневно, без выходных</b><span>10:00–19:00</span></div>
+                <div><small>Адрес магазина</small><b>125464, г. Москва, Пятницкое шоссе, д. 18<br/>Павильон 525, 2-й этаж, линия «Ж»</b></div>
+              </article>
+              <div className="contacts-right">
+                <article className="info-outline-card contacts-map-card">
+                  <h2>Как нас найти</h2>
+                  <small>Пятницкое шоссе, д. 18 · павильон 525</small>
+                  <div className="schematic-map">
+                    <div className="map-block map-block-a"/><div className="map-block map-block-b"/><div className="map-block map-block-c"/>
+                    <div className="map-road road-horizontal"/><div className="map-road road-horizontal road-second"/>
+                    <div className="map-road road-vertical"/><div className="map-road road-vertical road-second"/>
+                    <div className="map-pin"><Icon name="pin"/></div><span className="map-caption">БИНОТЕ · Павильон 525</span>
+                  </div>
+                  <div className="map-footer"><span>Схема условная, не в масштабе.</span><button onClick={()=>toast('Ссылка на карту появится после подключения адреса магазина')}>Открыть в Яндекс Картах</button></div>
+                </article>
+                <article className="contact-feedback-card">
+                  <div><b>Остались вопросы?</b><span>Оставьте сообщение и контактные данные — специалисты свяжутся с вами в ближайшее рабочее время.</span></div>
+                  <button onClick={()=>setFeedbackOpen(true)}>Обратная связь</button>
+                </article>
+              </div>
+            </div>
+            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
+          </section>
+        )}
+
+        {page === 'warranty' && (
+          <section className="info-page">
+            <h1>Возврат и гарантия</h1>
+            <div className="warranty-layout">
+              <div className="warranty-main">
+                <article className="info-outline-card">
+                  <h2>Возврат товара надлежащего качества</h2>
+                  <p>При дистанционной покупке от товара можно отказаться до его передачи, а после получения — в течение 7 дней. Для возврата должны быть сохранены товарный вид и потребительские свойства. При отсутствии чека можно использовать другие доказательства покупки.</p>
+                  <div className="warranty-facts"><div><b>До передачи</b><span>Отказаться можно в любое время.</span></div><div><b>7 дней</b><span>Со дня передачи товара покупателю.</span></div></div>
+                  <p>Если письменная информация о порядке и сроках возврата не предоставлена при доставке, отказаться от товара можно в течение 3 месяцев. Деньги возвращаются в течение 10 дней после получения требования; расходы на обратную доставку учитываются отдельно.</p>
+                </article>
+                <article className="info-outline-card">
+                  <h2>Если в товаре обнаружен недостаток</h2>
+                  <p>Если недостаток не был оговорён продавцом, покупатель вправе выбрать один из предусмотренных законом способов защиты.</p>
+                  <div className="warranty-facts four"><div><b>Ремонт</b><span>Бесплатное устранение недостатка или возмещение расходов.</span></div><div><b>Замена</b><span>На ту же модель или другой товар с перерасчётом цены.</span></div><div><b>Снижение цены</b><span>Соразмерное уменьшение покупной стоимости.</span></div><div><b>Возврат денег</b><span>Отказ от договора и возврат уплаченной суммы.</span></div></div>
+                  <p>Сроки предъявления требований зависят от гарантии на конкретный товар. Условия и процедура рассмотрения обращения уточняются при оформлении заявки.</p>
+                </article>
+              </div>
+              <aside className="warranty-aside">
+                <article className="warranty-blue-card"><h2>Как оформить возврат</h2><ol><li>Обратитесь к продавцу по телефону или e-mail.</li><li>Запросите актуальный адрес и согласуйте передачу товара.</li><li>Подготовьте товар, документы и опишите причину обращения.</li></ol><small>Порядок доставки товара на проверку согласовывается с продавцом отдельно.</small></article>
+                <article className="info-outline-card"><h2>Гарантийные сроки</h2><p>Если гарантийный срок установлен, требования по недостаткам заявляются в течение этого срока. При дистанционной продаже срок обычно исчисляется со дня доставки.</p><p>Если гарантия не установлена, требования могут предъявляться в разумный срок в пределах сроков, предусмотренных законодательством. Для проверки недостатка может потребоваться экспертиза.</p></article>
+                <article className="info-outline-card"><h2>Контакты магазина</h2><b>+7 (925) 185-96-12</b><p>binote.ru@yandex.ru</p><p>Москва, Пятницкое шоссе, д. 18, пав. 525, 2-й этаж, линия «Ж».</p><p>Ежедневно, 10:00–19:00</p></article>
+              </aside>
+            </div>
+            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
+          </section>
+        )}
+
+        {page === 'privacy' && (
+          <section className="info-page legal-page">
+            <h1>Согласие на обработку персональных данных</h1>
+            <article className="info-outline-card legal-document">
+              <p>Настоящая страница описывает общие положения обработки персональных данных при использовании сайта Binote.</p>
+              <h2>Какие данные могут обрабатываться</h2>
+              <p>Имя, фамилия, контактный номер телефона, адрес электронной почты, адрес доставки и сведения о заказах, которые пользователь предоставляет при регистрации и покупке.</p>
+              <h2>Для чего используются данные</h2>
+              <p>Для регистрации и обслуживания учётной записи, оформления и доставки заказов, связи с покупателем по вопросам покупки и клиентской поддержки.</p>
+              <h2>Обработка и защита</h2>
+              <p>Данные должны обрабатываться в соответствии с применимым законодательством и храниться с использованием организационных и технических мер защиты.</p>
+              <h2>Обращения пользователя</h2>
+              <p>По вопросам персональных данных можно обратиться по адресу <a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a>.</p>
+              <div className="legal-placeholder-note">Перед запуском магазина этот раздел необходимо заменить на утверждённую юридическую редакцию документов оператора персональных данных.</div>
+            </article>
+            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('home')}>На главную</button></div>
+          </section>
         )}
 
         {page === 'search' && (
@@ -637,6 +737,30 @@ function App() {
 
 
       </main>
+
+      {siteMenuOpen && (
+        <div className="modal-backdrop" onClick={()=>setSiteMenuOpen(false)}>
+          <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
+            <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
+            <p className="eyebrow">ИНФОРМАЦИЯ И ПОМОЩЬ</p><h2>Разделы сайта</h2>
+            {[{label:'Контакты',page:'contacts' as Page},{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
+            <button onClick={()=>{setSiteMenuOpen(false);setPage('admin-preview');}}>Посмотреть админ-панель (демо)</button>
+          </div>
+        </div>
+      )}
+
+      {feedbackOpen && (
+        <div className="modal-backdrop" onClick={()=>setFeedbackOpen(false)}>
+          <div className="feedback-modal" onClick={event=>event.stopPropagation()}>
+            <button className="popover-close" onClick={()=>setFeedbackOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
+            <p className="eyebrow">ОБРАТНАЯ СВЯЗЬ</p><h2>Оставить сообщение</h2>
+            <label>Ваше имя<input placeholder="Имя и фамилия"/></label>
+            <label>Электронная почта<input type="email" placeholder="example@mail.com"/></label>
+            <label>Сообщение<textarea value={feedbackMessage} onChange={event=>setFeedbackMessage(event.target.value)} placeholder="Напишите ваш вопрос"/></label>
+            <button className="action-button dark-button" onClick={()=>{if(!feedbackMessage.trim()){toast('Напишите сообщение');return;}setFeedbackOpen(false);setFeedbackMessage('');toast('Форма будет отправляться после подключения backend');}}>Отправить</button>
+          </div>
+        </div>
+      )}
 
       {cityModal && (
         <div className="modal-backdrop" onClick={() => setCityModal(false)}>
