@@ -23,7 +23,7 @@ test('health endpoint returns service status and request id', async () => {
     status: 'ok',
     service: 'binote-api',
     version: 'v1',
-    database: 'bound',
+    database: 'ok',
   });
 });
 
