@@ -299,7 +299,7 @@ async function adminUpdateProduct(ctx:Context,productId:string){
   if(!fields.length)throw new HttpError(422,"EMPTY_UPDATE","Нет полей для изменения");
   const map:Record<string,string>={name:"name",slug:"slug",description:"description",brandId:"brand_id",categoryId:"category_id",priceKopecks:"price_kopecks",oldPriceKopecks:"old_price_kopecks",status:"status",isFeatured:"is_featured"};
   const sets:string[]=[],values:unknown[]=[];
-  for(const key of fields){let value=body[key];if(key==="priceKopecks"||key==="oldPriceKopecks"){if(value!==null&&(!Number.isSafeInteger(value)||Number(value)<0))throw new HttpError(422,"VALIDATION_ERROR","Цена должна быть целым числом копеек");}
+  for(const key of fields){let value=body[key];if(key==="priceKopecks"||key==="oldPriceKopecks"){if(value!==null&&(typeof value!=="number"||!Number.isSafeInteger(value)||value<0))throw new HttpError(422,"VALIDATION_ERROR","Цена должна быть целым числом копеек");}
     if(key==="status"&&!["draft","active","archived"].includes(String(value)))throw new HttpError(422,"VALIDATION_ERROR","Некорректный статус");
     if(key==="isFeatured")value=value?1:0;
     if(key==="brandId"||key==="categoryId")value=asString(value)||null;
@@ -316,7 +316,7 @@ async function adminCreateCategory(ctx:Context){
   const categoryId=id(),timestamp=now(),parentId=asString(body.parentId)||null;
   if(parentId&&!await first(ctx.env.DB,"SELECT id FROM categories WHERE id=?",parentId))throw new HttpError(422,"INVALID_PARENT","Родительская категория не найдена");
   try{await run(ctx.env.DB,"INSERT INTO categories (id,parent_id,name,slug,description,sort_order,is_active,is_custom,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,1,1,?,?,?)",
-    categoryId,parentId,name,slug,asString(body.description),Number.isInteger(body.sortOrder)?body.sortOrder:0,ctx.user!.id,timestamp,timestamp);}
+    categoryId,parentId,name,slug,asString(body.description),typeof body.sortOrder==="number"&&Number.isInteger(body.sortOrder)?body.sortOrder:0,ctx.user!.id,timestamp,timestamp);}
   catch{throw new HttpError(409,"CATEGORY_CONFLICT","Категория с таким slug уже существует");}
   await audit(ctx,"categories.create","category",categoryId,{name,slug,parentId});
   return json({id:categoryId,name,slug,parentId,isCustom:true},201);
