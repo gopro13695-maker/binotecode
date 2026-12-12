@@ -399,7 +399,7 @@ function App() {
     if (page !== 'checkout' || !authToken) { setServerCartCount(null); return; }
     let active = true;
     setServerCartLoading(true);
-    apiRequest<{items:Array<unknown>}>('/cart')
+    apiRequest<{items:Array<Record<string,any>>}>('/cart')
       .then(result => { if (active) setServerCartCount(result.items.reduce((sum,item:any)=>sum+Number(item.quantity||0),0)); })
       .catch(error => { if (active) { setServerCartCount(0); toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); } })
       .finally(() => { if (active) setServerCartLoading(false); });
@@ -736,7 +736,7 @@ function App() {
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {serverCategories.filter(item => !item.parent_id).map(item => (
-                  <button key={item.value} className={category === item.value ? 'selected' : ''} onClick={() => { setCategory(item.value); setBrand(products.find(product => product.category === item.value)?.brand || 'Acer'); }}>{item.label}</button>
+                  <button key={item.id} className={category === item.name ? 'selected' : ''} onClick={() => { setCategory(item.name); setBrand(catalogProducts.find(product => product.category === item.name)?.brand || ''); }}>{item.name}</button>
                 ))}
               </nav>
               <div className="catalog-brands">
@@ -808,6 +808,7 @@ function App() {
                 {selectedProduct.specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
               </div>
               <strong className="detail-price">{formatPrice(selectedProduct.price)}</strong>
+              {productVariants.length > 0 && <label className="product-variant-select">Вариант товара<select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}><option value="">Выберите вариант</option>{productVariants.map(variant=><option key={String(variant.id)} value={String(variant.id)}>{String(variant.name || variant.sku)} — {formatPrice(Number(variant.price_kopecks||0)/100)} · остаток {Number(variant.available_quantity||0)}</option>)}</select></label>}
               {productVariants.length > 0 && <label className="product-variant-select">Вариант товара
                 <select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}>
                   <option value="">Выберите вариант</option>
