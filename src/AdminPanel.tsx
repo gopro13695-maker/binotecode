@@ -98,7 +98,7 @@ function mapCatalogImportGrid(grid:string[][]):CatalogImportDraft[]{
   });
   if(!result.length)throw new Error('В файле нет товаров для импорта.');
   if(result.length>100)throw new Error('За один импорт можно загрузить не более 100 товаров. Разделите файл на несколько частей.');
-  const invalid=result.findIndex(row=>row.name.length<2||!row.sku||!row.priceRub||!Number.isInteger(row.stock)||row.stock<0||!row.categorySlug);
+  const invalid=result.findIndex((row,index)=>row.name.length<2||!row.sku||!row.priceRub||!grid[index+1]?.[columns.stock]?.trim()||!Number.isInteger(row.stock)||row.stock<0||!row.categorySlug);
   if(invalid>=0)throw new Error('Проверьте обязательные поля в строке '+(invalid+2)+': название, SKU, цена, остаток и категория.');
   return result;
 }
