@@ -270,7 +270,7 @@ async function productDetail(ctx: Context, productKey: string) {
        FROM product_variants v WHERE v.product_id=? AND v.status='active' ORDER BY v.sort_order,v.name`,product.id),
     first<{available_quantity:number}>(ctx.env.DB,"SELECT COALESCE(SUM(i.quantity_on_hand-i.quantity_reserved),0) AS available_quantity FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1",product.id),
   ]);
-  const availableQuantity=variants.length?variants.reduce((sum,v)=>sum+Number((v as {available_quantity:number}).available_quantity??0),0):legacyStock?.available_quantity??0;
+  const availableQuantity=variants.length?variants.reduce<number>((sum,v)=>sum+Number((v as {available_quantity:number}).available_quantity??0),0):legacyStock?.available_quantity??0;
   return json({product,images,attributes,variants,availableQuantity});
 }
 async function requireAdmin(ctx:Context, permission:string){await authenticate(ctx);requirePermission(ctx,permission);}
