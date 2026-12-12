@@ -185,7 +185,7 @@ test('scheduled reservation expiry releases expired stock and cancels unpaid ord
   );
   assert.ok(scheduledPromise instanceof Promise);
   await scheduledPromise;
-  assert.equal(statements.length, 8);
+  assert.equal(statements.length, 9);
   assert.match(statements[0].sql, /UPDATE stock_reservations/);
   assert.match(statements[1].sql, /UPDATE variant_stock_reservations/);
   assert.match(statements[2].sql, /UPDATE inventory SET quantity_reserved/);
@@ -194,6 +194,7 @@ test('scheduled reservation expiry releases expired stock and cancels unpaid ord
   assert.match(statements[5].sql, /order_status_history/);
   assert.match(statements[6].sql, /notifications/);
   assert.match(statements[7].sql, /DELETE FROM idempotency_keys/);
+  assert.match(statements[8].sql, /DELETE FROM auth_rate_limits/);
   assert.equal(statements[0].args.length, 3);
 });
 
@@ -315,4 +316,39 @@ test('YooKassa refund notifications fail closed until merchant credentials are c
   }), env);
   assert.equal(response.status, 503);
   assert.equal((await response.json()).error.code, 'PAYMENT_PROVIDER_NOT_CONFIGURED');
+});
+
+test('login is throttled by hashed identity bucket before credential lookup', async () => {
+  const calls = [];
+  const throttledDb = {
+    prepare(sql) {
+      return {
+        sql,
+        args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          calls.push({ sql: this.sql, args: this.args });
+          if (this.sql.includes('INSERT INTO auth_rate_limits')) {
+            return { attempts: 8, blocked_until: Date.now() + 60_000 };
+          }
+          return null;
+        },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+        async all() { return { success: true, results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': '203.0.113.10' },
+    body: JSON.stringify({ email: 'buyer@example.com', password: 'not-the-password' }),
+  }), { ...env, DB: throttledDb });
+  assert.equal(response.status, 429);
+  assert.equal((await response.json()).error.code, 'AUTH_RATE_LIMITED');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /ON CONFLICT\(bucket_hash\) DO UPDATE/);
+  assert.match(calls[0].sql, /RETURNING attempts, blocked_until/);
+  assert.equal(calls[0].args[0].length, 64);
+  assert.equal(calls[0].args[0].includes('buyer@example.com'), false);
 });
