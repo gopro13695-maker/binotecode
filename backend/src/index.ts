@@ -1,31 +1,116 @@
+interface D1Result<T = unknown> {
+  success: boolean;
+  results?: T[];
+  meta?: { changes?: number; last_row_id?: number; duration?: number };
+}
+interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(columnName?: string): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+}
 interface Env {
-  /** Comma-separated exact origins allowed to call the API from a browser. */
+  DB: D1Database;
   CORS_ORIGINS?: string;
 }
-
+interface AuthUser {
+  id: string;
+  email: string | null;
+  full_name: string;
+  status: string;
+}
+interface Context {
+  request: Request;
+  env: Env;
+  requestId: string;
+  user?: AuthUser;
+  permissions?: Set<string>;
+}
+class HttpError extends Error {
+  constructor(public status: number, public code: string, message: string, public fields?: Record<string, string>) {
+    super(message);
+  }
+}
 const API_PREFIX = "/api/v1";
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PBKDF2_ITERATIONS = 310000;
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
 };
-
-function json(data: unknown, status = 200, headers: HeadersInit = {}): Response {
-  const mergedHeaders = new Headers(JSON_HEADERS);
-  new Headers(headers).forEach((value, key) => mergedHeaders.set(key, value));
-  return new Response(JSON.stringify(data), { status, headers: mergedHeaders });
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) => {
+  const merged = new Headers(JSON_HEADERS);
+  new Headers(headers).forEach((value, key) => merged.set(key, value));
+  return new Response(JSON.stringify(data), { status, headers: merged });
+};
+const now = () => Date.now();
+const id = () => crypto.randomUUID();
+const asString = (value: unknown) => typeof value === "string" ? value.trim() : "";
+const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+const b64 = (bytes: Uint8Array) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+const unb64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+const hex = (bytes: Uint8Array) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const randomToken = (size = 32) => {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+};
+async function sha256(value: string): Promise<string> {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 }
-
+async function passwordHash(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS }, key, 256);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [algorithm, iterationsText, saltText, expectedText] = stored.split("$");
+  if (algorithm !== "pbkdf2" || !iterationsText || !saltText || !expectedText) return false;
+  const iterations = Number(iterationsText);
+  if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 1000000) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(saltText), iterations }, key, 256);
+  const actual = new Uint8Array(bits), expected = unb64(expectedText);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+async function bodyJson(request: Request): Promise<Record<string, unknown>> {
+  const type = request.headers.get("Content-Type") ?? "";
+  if (!type.toLowerCase().includes("application/json")) throw new HttpError(415, "UNSUPPORTED_MEDIA_TYPE", "Ожидается JSON");
+  let value: unknown;
+  try { value = await request.json(); } catch { throw new HttpError(400, "INVALID_JSON", "Некорректный JSON"); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "INVALID_BODY", "Тело запроса должно быть объектом");
+  return value as Record<string, unknown>;
+}
+async function all<T>(db: D1Database, sql: string, ...args: unknown[]): Promise<T[]> {
+  const result = await db.prepare(sql).bind(...args).all<T>();
+  if (!result.success) throw new Error("Database query failed");
+  return result.results ?? [];
+}
+async function first<T>(db: D1Database, sql: string, ...args: unknown[]): Promise<T | null> {
+  return db.prepare(sql).bind(...args).first<T>();
+}
+async function run(db: D1Database, sql: string, ...args: unknown[]) {
+  const result = await db.prepare(sql).bind(...args).run();
+  if (!result.success) throw new Error("Database command failed");
+  return result;
+}
+async function audit(ctx: Context, action: string, entityType: string, entityId: string | null, after?: unknown) {
+  await run(ctx.env.DB,
+    "INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    id(), ctx.user?.id ?? null, action, entityType, entityId, after === undefined ? null : JSON.stringify(after), now());
+}
 function allowedOrigins(env: Env): Set<string> {
-  return new Set(
-    (env.CORS_ORIGINS ?? "")
-      .split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean),
-  );
+  return new Set((env.CORS_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean));
 }
-
 function withCors(response: Response, origin: string | null, env: Env): Response {
   const headers = new Headers(response.headers);
   headers.append("Vary", "Origin");
@@ -37,42 +122,343 @@ function withCors(response: Response, origin: string | null, env: Env): Response
   }
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
-
-async function handle(request: Request, env: Env): Promise<Response> {
-  const url = new URL(request.url);
-  const origin = request.headers.get("Origin");
-  const requestId = request.headers.get("X-Request-Id") || crypto.randomUUID();
-  const requestHeaders = { "X-Request-Id": requestId };
-
-  if (request.method === "OPTIONS") {
-    if (origin && !allowedOrigins(env).has(origin)) {
-      return json({ error: { code: "ORIGIN_NOT_ALLOWED", message: "Origin is not allowed" }, requestId }, 403, requestHeaders);
-    }
-    return withCors(new Response(null, { status: 204, headers: requestHeaders }), origin, env);
-  }
-
-  if (url.pathname === `${API_PREFIX}/health` && (request.method === "GET" || request.method === "HEAD")) {
-    const response = request.method === "HEAD"
-      ? new Response(null, { status: 200, headers: { ...JSON_HEADERS, ...requestHeaders } })
-      : json({ status: "ok", service: "binote-api", version: "v1" }, 200, requestHeaders);
-    return withCors(response, origin, env);
-  }
-
-  return withCors(
-    json({ error: { code: "NOT_FOUND", message: "Endpoint not found" }, requestId }, 404, requestHeaders),
-    origin,
-    env,
-  );
+async function authenticate(ctx: Context): Promise<void> {
+  const header = ctx.request.headers.get("Authorization") ?? "";
+  const match = /^Bearer\s+([A-Za-z0-9_-]{32,})$/i.exec(header);
+  if (!match) throw new HttpError(401, "UNAUTHORIZED", "Требуется авторизация");
+  const tokenHash = await sha256(match[1]);
+  const user = await first<AuthUser>(ctx.env.DB,
+    `SELECT u.id, u.email, u.full_name, u.status
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`,
+    tokenHash, now());
+  if (!user) throw new HttpError(401, "INVALID_SESSION", "Сессия недействительна или истекла");
+  ctx.user = user;
+  const rows = await all<{ code: string }>(ctx.env.DB,
+    `SELECT DISTINCT p.code FROM user_roles ur
+     JOIN roles r ON r.id = ur.role_id
+     JOIN role_permissions rp ON rp.role_id = r.id
+     JOIN permissions p ON p.id = rp.permission_id
+     WHERE ur.user_id = ? AND (r.code <> 'super_admin' OR r.is_system = 1)`, user.id);
+  ctx.permissions = new Set(rows.map((row) => row.code));
+  const superAdmin = await first<{ ok: number }>(ctx.env.DB,
+    "SELECT 1 AS ok FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code='super_admin' AND r.is_system=1 LIMIT 1", user.id);
+  if (superAdmin) ctx.permissions.add("*");
+  await run(ctx.env.DB, "UPDATE sessions SET last_seen_at=? WHERE id_hash=?", now(), tokenHash);
 }
-
-export default {
-  fetch(request: Request, env: Env): Promise<Response> {
-    return handle(request, env).catch(() =>
-      json(
-        { error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred" } },
-        500,
-        { "X-Request-Id": request.headers.get("X-Request-Id") || crypto.randomUUID() },
-      ),
-    );
-  },
-};
+function requirePermission(ctx: Context, permission: string) {
+  if (!ctx.permissions?.has("*") && !ctx.permissions?.has(permission)) throw new HttpError(403, "FORBIDDEN", "Недостаточно прав");
+}
+async function createSession(ctx: Context, userId: string) {
+  const token = randomToken(32), timestamp = now();
+  await run(ctx.env.DB, "INSERT INTO sessions (id_hash,user_id,expires_at,created_at,last_seen_at) VALUES (?,?,?,?,?)",
+    await sha256(token), userId, timestamp + SESSION_TTL_MS, timestamp, timestamp);
+  return token;
+}
+async function register(ctx: Context) {
+  const body = await bodyJson(ctx.request);
+  const email = asString(body.email).toLowerCase();
+  const fullName = asString(body.fullName);
+  const password = typeof body.password === "string" ? body.password : "";
+  const fields: Record<string, string> = {};
+  if (!isEmail(email)) fields.email = "Укажите корректный email";
+  if (fullName.length < 2 || fullName.length > 120) fields.fullName = "Имя должно содержать от 2 до 120 символов";
+  if (password.length < 12 || password.length > 128) fields.password = "Пароль должен содержать от 12 до 128 символов";
+  if (Object.keys(fields).length) throw new HttpError(422, "VALIDATION_ERROR", "Проверьте введённые данные", fields);
+  const existing = await first<{ id: string }>(ctx.env.DB, "SELECT id FROM users WHERE email_normalized=?", email);
+  if (existing) throw new HttpError(409, "EMAIL_ALREADY_EXISTS", "Аккаунт с таким email уже существует", { email: "Email уже зарегистрирован" });
+  const userId = id(), timestamp = now(), hash = await passwordHash(password);
+  try {
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("INSERT INTO users (id,email,email_normalized,full_name,status,created_at,updated_at) VALUES (?,?,?,?, 'active',?,?)").bind(userId,email,email,fullName,timestamp,timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_credentials (user_id,password_hash,password_changed_at) VALUES (?,?,?)").bind(userId,hash,timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_preferences (user_id,updated_at) VALUES (?,?)").bind(userId,timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_roles (user_id,role_id,created_at) SELECT ?,id,? FROM roles WHERE code='customer'").bind(userId,timestamp),
+    ]);
+  } catch {
+    throw new HttpError(409, "REGISTRATION_CONFLICT", "Не удалось создать аккаунт. Проверьте email и повторите попытку");
+  }
+  const token = await createSession(ctx,userId);
+  return json({ user: { id:userId,email,fullName }, accessToken:token, tokenType:"Bearer", expiresIn:SESSION_TTL_MS/1000 }, 201);
+}
+async function login(ctx: Context) {
+  const body = await bodyJson(ctx.request);
+  const email = asString(body.email).toLowerCase();
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!isEmail(email) || !password) throw new HttpError(422,"VALIDATION_ERROR","Укажите email и пароль",{email:"Некорректный email"});
+  const row = await first<{id:string;email:string;full_name:string;status:string;password_hash:string}>(ctx.env.DB,
+    "SELECT u.id,u.email,u.full_name,u.status,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE u.email_normalized=?",email);
+  if (!row || row.status !== "active" || !(await verifyPassword(password,row.password_hash))) throw new HttpError(401,"INVALID_CREDENTIALS","Неверный email или пароль");
+  const token = await createSession(ctx,row.id);
+  return json({user:{id:row.id,email:row.email,fullName:row.full_name},accessToken:token,tokenType:"Bearer",expiresIn:SESSION_TTL_MS/1000});
+}
+async function me(ctx: Context) {
+  if (!ctx.user) await authenticate(ctx);
+  return json({user:{id:ctx.user!.id,email:ctx.user!.email,fullName:ctx.user!.full_name},permissions:Array.from(ctx.permissions ?? [])});
+}
+async function logout(ctx: Context) {
+  await authenticate(ctx);
+  const token = /^Bearer\s+(.+)$/i.exec(ctx.request.headers.get("Authorization") ?? "")?.[1] ?? "";
+  await run(ctx.env.DB,"UPDATE sessions SET revoked_at=? WHERE id_hash=? AND revoked_at IS NULL",now(),await sha256(token));
+  return json({success:true});
+}
+async function categories(ctx: Context) {
+  const rows = await all(ctx.env.DB,
+    "SELECT id,parent_id,name,slug,description,image_key,sort_order,is_custom FROM categories WHERE is_active=1 ORDER BY sort_order,name");
+  return json({items:rows});
+}
+async function brands(ctx: Context) {
+  const rows = await all(ctx.env.DB,"SELECT id,name,slug,logo_key FROM brands WHERE is_active=1 ORDER BY name");
+  return json({items:rows});
+}
+function intParam(value: string | null, fallback: number, min: number, max: number) {
+  const parsed = value === null ? fallback : Number(value);
+  return Number.isInteger(parsed) ? Math.min(max,Math.max(min,parsed)) : fallback;
+}
+async function products(ctx: Context) {
+  const url = new URL(ctx.request.url);
+  const page=intParam(url.searchParams.get("page"),1,1,100000), limit=intParam(url.searchParams.get("limit"),24,1,100);
+  const clauses=["p.status='active'"], args:unknown[]=[];
+  const q=asString(url.searchParams.get("q"));
+  if(q){clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ?)");args.push(`%${q.slice(0,100)}%`,`%${q.slice(0,100)}%`,`%${q.slice(0,100)}%`);}
+  const category=url.searchParams.get("category");
+  if(category){clauses.push("(p.category_id=? OR p.category_id IN (SELECT id FROM categories WHERE parent_id=? AND is_active=1))");args.push(category,category);}
+  const brand=url.searchParams.get("brand");
+  if(brand){clauses.push("p.brand_id=?");args.push(brand);}
+  const min=url.searchParams.get("minPrice");
+  if(min!==null&&/^\d+$/.test(min)){clauses.push("p.price_kopecks>=?");args.push(Number(min));}
+  const max=url.searchParams.get("maxPrice");
+  if(max!==null&&/^\d+$/.test(max)){clauses.push("p.price_kopecks<=?");args.push(Number(max));}
+  const sort=url.searchParams.get("sort");
+  const order=sort==="price_asc"?"p.price_kopecks ASC":sort==="price_desc"?"p.price_kopecks DESC":sort==="name"?"p.name COLLATE NOCASE ASC":"p.created_at DESC";
+  const where=clauses.join(" AND ");
+  const count=await first<{total:number}>(ctx.env.DB,`SELECT COUNT(*) AS total FROM products p WHERE ${where}`,...args);
+  const items=await all(ctx.env.DB,
+    `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,p.price_kopecks,p.old_price_kopecks,
+      (SELECT object_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_key,
+      COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) AS available_quantity
+     FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
+     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,...args,limit,(page-1)*limit);
+  return json({items,page,limit,total:count?.total??0,pages:Math.ceil((count?.total??0)/limit)});
+}
+async function productDetail(ctx: Context, productKey: string) {
+  const product=await first<Record<string,unknown>>(ctx.env.DB,
+    `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,p.price_kopecks,p.old_price_kopecks,p.is_featured
+     FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
+     WHERE p.status='active' AND (p.id=? OR p.slug=?)`,productKey,productKey);
+  if(!product)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
+  const [images,attributes,stock]=await Promise.all([
+    all(ctx.env.DB,"SELECT id,object_key,alt,sort_order,is_primary FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order",product.id),
+    all(ctx.env.DB,"SELECT id,name,value,unit,sort_order FROM product_attributes WHERE product_id=? ORDER BY sort_order,name",product.id),
+    first<{available_quantity:number}>(ctx.env.DB,"SELECT COALESCE(SUM(i.quantity_on_hand-i.quantity_reserved),0) AS available_quantity FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1",product.id),
+  ]);
+  return json({product,images,attributes,availableQuantity:stock?.available_quantity??0});
+}
+async function requireAdmin(ctx:Context, permission:string){await authenticate(ctx);requirePermission(ctx,permission);}
+async function adminCreateProduct(ctx:Context){
+  await requireAdmin(ctx,"products.create");
+  const body=await bodyJson(ctx.request);
+  const name=asString(body.name),sku=asString(body.sku).toUpperCase(),slug=asString(body.slug).toLowerCase();
+  const price=Number(body.priceKopecks),description=asString(body.description),categoryId=asString(body.categoryId)||null,brandId=asString(body.brandId)||null;
+  const fields:Record<string,string>={};
+  if(name.length<2||name.length>240)fields.name="Название должно содержать от 2 до 240 символов";
+  if(!/^[A-Z0-9._-]{2,64}$/.test(sku))fields.sku="Некорректный артикул";
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))fields.slug="Некорректный slug";
+  if(!Number.isSafeInteger(price)||price<0)fields.priceKopecks="Цена должна быть целым числом копеек";
+  if(Object.keys(fields).length)throw new HttpError(422,"VALIDATION_ERROR","Проверьте товар",fields);
+  const productId=id(),timestamp=now();
+  try{await run(ctx.env.DB,
+    "INSERT INTO products (id,sku,name,slug,description,brand_id,category_id,price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    productId,sku,name,slug,description,brandId,categoryId,price,body.status==="active"?"active":"draft",timestamp,timestamp);
+  }catch{throw new HttpError(409,"PRODUCT_CONFLICT","Артикул, slug или связанная сущность уже существуют");}
+  await audit(ctx,"products.create","product",productId,{sku,name,price_kopecks:price});
+  return json({id:productId,sku,name,slug,priceKopecks:price,status:body.status==="active"?"active":"draft"},201);
+}
+async function adminUpdateProduct(ctx:Context,productId:string){
+  await requireAdmin(ctx,"products.update");
+  const body=await bodyJson(ctx.request);
+  const existing=await first<{id:string}>(ctx.env.DB,"SELECT id FROM products WHERE id=?",productId);
+  if(!existing)throw new HttpError(404,"PRODUCT_NOT_FOUND","Товар не найден");
+  const allowed=new Set(["name","slug","description","brandId","categoryId","priceKopecks","oldPriceKopecks","status","isFeatured"]);
+  const fields=Object.keys(body).filter(k=>allowed.has(k));
+  if(!fields.length)throw new HttpError(422,"EMPTY_UPDATE","Нет полей для изменения");
+  const map:Record<string,string>={name:"name",slug:"slug",description:"description",brandId:"brand_id",categoryId:"category_id",priceKopecks:"price_kopecks",oldPriceKopecks:"old_price_kopecks",status:"status",isFeatured:"is_featured"};
+  const sets:string[]=[],values:unknown[]=[];
+  for(const key of fields){let value=body[key];if(key==="priceKopecks"||key==="oldPriceKopecks"){if(value!==null&&(!Number.isSafeInteger(value)||Number(value)<0))throw new HttpError(422,"VALIDATION_ERROR","Цена должна быть целым числом копеек");}
+    if(key==="status"&&!["draft","active","archived"].includes(String(value)))throw new HttpError(422,"VALIDATION_ERROR","Некорректный статус");
+    if(key==="isFeatured")value=value?1:0;
+    if(key==="brandId"||key==="categoryId")value=asString(value)||null;
+    sets.push(`${map[key]}=?`);values.push(value);}
+  sets.push("updated_at=?");values.push(now(),productId);
+  try{await run(ctx.env.DB,`UPDATE products SET ${sets.join(",")} WHERE id=?`,...values);}catch{throw new HttpError(409,"PRODUCT_CONFLICT","Изменение конфликтует с существующими данными");}
+  await audit(ctx,"products.update","product",productId,{fields});
+  return json({success:true});
+}
+async function adminCreateCategory(ctx:Context){
+  await requireAdmin(ctx,"categories.create");
+  const body=await bodyJson(ctx.request),name=asString(body.name),slug=asString(body.slug).toLowerCase();
+  if(name.length<2||name.length>120||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw new HttpError(422,"VALIDATION_ERROR","Проверьте название и slug категории");
+  const categoryId=id(),timestamp=now(),parentId=asString(body.parentId)||null;
+  if(parentId&&!await first(ctx.env.DB,"SELECT id FROM categories WHERE id=?",parentId))throw new HttpError(422,"INVALID_PARENT","Родительская категория не найдена");
+  try{await run(ctx.env.DB,"INSERT INTO categories (id,parent_id,name,slug,description,sort_order,is_active,is_custom,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,1,1,?,?,?)",
+    categoryId,parentId,name,slug,asString(body.description),Number.isInteger(body.sortOrder)?body.sortOrder:0,ctx.user!.id,timestamp,timestamp);}
+  catch{throw new HttpError(409,"CATEGORY_CONFLICT","Категория с таким slug уже существует");}
+  await audit(ctx,"categories.create","category",categoryId,{name,slug,parentId});
+  return json({id:categoryId,name,slug,parentId,isCustom:true},201);
+}
+async function adminSetCategoryPermissions(ctx:Context,categoryId:string){
+  await requireAdmin(ctx,"categories.permissions.manage");
+  const body=await bodyJson(ctx.request),rules=Array.isArray(body.rules)?body.rules:[];
+  if(rules.length>200)throw new HttpError(422,"TOO_MANY_RULES","Слишком много правил");
+  if(!await first(ctx.env.DB,"SELECT id FROM categories WHERE id=?",categoryId))throw new HttpError(404,"CATEGORY_NOT_FOUND","Категория не найдена");
+  const valid=await all<{id:string;code:string}>(ctx.env.DB,"SELECT id,code FROM permissions");
+  const roles=await all<{id:string}>(ctx.env.DB,"SELECT id FROM roles");
+  const permissionMap=new Map(valid.map(x=>[x.code,x.id])),roleIds=new Set(roles.map(x=>x.id));
+  const statements=[ctx.env.DB.prepare("DELETE FROM category_permissions WHERE category_id=?").bind(categoryId)];
+  for(const rule of rules){
+    const permissionId=permissionMap.get(asString(rule.permission));
+    const roleId=asString(rule.roleId);
+    if(!permissionId||!roleIds.has(roleId)||!["allow","deny"].includes(String(rule.effect)))throw new HttpError(422,"INVALID_CATEGORY_RULE","Некорректное правило категории");
+    statements.push(ctx.env.DB.prepare("INSERT INTO category_permissions (category_id,permission_id,role_id,effect) VALUES (?,?,?,?)").bind(categoryId,permissionId,roleId,rule.effect));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx,"categories.permissions.update","category",categoryId,{rules:rules.length});
+  return json({success:true,rules:rules.length});
+}
+async function adminInventory(ctx:Context){
+  await requireAdmin(ctx,"inventory.view");
+  const url=new URL(ctx.request.url),productId=url.searchParams.get("productId"),warehouseId=url.searchParams.get("warehouseId");
+  const where:string[]=[],args:unknown[]=[];
+  if(productId){where.push("i.product_id=?");args.push(productId);}
+  if(warehouseId){where.push("i.warehouse_id=?");args.push(warehouseId);}
+  const rows=await all(ctx.env.DB,
+    `SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
+     FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id JOIN products p ON p.id=i.product_id
+     ${where.length?"WHERE "+where.join(" AND "):""} ORDER BY w.name,p.name LIMIT 500`,...args);
+  return json({items:rows});
+}
+async function adminInventoryMovement(ctx:Context){
+  await authenticate(ctx);
+  const body=await bodyJson(ctx.request),type=asString(body.type),productId=asString(body.productId),warehouseId=asString(body.warehouseId),quantity=Number(body.quantity);
+  const permission=type==="receipt"||type==="return"?"inventory.receive":type==="write_off"?"inventory.write_off":"inventory.adjust";
+  requirePermission(ctx,permission);
+  if(!["receipt","return","write_off","adjustment"].includes(type)||!productId||!warehouseId||!Number.isSafeInteger(quantity)||quantity===0)
+    throw new HttpError(422,"VALIDATION_ERROR","Укажите корректный тип движения, склад, товар и количество");
+  const delta=type==="write_off"?-Math.abs(quantity):type==="adjustment"?quantity:Math.abs(quantity);
+  const movementId=id(),timestamp=now(),comment=asString(body.comment).slice(0,500);
+  const results=await ctx.env.DB.batch([
+    ctx.env.DB.prepare(`INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at)
+      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
+      ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
+      WHERE inventory.quantity_on_hand+excluded.quantity_on_hand>=inventory.quantity_reserved AND inventory.quantity_on_hand+excluded.quantity_on_hand>=0`)
+      .bind(warehouseId,productId,delta,timestamp,warehouseId),
+    ctx.env.DB.prepare(`INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
+      SELECT ?,?,?,?, ?, 'manual', ?,?,?,? WHERE changes()=1`)
+      .bind(movementId,warehouseId,productId,type,delta,movementId,ctx.user!.id,comment,timestamp),
+  ]);
+  if((results[0]?.meta?.changes??0)!==1||(results[1]?.meta?.changes??0)!==1)throw new HttpError(409,"INVENTORY_CONFLICT","Не удалось изменить остаток: проверьте склад, товар и доступное количество");
+  await audit(ctx,"inventory.movement.create","inventory_movement",movementId,{warehouseId,productId,type,delta});
+  return json({id:movementId,warehouseId,productId,type,quantityDelta:delta},201);
+}
+async function rolesList(ctx:Context){
+  await requireAdmin(ctx,"roles.view");
+  const rows=await all(ctx.env.DB,
+    `SELECT r.id,r.code,r.name,r.is_system,COUNT(rp.permission_id) AS permission_count
+     FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id GROUP BY r.id ORDER BY r.is_system DESC,r.name`);
+  return json({items:rows});
+}
+async function permissionsList(ctx:Context){
+  await requireAdmin(ctx,"roles.view");
+  return json({items:await all(ctx.env.DB,"SELECT id,code,description FROM permissions ORDER BY code")});
+}
+async function createRole(ctx:Context){
+  await requireAdmin(ctx,"roles.manage");
+  const body=await bodyJson(ctx.request),name=asString(body.name),code=asString(body.code).toLowerCase();
+  if(name.length<2||name.length>100||!/^[a-z][a-z0-9_]{1,63}$/.test(code))throw new HttpError(422,"VALIDATION_ERROR","Укажите название и код роли");
+  const roleId=id();
+  try{await run(ctx.env.DB,"INSERT INTO roles (id,code,name,is_system,created_at) VALUES (?,?,?,0,?)",roleId,code,name,now());}
+  catch{throw new HttpError(409,"ROLE_CONFLICT","Роль с таким кодом уже существует");}
+  await audit(ctx,"roles.create","role",roleId,{code,name});
+  return json({id:roleId,code,name,isSystem:false},201);
+}
+async function setRolePermissions(ctx:Context,roleId:string){
+  await requireAdmin(ctx,"roles.manage");
+  const role=await first<{id:string;is_system:number;code:string}>(ctx.env.DB,"SELECT id,is_system,code FROM roles WHERE id=?",roleId);
+  if(!role)throw new HttpError(404,"ROLE_NOT_FOUND","Роль не найдена");
+  if(role.code==="super_admin")throw new HttpError(409,"SYSTEM_ROLE_PROTECTED","Права суперадминистратора нельзя изменить");
+  const body=await bodyJson(ctx.request),codes=Array.isArray(body.permissions)?body.permissions.map(asString):[];
+  if(codes.length>300||new Set(codes).size!==codes.length)throw new HttpError(422,"INVALID_PERMISSIONS","Некорректный список разрешений");
+  const permissionRows=await all<{id:string;code:string}>(ctx.env.DB,"SELECT id,code FROM permissions");
+  const map=new Map(permissionRows.map(p=>[p.code,p.id]));
+  if(codes.some(code=>!map.has(code)))throw new HttpError(422,"UNKNOWN_PERMISSION","Список содержит неизвестное разрешение");
+  const statements=[ctx.env.DB.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(roleId)];
+  for(const code of codes)statements.push(ctx.env.DB.prepare("INSERT INTO role_permissions (role_id,permission_id) VALUES (?,?)").bind(roleId,map.get(code)!));
+  await ctx.env.DB.batch(statements);
+  await audit(ctx,"roles.permissions.update","role",roleId,{permissions:codes});
+  return json({success:true,permissions:codes});
+}
+async function assignUserRole(ctx:Context,userId:string){
+  await requireAdmin(ctx,"staff.manage");
+  const body=await bodyJson(ctx.request),roleId=asString(body.roleId);
+  const target=await first<{id:string;status:string}>(ctx.env.DB,"SELECT id,status FROM users WHERE id=?",userId);
+  const role=await first<{id:string;code:string}>(ctx.env.DB,"SELECT id,code FROM roles WHERE id=?",roleId);
+  if(!target||!role)throw new HttpError(404,"USER_OR_ROLE_NOT_FOUND","Пользователь или роль не найдены");
+  if(role.code==="super_admin"&&!ctx.permissions?.has("*"))throw new HttpError(403,"SUPER_ADMIN_ASSIGNMENT_FORBIDDEN","Назначить суперадминистратора может только суперадминистратор");
+  await run(ctx.env.DB,"INSERT OR IGNORE INTO user_roles (user_id,role_id,granted_by,created_at) VALUES (?,?,?,?)",userId,roleId,ctx.user!.id,now());
+  await audit(ctx,"staff.role.assign","user",userId,{roleId});
+  return json({success:true});
+}
+async function route(ctx:Context):Promise<Response>{
+  const {request}=ctx,method=request.method,url=new URL(request.url),path=url.pathname.slice(API_PREFIX.length)||"/";
+  if(path==="/health"&&(method==="GET"||method==="HEAD"))return method==="HEAD"?new Response(null,{status:200,headers:JSON_HEADERS}):json({status:"ok",service:"binote-api",version:"v1",database:"bound"});
+  if(path==="/auth/register"&&method==="POST")return register(ctx);
+  if(path==="/auth/login"&&method==="POST")return login(ctx);
+  if(path==="/auth/me"&&method==="GET")return me(ctx);
+  if(path==="/auth/logout"&&method==="POST")return logout(ctx);
+  if(path==="/auth/verification/send"||path==="/auth/verification/confirm"||path==="/auth/password/forgot"||path==="/auth/password/reset"){
+    throw new HttpError(503,"AUTH_DELIVERY_NOT_CONFIGURED","Подтверждение email и восстановление пароля будут включены после подключения почтового провайдера");
+  }
+  if(path==="/catalog/categories"&&method==="GET")return categories(ctx);
+  if(path==="/catalog/brands"&&method==="GET")return brands(ctx);
+  if(path==="/products"&&method==="GET")return products(ctx);
+  if(path==="/search"&&method==="GET")return products(ctx);
+  const productMatch=/^\/products\/([^/]+)$/.exec(path);
+  if(productMatch&&method==="GET")return productDetail(ctx,decodeURIComponent(productMatch[1]));
+  if(path==="/admin/products"&&method==="POST")return adminCreateProduct(ctx);
+  const adminProductMatch=/^\/admin\/products\/([^/]+)$/.exec(path);
+  if(adminProductMatch&&method==="PATCH")return adminUpdateProduct(ctx,decodeURIComponent(adminProductMatch[1]));
+  if(path==="/admin/categories"&&method==="POST")return adminCreateCategory(ctx);
+  const categoryPermissionMatch=/^\/admin\/categories\/([^/]+)\/permissions$/.exec(path);
+  if(categoryPermissionMatch&&method==="PUT")return adminSetCategoryPermissions(ctx,decodeURIComponent(categoryPermissionMatch[1]));
+  if(path==="/admin/inventory"&&method==="GET")return adminInventory(ctx);
+  if(path==="/admin/inventory/movements"&&method==="POST")return adminInventoryMovement(ctx);
+  if(path==="/admin/roles"&&method==="GET")return rolesList(ctx);
+  if(path==="/admin/roles"&&method==="POST")return createRole(ctx);
+  if(path==="/admin/permissions"&&method==="GET")return permissionsList(ctx);
+  const rolePermissionsMatch=/^\/admin\/roles\/([^/]+)\/permissions$/.exec(path);
+  if(rolePermissionsMatch&&method==="PUT")return setRolePermissions(ctx,decodeURIComponent(rolePermissionsMatch[1]));
+  const userRolesMatch=/^\/admin\/users\/([^/]+)\/roles$/.exec(path);
+  if(userRolesMatch&&method==="POST")return assignUserRole(ctx,decodeURIComponent(userRolesMatch[1]));
+  throw new HttpError(404,"NOT_FOUND","Endpoint not found");
+}
+async function handle(request:Request,env:Env):Promise<Response>{
+  const url=new URL(request.url),origin=request.headers.get("Origin"),requestId=request.headers.get("X-Request-Id")||id();
+  const headers={"X-Request-Id":requestId};
+  if(request.method==="OPTIONS"){
+    if(origin&&!allowedOrigins(env).has(origin))return json({error:{code:"ORIGIN_NOT_ALLOWED",message:"Origin is not allowed"},requestId},403,headers);
+    return withCors(new Response(null,{status:204,headers}),origin,env);
+  }
+  if(!url.pathname.startsWith(API_PREFIX+"/"))return withCors(json({error:{code:"NOT_FOUND",message:"Endpoint not found"},requestId},404,headers),origin,env);
+  if(!env.DB)return withCors(json({error:{code:"DATABASE_UNAVAILABLE",message:"Database is not configured"},requestId},503,headers),origin,env);
+  const ctx:Context={request,env,requestId};
+  try{
+    const response=await route(ctx);
+    const responseHeaders=new Headers(response.headers);responseHeaders.set("X-Request-Id",requestId);
+    return withCors(new Response(response.body,{status:response.status,statusText:response.statusText,headers:responseHeaders}),origin,env);
+  }catch(error){
+    const http=error instanceof HttpError?error:null;
+    if(!http)console.error(JSON.stringify({event:"api_error",requestId,message:error instanceof Error?error.message:"unknown"}));
+    return withCors(json({error:{code:http?.code??"INTERNAL_ERROR",message:http?.message??"An unexpected error occurred",...(http?.fields?{fields:http.fields}:{})},requestId},http?.status??500,headers),origin,env);
+  }
+}
+export default {fetch(request:Request,env:Env):Promise<Response>{return handle(request,env);}};
