@@ -274,3 +274,22 @@ test('order payment creation requires an authenticated customer', async () => {
   }), env);
   assert.equal(response.status, 401);
 });
+
+test('admin refund endpoint requires authentication', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/admin/payments/payment_1/refunds', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'refund-key-123' },
+    body: JSON.stringify({ amountKopecks: 1000, reason: 'Возврат' }),
+  }), env);
+  assert.equal(response.status, 401);
+});
+
+test('YooKassa refund notifications fail closed until merchant credentials are configured', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/yookassa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'notification', event: 'refund.succeeded', object: { id: 'provider_refund_1' } }),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'PAYMENT_PROVIDER_NOT_CONFIGURED');
+});
