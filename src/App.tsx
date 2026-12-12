@@ -323,6 +323,7 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
   const [placedOrders, setPlacedOrders] = useState<StoredOrder[]>(() => { try { const value = JSON.parse(window.localStorage.getItem('binote-orders-v1') || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } });
+  useEffect(() => { const refreshOrders = () => { try { const value = JSON.parse(window.localStorage.getItem('binote-orders-v1') || '[]'); setPlacedOrders(Array.isArray(value) ? value : []); } catch { setPlacedOrders([]); } }; window.addEventListener('binote-orders-updated', refreshOrders); window.addEventListener('storage', refreshOrders); return () => { window.removeEventListener('binote-orders-updated', refreshOrders); window.removeEventListener('storage', refreshOrders); }; }, []);
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'processing' | 'transit' | 'received'>('all');
   const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
