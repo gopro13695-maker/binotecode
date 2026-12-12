@@ -146,6 +146,11 @@ test('warehouse lookup and brand creation are protected by admin authentication'
   assert.equal(brand.status,401);
 });
 
+test('category permission rule reads are protected by admin authentication', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/admin/categories/cat_batteries/permissions'), env);
+  assert.equal(response.status, 401);
+});
+
 test('payment webhook rejects malformed signatures when configured', async () => {
   const configured = { ...env, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: 'x'.repeat(40) };
   const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/demo', {
