@@ -15,14 +15,14 @@ const categories = [
 ];
 
 const homeCategoryAssets: Record<string, string> = {
-  boards: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U043c%23U0430%23U0442%23U0435%23U0440%23U0438%23U043d%23U0441%23U043a%23U0438%23U0435%20%23U043f%23U043b%23U0430%23U0442%23U044b.png',
-  keyboards: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U043a%23U043b%23U0430%23U0432%23U0438%23U0430%23U0442%23U0443%23U0440%23U044b.png',
-  cooling: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U0432%23U0435%23U043d%23U0442%23U0438%23U043b%23U044f%23U0442%23U043e%23U0440%23U044b%20%23U0438%20%23U043a%23U0443%23U043b%23U0435%23U0440%23U044b.png',
-  cables: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U0448%23U043b%23U0435%23U0439%23U0444%23U044b.png',
-  cases: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U043a%23U043e%23U0440%23U043f%23U0443%23U0441%23U043d%23U044b%23U0435%20%23U0434%23U0435%23U0442%23U0430%23U043b%23U0438.png',
-  power: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U0431%23U043b%23U043e%23U043a%23U0438%20%23U043f%23U0438%23U0442%23U0430%23U043d%23U0438%23U044f.png',
-  screens: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U044d%23U043a%23U0440%23U0430%23U043d%23U044b%20%23U0438%20%23U043c%23U0430%23U0442%23U0440%23U0438%23U0446%23U044b.png',
-  batteries: '/assets/illustrations/illustrations/%23U0418%23U043b%23U043b%23U044e%23U0441%23U0442%23U0440%23U0430%23U0446%23U0438%23U044f_%20%23U0430%23U043a%23U043a%23U0443%23U043c%23U0443%23U043b%23U044f%23U0442%23U043e%23U0440%23U044b.png',
+  boards: '/assets/illustrations/illustrations/Иллюстрация_ материнские платы.png',
+  keyboards: '/assets/illustrations/illustrations/Иллюстрация_ клавиатуры.png',
+  cooling: '/assets/illustrations/illustrations/Иллюстрация_ вентиляторы и кулеры.png',
+  cables: '/assets/illustrations/illustrations/Иллюстрация_ шлейфы.png',
+  cases: '/assets/illustrations/illustrations/Иллюстрация_ корпусные детали.png',
+  power: '/assets/illustrations/illustrations/Иллюстрация_ блоки питания.png',
+  screens: '/assets/illustrations/illustrations/Иллюстрация_ экраны и матрицы.png',
+  batteries: '/assets/illustrations/illustrations/Иллюстрация_ аккумуляторы.png',
 };
 
 const catalogCategories = [
