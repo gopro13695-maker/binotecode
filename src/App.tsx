@@ -322,9 +322,11 @@ function App() {
     setCatalogLoading(true);
     Promise.all([
       apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
-      apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1')
-    ]).then(([categoryResult, productResult]) => {
+      apiRequest<{items:Array<Record<string,any>>;pages:number}>('/products?limit=100&page=1')
+    ]).then(async ([categoryResult, productResult]) => {
       if (!active) return;
+      const remainingPages=await Promise.all(Array.from({length:Math.max(0,Number(productResult.pages||1)-1)},(_,index)=>apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page='+(index+2))));
+      const allProductItems=[...productResult.items,...remainingPages.flatMap(page=>page.items)];
       setServerCategories(categoryResult.items.map(item => ({id:String(item.id),name:String(item.name),parent_id:item.parent_id ? String(item.parent_id) : null})));
       const artFor = (name:string) => {
         const value=name.toLowerCase();
@@ -338,7 +340,7 @@ function App() {
         if(value.includes('экран')||value.includes('матриц'))return 'screens';
         return 'cases';
       };
-      const mapped = productResult.items.map(item => {
+      const mapped = allProductItems.map(item => {
         const cat=String(item.category_name || 'Запчасти');
         const sku=String(item.sku || '');
         return {id:String(item.id),title:String(item.name),brand:String(item.brand_name || 'Без бренда'),category:cat,price:Number(item.price_kopecks || 0)/100,availableQuantity:Number(item.available_quantity||0),article:sku,capacity:'—',voltage:'—',art:artFor(cat),specs:[{label:'Артикул',value:sku}]};
