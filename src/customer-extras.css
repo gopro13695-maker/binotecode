@@ -275,6 +275,7 @@
 }
 .cookie-art {
   position: absolute;
+  z-index: 0;
   left: 873px;
   top: -31px;
   display: block;
@@ -283,6 +284,12 @@
   min-height: 0;
   object-fit: cover;
   pointer-events: none;
+}
+.cookie-title {
+  z-index: 1;
+}
+.cookie-actions {
+  z-index: 2;
 }
 .cookie-actions {
   position: absolute;
@@ -295,6 +302,11 @@
 .cookie-actions button {
   position: absolute;
   bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 0;
   min-height: 0;
   height: 84px;
   border-radius: 76px;
@@ -303,22 +315,25 @@
   font-weight: 700;
   white-space: nowrap;
 }
-.cookie-refuse {
+ .cookie-refuse {
   left: 0;
+  width: 224px;
   padding: 24px;
   border: 2px solid #707070;
   background: #e8e8e8;
   color: #707070;
 }
-.cookie-selected {
+ .cookie-selected {
   left: 1281px;
+  width: 308px;
   padding: 24px;
   border: 2px dashed #0375ff;
   background: #0375ff4d;
   color: #0375ff;
 }
-.cookie-accept {
+ .cookie-accept {
   right: 0;
+  width: 241px;
   padding: 26px;
   border: 0;
   background: #0375ff;
