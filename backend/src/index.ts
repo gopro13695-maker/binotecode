@@ -870,11 +870,11 @@ async function applyYooKassaRefundEvent(ctx:Context,providerRefundId:string){
       updated_at=? WHERE id=? AND payment_status IN ('paid','partially_refunded','refunded') AND changes()=1`)
       .bind(refund.payment_id,refund.payment_id,timestamp,payment.order_id));
     statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
+    statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,o.user_id,'payment.refunded','Возврат средств оформлен',?,'order',o.id,? FROM orders o WHERE o.id=? AND changes()=1")
+      .bind(id(),`Возвращено ${yookassaAmount(refund.amount_kopecks)} ₽. Средства поступят согласно правилам банка.`,timestamp,payment.order_id));
     statements.push(ctx.env.DB.prepare(`UPDATE payments SET status='refunded',updated_at=? WHERE id=? AND status='succeeded'
       AND (SELECT COALESCE(SUM(amount_kopecks),0) FROM payment_refunds WHERE payment_id=? AND status='succeeded') >= amount_kopecks AND changes()=1`)
       .bind(timestamp,refund.payment_id,refund.payment_id));
-    statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,o.user_id,'payment.refunded','Возврат средств оформлен',?,'order',o.id,? FROM orders o WHERE o.id=? AND changes()=1")
-      .bind(id(),`Возвращено ${yookassaAmount(refund.amount_kopecks)} ₽. Средства поступят согласно правилам банка.`,timestamp,payment.order_id));
   }
   try{await ctx.env.DB.batch(statements);}
   catch{throw new HttpError(409,"REFUND_PROCESSING_CONFLICT","Событие возврата не удалось применить целиком; уведомление можно безопасно повторить");}
