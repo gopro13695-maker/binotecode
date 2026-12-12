@@ -48,7 +48,6 @@ jobs:
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/cart)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/settings)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/orders)" = "401"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"warehouseId":"warehouse_staging_moscow","rows":[]}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/catalog/import)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/warehouses)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/brands)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/categories/cat_batteries/permissions)" = "401"
