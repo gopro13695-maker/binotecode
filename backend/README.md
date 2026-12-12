@@ -16,7 +16,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 ### Catalog
 - Public active categories and brands.
 - Public product listing with text query, category/brand, price range, sorting and pagination.
-- Public product detail with images, attributes, SKU variants and calculated available stock.
+- Public product detail with images, attributes, SKU variants and calculated available stock. Product photos are stored in the EU-jurisdiction R2 bucket; the Worker serves immutable image URLs and keeps bucket object keys private.
+- Admin image manager: upload JPEG/PNG/WebP (max 10 MB), validate file signatures, set the first photo as primary, list and delete images. Upload and deletion require `products.update`.
 - Admin product create/update, variant/SKU creation and custom category creation.
 - `POST /api/v1/admin/catalog/import` imports up to 100 new products atomically, resolves category/brand by slug or exact name, and records initial stock receipt in the selected warehouse. Existing SKUs/slugs are never overwritten; a conflict aborts the whole batch.
 - Admin brand creation and active warehouse lookup for the stock receiving workflow.
@@ -99,7 +100,7 @@ The adapter does not trust browser return redirects as proof of payment. Only a 
 - Google OAuth is not part of the currently confirmed launch scope.
 - YooKassa hosted payment session creation is implemented but disabled until credentials are configured. Provider refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
 - Returns intake and warehouse receipt are implemented separately from any financial refund. No automatic or manual provider refund endpoint is exposed.
-- R2 media upload, CSV/XLSX import/export and analytics are not yet implemented.
+- R2 media upload and delivery are implemented in code but require the account's R2 service to be enabled and the `binote-product-media` bucket to exist before the Worker binding can be deployed. CSV/XLSX export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
 
 ## Staging resources
@@ -124,6 +125,7 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 - `0006_backfill_reservation_expiry.sql`: assigns expiry timestamps to legacy active reservations.
 - `0007_yookassa_payment_sessions.sql`: payment redirect metadata, one active payment per order, and provider refund ledger.
 - `0009_auth_rate_limits.sql`: hashed login rate-limit buckets and cleanup index.
+- Product image metadata reuses the `product_images` table from the initial schema; no additional D1 migration is required.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
