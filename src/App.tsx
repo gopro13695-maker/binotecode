@@ -41,7 +41,7 @@ const products = Array.from({ length: 10 }, (_, index) => ({
   voltage: '15.4 V',
 }));
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'favorites' | 'compare' | 'account' | 'search' | 'admin';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'favorites' | 'compare' | 'account' | 'search' | 'admin' | 'admin-preview';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
 
@@ -153,7 +153,7 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
-  const [page, setPage] = useState<Page>(window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
+  const [page, setPage] = useState<Page>(window.location.pathname.replace(/\\/+$/, '') === '/admin-preview' ? 'admin-preview' : window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
   const [category, setCategory] = useState('Аккумуляторы');
   const [brand, setBrand] = useState('Acer');
   const [selectedProduct, setSelectedProduct] = useState(products[0]);
@@ -252,6 +252,7 @@ function App() {
 
   const totalUnits = cart.length;
 
+  if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode />;
   if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
 
   return (
