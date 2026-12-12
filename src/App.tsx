@@ -450,11 +450,10 @@ function App() {
         {page === 'home' && (
           <section className="home-screen">
             <div className="category-grid" aria-label="Категории товаров">
-              {categories.map((item, index) => (
-                <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
+              {categories.map(item => (
+                <button className="category-card" key={item.key} onClick={() => openCategory(item.title)}>
                   <span className="category-title">{item.title}</span>
                   <div className="category-art"><CategoryIllustration type={item.key} /></div>
-                  <span className="category-index">0{index + 1}</span>
                 </button>
               ))}
             </div>
