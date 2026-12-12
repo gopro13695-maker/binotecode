@@ -642,9 +642,12 @@ async function checkoutCreateOrder(ctx) {
   const key = ctx.request.headers.get("Idempotency-Key") || "";
   if (key.length < 16 || key.length > 128) throw new HttpError(400, "IDEMPOTENCY_KEY_REQUIRED", "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 Idempotency-Key \u0434\u043B\u0438\u043D\u043E\u0439 \u043E\u0442 16 \u0434\u043E 128 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432");
   const routeKey = "POST:/api/v1/checkout/orders", keyHash = await sha256(ctx.user.id + ":" + routeKey + ":" + key);
-  const existing = await first(ctx.env.DB, "SELECT response_json,response_code FROM idempotency_keys WHERE key_hash=? AND expires_at>?", keyHash, now());
-  if (existing?.response_json) return new Response(existing.response_json, { status: existing.response_code ?? 201, headers: JSON_HEADERS });
-  if (existing) throw new HttpError(409, "REQUEST_IN_PROGRESS", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0441 \u0442\u0430\u043A\u0438\u043C \u043A\u043B\u044E\u0447\u043E\u043C \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F");
+  const existing = await first(ctx.env.DB, "SELECT response_json,response_code,expires_at FROM idempotency_keys WHERE key_hash=?", keyHash);
+  if (existing && existing.expires_at > now()) {
+    if (existing.response_json) return new Response(existing.response_json, { status: existing.response_code ?? 201, headers: JSON_HEADERS });
+    throw new HttpError(409, "REQUEST_IN_PROGRESS", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0441 \u0442\u0430\u043A\u0438\u043C \u043A\u043B\u044E\u0447\u043E\u043C \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F");
+  }
+  if (existing) await run(ctx.env.DB, "DELETE FROM idempotency_keys WHERE key_hash=? AND expires_at<=?", keyHash, now());
   const body = await bodyJson(ctx.request), quote = await buildCheckoutQuote(ctx, body);
   const phone = asString(body.phone);
   if (phone.length < 7 || phone.length > 32) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D", { phone: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D" });
@@ -724,6 +727,39 @@ async function cancelOwnOrder(ctx, orderId) {
   statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,created_at) VALUES (?,?,?,'order',?,?)").bind(id(), ctx.user.id, "orders.cancel", orderId, timestamp));
   await ctx.env.DB.batch(statements);
   return json({ success: true, status: "cancelled" });
+}
+async function adminSettings(ctx, write) {
+  await requireAdmin(ctx, write ? "settings.manage" : "settings.view");
+  if (!write) {
+    const rows = await all(ctx.env.DB, "SELECT key,value_json,updated_at FROM site_settings ORDER BY key");
+    return json({ settings: rows.map((row) => ({ key: row.key, value: (() => {
+      try {
+        return JSON.parse(row.value_json);
+      } catch {
+        return null;
+      }
+    })(), updatedAt: row.updated_at })) });
+  }
+  const body = await bodyJson(ctx.request), settings = body.settings;
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new HttpError(422, "INVALID_SETTINGS", "\u041F\u0435\u0440\u0435\u0434\u0430\u0439\u0442\u0435 \u043E\u0431\u044A\u0435\u043A\u0442 settings");
+  const entries = Object.entries(settings);
+  if (!entries.length || entries.length > 100) throw new HttpError(422, "INVALID_SETTINGS", "\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043A \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043E\u0442 1 \u0434\u043E 100");
+  const allowed = /^(delivery\.(pickup\.enabled|courier\.enabled|courier\.price_kopecks|free_threshold_kopecks)|payment\.cash_on_delivery\.enabled|store\.[a-z0-9_.-]{1,80})$/;
+  const statements = [];
+  const timestamp = now();
+  for (const [key, value] of entries) {
+    if (!allowed.test(key) || /secret|token|password|api[_-]?key/i.test(key)) throw new HttpError(422, "SETTING_NOT_ALLOWED", `\u041D\u0435\u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439 \u043A\u043B\u044E\u0447 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438: ${key}`);
+    const serialized = JSON.stringify(value);
+    if (serialized === void 0 || serialized.length > 1e4) throw new HttpError(422, "INVALID_SETTING_VALUE", `\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0438: ${key}`);
+    if (key.endsWith("price_kopecks") || key.endsWith("threshold_kopecks")) {
+      if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new HttpError(422, "INVALID_SETTING_VALUE", `\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435 ${key} \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0446\u0435\u043B\u044B\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u043A\u043E\u043F\u0435\u0435\u043A`);
+    }
+    if (key.endsWith(".enabled") && typeof value !== "boolean") throw new HttpError(422, "INVALID_SETTING_VALUE", `\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435 ${key} \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C boolean`);
+    statements.push(ctx.env.DB.prepare("INSERT INTO site_settings (key,value_json,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(key, serialized, ctx.user.id, timestamp));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx, "settings.update", "site_settings", null, { keys: entries.map(([key]) => key) });
+  return json({ success: true, updated: entries.length });
 }
 async function rolesList(ctx) {
   await requireAdmin(ctx, "roles.view");
@@ -807,6 +843,8 @@ async function route(ctx) {
   if (path === "/admin/categories" && method === "POST") return adminCreateCategory(ctx);
   const categoryPermissionMatch = /^\/admin\/categories\/([^/]+)\/permissions$/.exec(path);
   if (categoryPermissionMatch && method === "PUT") return adminSetCategoryPermissions(ctx, decodeURIComponent(categoryPermissionMatch[1]));
+  if (path === "/admin/settings" && method === "GET") return adminSettings(ctx, false);
+  if (path === "/admin/settings" && method === "PATCH") return adminSettings(ctx, true);
   if (path === "/admin/inventory" && method === "GET") return adminInventory(ctx);
   if (path === "/admin/inventory/movements" && method === "POST") return adminInventoryMovement(ctx);
   if (path === "/cart" && method === "GET") return cartResponse(ctx);
