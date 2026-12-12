@@ -1252,3 +1252,50 @@ body:has(.auth-page) main {
   margin: 0;
   z-index: 20;
 }
+
+
+/* Header geometry matched to Figma node 150:3561 (1920×100) */
+@media (min-width: 1200px) {
+  .site-header {
+    gap: 60px;
+    padding-left: 30px;
+    padding-right: 30px;
+  }
+  .site-header .wordmark {
+    flex: 0 0 200px;
+    width: 200px;
+    min-width: 200px;
+    height: 72px;
+    margin: 0;
+    padding: 0;
+    font-family: "Mabry Pro", sans-serif;
+    font-size: 72px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1;
+    text-align: left;
+  }
+  .site-header .header-controls {
+    flex: 0 0 1600px;
+    width: 1600px;
+    gap: 30px;
+  }
+  .site-header .search-field {
+    flex: 1 1 699px;
+    width: 699px;
+    min-width: 0;
+  }
+  .site-header .city-pill {
+    flex: 0 0 226px;
+    width: 226px;
+    min-width: 226px;
+  }
+  .site-header .header-icon {
+    flex: 0 0 76px;
+    width: 76px;
+  }
+  .site-header .login-pill {
+    flex: 0 0 191px;
+    width: 191px;
+  }
+}
