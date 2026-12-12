@@ -27,17 +27,7 @@ const homeCategoryAssets: Record<string, string> = {
   batteries: '/assets/illustrations/illustrations/Иллюстрация_ аккумуляторы.png',
 };
 
-const catalogCategories = [
-  { value: 'Аккумуляторы', label: 'Аккумуляторы' },
-  { value: 'Блоки питания', label: 'Блоки питания' },
-  { value: 'Вентиляторы и кулеры', label: 'Вентиляторы и кулеры' },
-  { value: 'Экраны и матрицы', label: 'Экраны и матрицы' },
-  { value: 'Шлейфы', label: 'Шлейфы' },
-  { value: 'Корпусные детали', label: 'Корпусные детали' },
-  { value: 'Разъёмы питания', label: 'Разъёмы питания' },
-  { value: 'Клавиатуры', label: 'Клавиатуры' },
-  { value: 'Материнские платы', label: 'Материнские платы' },
-];
+
 
 type ProductSpec = { label: string; value: string };
 type CatalogProduct = {
