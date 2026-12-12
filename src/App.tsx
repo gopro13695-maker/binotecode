@@ -86,7 +86,7 @@ const products: CatalogProduct[] = [
 
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
-type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
+type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'voltage' | 'filter' | 'sort' | 'sort-alphabet' | 'sort-popular' | 'back' | 'plus' | 'check';
 
 const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 'favorites', 'addresses', 'security'];
 
@@ -143,6 +143,24 @@ function readStoredCity(): string {
 }
 
 function Icon({ name }: { name: IconName }) {
+  const iconAssets: Partial<Record<IconName, string>> = {
+    search: '/assets/icons/icons/Значок поиска.svg',
+    pin: '/assets/icons/icons/Значок карты.svg',
+    phone: '/assets/icons/icons/Значок телефона.svg',
+    compare: '/assets/icons/icons/Значок сравнения.svg',
+    heart: '/assets/icons/icons/Значок «Избранное».svg',
+    settings: '/assets/icons/icons/Значок настроек.svg',
+    user: '/assets/icons/icons/Значок профиля.svg',
+    cart: '/assets/icons/icons/Значок корзины.svg',
+    menu: '/assets/icons/icons/Значок меню.svg',
+    close: '/assets/icons/icons/Значок закрытия.svg',
+    external: '/assets/icons/icons/Значок перехода.svg',
+    trash: '/assets/icons/icons/Значок удаления.svg',
+    battery: '/assets/icons/icons/Значок аккумулятора.svg',
+    voltage: '/assets/icons/icons/Значок напряжения.svg',
+    'sort-alphabet': '/assets/icons/icons/Значок сортировки по алфавиту.svg',
+    'sort-popular': '/assets/icons/icons/Значок сортировки по популярности.svg',
+  };
   const paths: Record<IconName, string> = {
     search: 'M20 20l-4.5-4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
     pin: 'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z M12 10a2 2 0 1 0 0-.01',
@@ -159,10 +177,17 @@ function Icon({ name }: { name: IconName }) {
     battery: 'M4 8h15v9H4zM19 11h2v3h-2M7 11v3M11 11v3M15 11v3',
     filter: 'M4 6h16M7 12h10M10 18h4',
     sort: 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3',
+    'sort-alphabet': 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3',
+    'sort-popular': 'M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3',
+    voltage: 'M13 2 4 14h6l-1 8 9-12h-6z',
     back: 'M19 12H5M12 19l-7-7 7-7',
     plus: 'M12 5v14M5 12h14',
     check: 'm5 12 4 4L19 6',
   };
+  const asset = iconAssets[name];
+  if (asset) {
+    return <img className="app-icon" src={asset} alt="" aria-hidden="true" draggable={false} />;
+  }
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
@@ -496,8 +521,8 @@ function App() {
               <button className="action-button blue-button" onClick={() => setPage('home')}><Icon name="close" />Закрыть каталог</button>
               <div className="catalog-sort">
                 <span>Сортировка</span>
-                <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort" />По алфавиту</button>
-                <button className={sort === 'popular' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('popular')}><Icon name="sort" />По популярности</button>
+                <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort-alphabet" />По алфавиту</button>
+                <button className={sort === 'popular' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('popular')}><Icon name="sort-popular" />По популярности</button>
                 <button className={sort === 'price' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('price')}><Icon name="sort" />По цене</button>
               </div>
             </div>
@@ -530,7 +555,7 @@ function App() {
               </div>
               <div className="filter-actions">
                 <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="battery" />Ёмкость</button>
-                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Выходное напряжение</button>
+                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="voltage" />Выходное напряжение</button>
               </div>
               <button className="mobile-filter-trigger" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
             </div>
