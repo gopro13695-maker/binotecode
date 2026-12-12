@@ -360,3 +360,86 @@ main { min-height: calc(100vh - 100px); }
   .site-footer { display: none; }
   .toast { left: 14px; right: 14px; bottom: 78px; text-align: center; }
 }
+
+
+/* Checkout and identity screens */
+.checkout-screen { min-height: calc(100vh - 100px); padding: 10px 30px 30px; }
+.checkout-screen > h1 { margin: 0 0 28px; font-size: 48px; letter-spacing: -.05em; }
+.checkout-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(440px, .9fr); gap: 40px; }
+.checkout-fields { display: flex; flex-direction: column; gap: 20px; }
+.checkout-fields label { display: grid; gap: 10px; font-size: 24px; font-weight: 800; color: #555; }
+.checkout-fields input, .checkout-fields textarea {
+  width: 100%; min-height: 70px; border: 1.5px solid #bdbdbd; border-radius: 22px;
+  padding: 14px 20px; background: #f7f7f7; color: var(--ink); outline: none; resize: vertical;
+}
+.checkout-fields textarea { min-height: 74px; }
+.checkout-fields input:focus, .checkout-fields textarea:focus { border-color: var(--blue); background: #fff; }
+.checkout-fields .disabled-field { color: #aaa; }
+.checkout-fields .disabled-field input { border-color: #ddd; color: #aaa; background: #fafafa; }
+.checkout-summary { border-left: 1px solid #e6e6e6; padding-left: 40px; min-width: 0; }
+.checkout-summary h2 { font-size: 40px; margin: 0 0 24px; }
+.payment-options { display: grid; gap: 14px; }
+.payment-option { min-height: 76px; border: 2px solid transparent; border-radius: 50px; background: #f4f4f4; padding: 0 30px; text-align: left; font-size: 24px; font-weight: 800; color: #555; }
+.payment-option.chosen { border-color: var(--blue); }
+.checkout-products-title { margin-top: 34px !important; margin-bottom: 12px !important; }
+.checkout-products { display: grid; gap: 10px; max-height: 230px; overflow: auto; }
+.checkout-product { display: grid; grid-template-columns: 140px minmax(0,1fr); align-items: center; gap: 14px; min-height: 100px; }
+.checkout-product-art { height: 100px; display: grid; place-items: center; }
+.checkout-product-art .battery-product { max-width: 130px; }
+.checkout-product > div:last-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.checkout-product strong { font-size: 24px; }
+.checkout-product span { font-size: 14px; line-height: 1.2; }
+.checkout-total { display: flex; justify-content: space-between; align-items: center; margin: 30px 0 24px; font-size: 40px; font-weight: 800; }
+.checkout-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
+.checkout-buttons .action-button { min-height: 76px; font-size: 22px; }
+.cancel-button { color: #777; background: #e9e9e9; }
+.checkout-empty { min-height: 55vh; display: grid; place-content: center; justify-items: center; gap: 18px; color: #888; font-size: 22px; }
+.success-card { align-items: flex-start; }
+.success-card .action-button { width: 100%; }
+.success-mark { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: #10a45a; }
+.success-mark svg { width: 32px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+.auth-page { min-height: calc(100vh - 100px); display: grid; place-items: center; position: relative; padding: 80px 20px 40px; }
+.auth-brand { position: absolute; top: -82px; left: 30px; height: 82px; display: flex; align-items: center; font-size: 48px; font-weight: 800; letter-spacing: -.07em; }
+.auth-card { width: min(100%, 1000px); min-height: 800px; border: 2px solid var(--ink); border-radius: 45px; padding: 28px 30px; display: flex; flex-direction: column; gap: 14px; }
+.auth-choice, .auth-register button { min-height: 80px; border: 0; border-radius: 15px; background: #e9e9e9; font-size: 26px; font-weight: 800; }
+.auth-choice.primary-choice { color: #fff; background: var(--ink); }
+.auth-register { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; margin-top: auto; padding-top: 30px; text-align: center; font-size: 22px; font-weight: 800; }
+.auth-register button { min-height: 76px; }
+@media (max-width: 1050px) {
+  .checkout-screen { padding: 20px; }
+  .checkout-layout { grid-template-columns: minmax(0, 1.1fr) minmax(320px, .9fr); gap: 24px; }
+  .checkout-summary { padding-left: 24px; }
+  .checkout-summary h2 { font-size: 28px; }
+  .checkout-fields label { font-size: 18px; }
+  .checkout-fields input { min-height: 58px; }
+  .payment-option { min-height: 58px; font-size: 17px; padding: 0 18px; }
+  .checkout-total { font-size: 28px; }
+  .checkout-buttons .action-button { min-height: 58px; font-size: 16px; }
+  .auth-card { min-height: 640px; }
+}
+@media (max-width: 680px) {
+  .checkout-screen { padding: 20px 14px 88px; }
+  .checkout-screen > h1 { font-size: 32px; }
+  .checkout-layout { grid-template-columns: 1fr; gap: 24px; }
+  .checkout-summary { border-left: 0; padding: 0; }
+  .checkout-summary h2 { font-size: 24px; margin-bottom: 14px; }
+  .checkout-fields { gap: 14px; }
+  .checkout-fields label { font-size: 14px; gap: 7px; }
+  .checkout-fields input, .checkout-fields textarea { min-height: 50px; border-radius: 14px; font-size: 14px; }
+  .payment-options { gap: 8px; }
+  .payment-option { min-height: 48px; border-radius: 18px; font-size: 14px; }
+  .checkout-products-title { margin-top: 22px !important; }
+  .checkout-product { grid-template-columns: 90px 1fr; min-height: 76px; }
+  .checkout-product-art { height: 76px; }
+  .checkout-product strong { font-size: 18px; }
+  .checkout-product span { font-size: 12px; }
+  .checkout-total { font-size: 24px; margin: 20px 0; }
+  .checkout-buttons { flex-direction: column-reverse; gap: 8px; }
+  .checkout-buttons .action-button { width: 100%; min-height: 50px; font-size: 14px; }
+  .auth-page { min-height: calc(100vh - 126px); padding: 30px 14px; align-items: start; }
+  .auth-brand { position: static; height: auto; width: 100%; font-size: 36px; margin-bottom: 24px; }
+  .auth-card { min-height: auto; width: 100%; border-radius: 22px; padding: 16px; }
+  .auth-choice { min-height: 54px; font-size: 14px; border-radius: 12px; }
+  .auth-register { grid-template-columns: 1fr; font-size: 14px; padding-top: 24px; }
+  .auth-register button { min-height: 54px; font-size: 14px; }
+}
