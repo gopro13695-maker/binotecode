@@ -423,6 +423,7 @@ async function adminImportCatalog(ctx:Context){
   const seenSkus=new Set<string>(),seenSlugs=new Set<string>(),prepared:Array<{id:string;sku:string;name:string;slug:string;description:string;categoryId:string;brandId:string|null;price:number;oldPrice:number|null;stock:number}>=[];
   for(let index=0;index<rows.length;index++){
     const row=rows[index],line=index+2;
+    if(!row||typeof row!=="object")throw new HttpError(422,"IMPORT_VALIDATION_ERROR","Строка "+line+": некорректная запись товара");
     const name=asString(row.name).trim(),sku=asString(row.sku).trim().toUpperCase();
     const categorySlug=asString(row.categorySlug).trim().toLowerCase(),brandSlug=asString(row.brandSlug).trim().toLowerCase();
     const stock=Number(row.stock),price=rubToKopecks(row.priceRub,"Цена",line);
