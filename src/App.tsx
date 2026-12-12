@@ -195,6 +195,20 @@ function ProductArt({ product, compact = false }: { product: CatalogProduct; com
   );
 }
 
+function ProductCard({ product, onChoose, formatPrice }: {
+  product: CatalogProduct;
+  onChoose: (id: number) => void;
+  formatPrice: (value: number) => string;
+}) {
+  return (
+    <button className="product-card-shared" onClick={() => onChoose(product.id)} aria-label={'Открыть товар: ' + product.title}>
+      <span className="product-card-image"><ProductArt product={product} /></span>
+      <strong className="product-card-price">{formatPrice(product.price)}</strong>
+      <span className="product-card-name">{product.title}</span>
+    </button>
+  );
+}
+
 function CategoryIllustration({ type }: { type: string }) {
   const common = { fill: 'none', stroke: '#202326', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
   return (
@@ -586,19 +600,7 @@ function App() {
             <h1 className="listing-title">{category} {brand}</h1>
             <div className="listing-grid">
               {visibleProducts.length === 0 && <p className="empty-cart">По выбранным параметрам товары не найдены.</p>}
-              {visibleProducts.map(item => (
-                <article className="listing-card" key={item.id}>
-                  <button className="listing-main" onClick={() => chooseProduct(item.id)}>
-                    <div className="listing-image"><ProductArt product={item} /></div>
-                    <strong className="listing-price">{formatPrice(item.price)}</strong>
-                    <span className="listing-name">{item.title}</span>
-                  </button>
-                  <div className="listing-controls">
-                    <button aria-label="В избранное" className={favorites.includes(item.id) ? 'active' : ''} onClick={() => toggleFavorite(item.id)}><Icon name="heart" /></button>
-                    <button aria-label="Сравнить" className={compare.includes(item.id) ? 'active' : ''} onClick={() => toggleCompare(item.id)}><Icon name="compare" /></button>
-                  </div>
-                </article>
-              ))}
+              {visibleProducts.map(item => <ProductCard key={item.id} product={item} onChoose={chooseProduct} formatPrice={formatPrice} />)}
             </div>
             <div className="products-bottom">
               <div className="bottom-actions inline-actions">
@@ -1039,7 +1041,7 @@ function App() {
         {page === 'search' && (
           <section className="search-results-page">
             <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {visibleProducts.length}</span></div>
-            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
+            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><ProductCard key={item.id} product={item} onChoose={chooseProduct} formatPrice={formatPrice} />)}</div>
             : <div className="search-empty-state">
                 <img className="search-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-2.png" alt="" aria-hidden="true" />
                 <h2>Ничего не найдено</h2>
