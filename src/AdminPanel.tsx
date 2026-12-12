@@ -80,6 +80,16 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   const [variantSku,setVariantSku]=useState('');
   const [variantPrice,setVariantPrice]=useState('');
   const [variantStock,setVariantStock]=useState('0');
+  const [categoryName,setCategoryName]=useState('');
+  const [categorySlug,setCategorySlug]=useState('');
+  const [categoryDescription,setCategoryDescription]=useState('');
+  const [selectedCategoryForRules,setSelectedCategoryForRules]=useState('');
+  const [permissionOptions,setPermissionOptions]=useState<Array<Record<string,any>>>([]);
+  const [roleOptions,setRoleOptions]=useState<Array<Record<string,any>>>([]);
+  const [categoryRules,setCategoryRules]=useState<Array<{permission:string;roleId:string;effect:'allow'|'deny'}>>([]);
+  const [rulePermission,setRulePermission]=useState('');
+  const [ruleRole,setRuleRole]=useState('');
+  const [ruleEffect,setRuleEffect]=useState<'allow'|'deny'>('allow');
   const [catalogBusy,setCatalogBusy]=useState(false);
   const [catalogMessage,setCatalogMessage]=useState('');
   const [keyError,setKeyError]=useState('');
@@ -127,17 +137,30 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
       apiRequest<{items:Array<Record<string,any>>}>('/catalog/brands'),
       apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1'),
-      apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses')
-    ]).then(([cats,brands,products,stockrooms])=>{
+      apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses'),
+      apiRequest<{items:Array<Record<string,any>>}>('/admin/permissions'),
+      apiRequest<{items:Array<Record<string,any>>}>('/admin/roles')
+    ]).then(([cats,brands,products,stockrooms,permissions,roles])=>{
       if(!active)return;
       setCatalogCategories(cats.items||[]);
       setCatalogBrands(brands.items||[]);
       setCatalogRows(products.items||[]);
       setWarehouses(stockrooms.items||[]);
+      setPermissionOptions(permissions.items||[]);setRoleOptions(roles.items||[]);
       if(!productCategory&&cats.items?.[0]?.id)setProductCategory(String(cats.items[0].id));
+      if(!selectedCategoryForRules&&cats.items?.[0]?.id)setSelectedCategoryForRules(String(cats.items[0].id));
     }).catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить каталог и склад');});
     return ()=>{active=false;};
   },[authorized,previewMode]);
+
+  useEffect(()=>{
+    if(!authorized||previewMode||!selectedCategoryForRules)return;
+    let active=true;
+    apiRequest<{items:Array<Record<string,any>>}>('/admin/categories/'+encodeURIComponent(selectedCategoryForRules)+'/permissions')
+      .then(result=>{if(active)setCategoryRules((result.items||[]).map(item=>({permission:String(item.permission),roleId:String(item.role_id),effect:item.effect==='deny'?'deny':'allow'})));})
+      .catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить права категории.');});
+    return ()=>{active=false;};
+  },[authorized,previewMode,selectedCategoryForRules]);
 
   async function reloadAdminCatalog(){
     const [cats,brands,products,stockrooms]=await Promise.all([
@@ -180,6 +203,33 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       await reloadAdminCatalog();
     }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать вариант SKU.');}
     finally{setCatalogBusy(false);}
+  }
+  async function createCatalogCategory(){
+    if(catalogBusy)return;
+    const name=categoryName.trim(),slug=categorySlug.trim().toLowerCase();
+    if(name.length<2||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)){setCatalogMessage('Укажите название категории и slug латиницей.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      const created=await apiRequest<{id:string}>('/admin/categories',{method:'POST',body:JSON.stringify({name,slug,description:categoryDescription.trim(),sortOrder:catalogCategories.length*10})});
+      setCategoryName('');setCategorySlug('');setCategoryDescription('');
+      await reloadAdminCatalog();setSelectedCategoryForRules(created.id);setProductCategory(created.id);
+      setCatalogMessage('Категория создана. Теперь настройте права доступа.');
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать категорию.');}
+    finally{setCatalogBusy(false);}
+  }
+  async function saveCategoryPermissions(){
+    if(catalogBusy||!selectedCategoryForRules)return;
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      await apiRequest('/admin/categories/'+encodeURIComponent(selectedCategoryForRules)+'/permissions',{method:'PUT',body:JSON.stringify({rules:categoryRules})});
+      setCatalogMessage('Права категории сохранены.');
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось сохранить права категории.');}
+    finally{setCatalogBusy(false);}
+  }
+  function addCategoryRule(){
+    if(!rulePermission||!ruleRole)return;
+    if(categoryRules.some(rule=>rule.permission===rulePermission&&rule.roleId===ruleRole)){setCatalogMessage('Такое правило уже добавлено.');return;}
+    setCategoryRules(old=>[...old,{permission:rulePermission,roleId:ruleRole,effect:ruleEffect}]);
   }
   async function createCatalogBrand(){
     if(catalogBusy)return;
@@ -236,6 +286,29 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         <div className="admin-heading"><div><h1>Товары и склад</h1><p>Публикация товаров, SKU и начальная приёмка на московский склад</p></div></div>
         {previewMode?<p className="admin-preview-banner">В предпросмотре управление каталогом отключено.</p>:<>
           {catalogMessage&&<p className="admin-catalog-message">{catalogMessage}</p>}
+          <div className="admin-catalog-grid admin-category-admin-grid">
+            <form className="admin-catalog-card" onSubmit={event=>{event.preventDefault();void createCatalogCategory();}}>
+              <h2>Создать категорию</h2>
+              <label>Название<input value={categoryName} onChange={e=>setCategoryName(e.target.value)} placeholder="Например, Разъёмы питания"/></label>
+              <label>Slug латиницей<input value={categorySlug} onChange={e=>setCategorySlug(e.target.value)} placeholder="razemy-pitaniya"/></label>
+              <label>Описание<input value={categoryDescription} onChange={e=>setCategoryDescription(e.target.value)} placeholder="Описание категории"/></label>
+              <button className="admin-outline-button" type="submit" disabled={catalogBusy}>Создать категорию</button>
+              <small>Новая категория сразу появится в публичном каталоге после публикации первого товара.</small>
+            </form>
+            <div className="admin-catalog-card">
+              <h2>Права доступа категории</h2>
+              <label>Категория<select value={selectedCategoryForRules} onChange={e=>setSelectedCategoryForRules(e.target.value)}>{catalogCategories.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+              <div className="admin-category-rule-editor">
+                <label>Разрешение<select value={rulePermission} onChange={e=>setRulePermission(e.target.value)}><option value="">Выберите право</option>{permissionOptions.map(item=><option key={String(item.code)} value={String(item.code)}>{String(item.code)} — {String(item.description)}</option>)}</select></label>
+                <label>Роль<select value={ruleRole} onChange={e=>setRuleRole(e.target.value)}><option value="">Выберите роль</option>{roleOptions.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
+                <label>Действие<select value={ruleEffect} onChange={e=>setRuleEffect(e.target.value as 'allow'|'deny')}><option value="allow">Разрешить</option><option value="deny">Запретить</option></select></label>
+                <button className="admin-outline-button" type="button" onClick={addCategoryRule}>Добавить правило</button>
+              </div>
+              <div className="admin-category-rule-list">{categoryRules.map((rule,index)=><div key={rule.permission+'-'+rule.roleId}><span>{roleOptions.find(role=>String(role.id)===rule.roleId)?.name||rule.roleId}</span><b>{rule.permission}</b><Status value={rule.effect==='allow'?'Разрешено':'Запрещено'}/><button type="button" onClick={()=>setCategoryRules(old=>old.filter((_,i)=>i!==index))}>Убрать</button></div>)}</div>
+              <button className="admin-light-button" disabled={catalogBusy||!selectedCategoryForRules} onClick={()=>void saveCategoryPermissions()}>Сохранить права категории</button>
+              <small>Правила применяются сервером при создании и изменении товаров. Запрет имеет приоритет над разрешением.</small>
+            </div>
+          </div>
           <div className="admin-catalog-grid">
             <form className="admin-catalog-card" onSubmit={event=>{event.preventDefault();void createCatalogProduct();}}>
               <h2>Новый товар</h2>
