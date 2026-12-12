@@ -30,7 +30,13 @@ jobs:
       - run: npm run backend:test
       - run: npm run backend:build
       - name: Smoke test deployed staging API
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health | grep -q '\"database\":\"ok\"'
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health | grep -q '"database":"ok"'
+          curl --fail --silent --show-error https://binote-api-staging.gopro13695.workers.dev/api/v1/catalog/categories | grep -q '"items":'
+          curl --fail --silent --show-error 'https://binote-api-staging.gopro13695.workers.dev/api/v1/products?limit=1' | grep -q '"items":'
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/cart)" = "401"
+          test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/settings)" = "401"
       - name: Commit compiled Worker bundle
         run: |
           git config user.name "github-actions[bot]"
