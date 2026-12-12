@@ -1241,3 +1241,14 @@ body:has(.auth-page) main {
     overflow: hidden;
   }
 }
+
+
+/* Keep the employee sign-in action exactly 30px above the viewport bottom. */
+.auth-page .auth-admin-link {
+  position: fixed;
+  left: 50%;
+  bottom: 30px;
+  transform: translateX(-50%);
+  margin: 0;
+  z-index: 20;
+}
