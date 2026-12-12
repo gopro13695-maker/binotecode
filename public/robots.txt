@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /admin-preview
+Disallow: /account
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order-success
+Disallow: /login
+Disallow: /register
+Disallow: /recover-password
+Disallow: /favorites
+Disallow: /compare
+
+Sitemap: https://binote-4ro.pages.dev/sitemap.xml

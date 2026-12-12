@@ -911,3 +911,305 @@
   .comparison-clear { width: auto; padding: 0 12px; font-size: 13px; }
   .comparison-note { font-size: 13px; }
 }
+
+
+/* P2 audit #6: keep the complete Figma 404 illustration visible at 1440px too. */
+.not-found-figma-art {
+  left: 35.677%;
+  top: -2.222%;
+  width: 64.323%;
+  height: auto;
+  aspect-ratio: 1235 / 1229;
+  object-fit: contain;
+  object-position: center;
+}
+
+@media (max-width: 900px) {
+  .not-found-figma-art {
+    left: 20%;
+    top: 8%;
+    width: 80%;
+    height: 65%;
+    aspect-ratio: 1235 / 1229;
+    object-fit: contain;
+  }
+}
+
+
+/* P2 #7: cookie heading follows the two-line Figma composition. */
+.cookie-title { width:900px; max-width:calc(100vw - 120px); white-space:normal; }
+
+/* P2 #8: consent text and its inline link remain one paragraph. */
+.account-auth-card .auth-consent { justify-content:flex-start; align-items:flex-start; text-align:left; }
+.account-auth-card .auth-consent-text { display:inline; min-width:0; line-height:1.35; }
+.account-auth-card .auth-consent .consent-link {
+  display:inline; height:auto; min-height:0; padding:0; border:0; border-radius:0;
+  background:transparent; color:#0375ff; font:inherit; font-weight:700; text-decoration:underline;
+}
+
+/* P2 #9: employee access sits below the login card instead of overlaying its footer. */
+.auth-page .auth-admin-link { position:static; left:auto; bottom:auto; transform:none; margin:22px auto 0; }
+
+/* P2 #12: account order filters mirror the Figma tab row. */
+.account-order-filters { display:flex; flex-wrap:wrap; gap:12px; margin:18px 0 16px; }
+.account-order-filters button {
+  min-height:48px; padding:0 22px; border:1px solid #222; border-radius:26px;
+  background:#fff; color:#222; font-size:16px; font-weight:700;
+}
+.account-order-filters button.active { background:#1e1e1e; color:#fff; }
+.address-edit-row { grid-column:1 / -1; display:flex; gap:10px; min-width:0; }
+.address-edit-row input { flex:1; min-width:0; height:40px; padding:0 12px; border:1px solid #bbb; border-radius:12px; }
+.address-edit-row button { flex:0 0 auto; }
+@media (max-width:680px) {
+  .cookie-title { width:auto; max-width:100%; }
+  .account-order-filters { gap:8px; }
+  .account-order-filters button { min-height:40px; padding:0 12px; font-size:13px; }
+  .address-edit-row { flex-direction:column; }
+}
+
+.account-address-card { grid-template-columns: 1fr repeat(3, auto); }
+.account-address-card .address-edit-button,
+.account-address-card .address-primary-button { background:#e8f2ff; color:#0375ff; }
+.account-address-card .address-delete-button { background:#ffe8e8; color:#e44; }
+
+
+/* Search results: keep the fixed action row from covering product information. */
+.search-results-page {
+  height: auto;
+  min-height: calc(100vh - 100px);
+  overflow: visible;
+  padding-bottom: 170px;
+}
+.search-results-page::after {
+  content: "";
+  position: fixed;
+  z-index: 13;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 150px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0), #fff 58%);
+}
+.search-results-page > .bottom-actions {
+  z-index: 15;
+}
+@media (max-width: 850px) {
+  .search-results-page {
+    min-height: calc(100svh - 76px);
+    padding-bottom: 120px;
+  }
+  .search-results-page::after {
+    height: 112px;
+  }
+}
+
+
+/* Shared product card — same Figma component in category and search results. */
+.product-card-shared {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 350px;
+  height: 350px;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 39.375px;
+  background: #fff;
+  color: #1e1e1e;
+  text-align: left;
+}
+.product-card-image {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  width: 100%;
+  height: 201.25px;
+  place-items: center;
+  overflow: hidden;
+  background: #fff;
+}
+.product-card-image .product-art {
+  width: 92%;
+  max-width: 323px;
+  aspect-ratio: 323.255 / 233.625;
+}
+.product-card-image .battery-product {
+  width: 78%;
+  max-width: 323px;
+}
+.product-card-price {
+  position: absolute;
+  top: 229px;
+  left: 18px;
+  transform: translateY(-50%);
+  font-size: 48px;
+  line-height: 1;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.product-card-name {
+  position: absolute;
+  left: 17.5px;
+  bottom: 49.5px;
+  width: calc(100% - 35px);
+  transform: translateY(50%);
+  font-size: 30px;
+  line-height: 1;
+  font-weight: 700;
+}
+.listing-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 27px;
+  row-gap: 27px;
+}
+.search-results-grid {
+  grid-template-columns: repeat(5, minmax(0, 350px));
+  column-gap: 27px;
+  row-gap: 27px;
+}
+@media (max-width: 1500px) {
+  .product-card-shared { height: 300px; border-radius: 28px; }
+  .product-card-image { height: 172px; }
+  .product-card-price { top: 198px; font-size: clamp(24px, 2.5vw, 36px); }
+  .product-card-name { bottom: 42px; font-size: clamp(16px, 1.6vw, 22px); }
+}
+@media (max-width: 1050px) {
+  .listing-grid, .search-results-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+  .product-card-shared { height: 280px; }
+  .product-card-image { height: 158px; }
+  .product-card-price { top: 184px; font-size: 28px; }
+  .product-card-name { bottom: 38px; font-size: 18px; }
+}
+@media (max-width: 680px) {
+  .listing-grid, .search-results-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .product-card-shared { height: 240px; border-radius: 18px; }
+  .product-card-image { height: 132px; }
+  .product-card-price { top: 157px; left: 10px; font-size: 22px; }
+  .product-card-name { left: 10px; bottom: 28px; width: calc(100% - 20px); font-size: 14px; line-height: 1.05; }
+}
+
+
+/* P3 #22 — restore the account form cancel actions and Figma help content. */
+.account-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-form-actions .account-save-button {
+  margin: 0;
+}
+.account-cancel-button {
+  height: 54px;
+  align-self: flex-start;
+  border: 1px solid #707070;
+  border-radius: 30px;
+  background: #e8e8e8;
+  color: #707070;
+  padding: 0 25px;
+  font-weight: 700;
+}
+.profile-help-card .profile-recovery-link {
+  margin-top: auto;
+  color: #0375ff;
+  background: transparent;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* P3 #23 — visible password-length guidance and the CAPTCHA slot shown in Figma. */
+.auth-password-hint {
+  color: #838383;
+  font-size: 13px;
+  font-weight: 400;
+}
+.account-auth-card .auth-consent {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.auth-captcha-label {
+  display: block;
+  width: 100%;
+  margin-left: auto;
+  color: #707070;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: right;
+}
+
+
+/* Screen-reader-only home heading for search engines and assistive technology. */
+.seo-only-heading {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* P3 #26 — visible keyboard focus for the search input. */
+.search-field:focus-within {
+  outline: 3px solid #0375ff;
+  outline-offset: 3px;
+}
+.cookie-selected {
+  color: #003b82;
+}
+
+
+/* P3 #19 — preserve full artwork bounds at narrower desktop widths. */
+.cart-empty-art {
+  overflow: visible;
+}
+.cart-empty-art img {
+  object-fit: contain;
+  object-position: right top;
+  background: transparent;
+}
+.favorites-empty-art,
+.search-empty-art {
+  left: 46.2%;
+  top: 30px;
+  width: 53.8%;
+  height: auto;
+  max-height: calc(100% + 20px);
+  object-fit: contain;
+  object-position: right top;
+  background: transparent;
+}
+@media (max-width: 1500px) {
+  .cart-empty-art {
+    left: 49.74%;
+    width: 51.15%;
+  }
+}
+@media (max-width: 900px) {
+  .favorites-empty-art,
+  .search-empty-art {
+    left: 30%;
+    top: 100px;
+    width: 70%;
+    height: auto;
+    max-height: 60vh;
+    object-fit: contain;
+  }
+}
+@media (max-width: 850px) {
+  .cart-empty-art {
+    left: 15%;
+    top: 28%;
+    width: 85%;
+    height: 62%;
+  }
+  .cart-empty-art img {
+    object-fit: contain;
+    object-position: right center;
+  }
+}
