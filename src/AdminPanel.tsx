@@ -2,6 +2,107 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api';
 import './admin.css';
 
+
+type CatalogImportDraft = {name:string;sku:string;priceRub:string;oldPriceRub:string;stock:number;categorySlug:string;brandSlug:string;description:string};
+function parseDelimitedRows(source:string,delimiter:string):string[][]{
+  const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;
+  for(let i=0;i<source.length;i++){
+    const ch=source[i];
+    if(ch==='"'&&quoted&&source[i+1]==='"'){cell+='"';i++;continue;}
+    if(ch==='"'){quoted=!quoted;continue;}
+    if(ch===delimiter&&!quoted){row.push(cell.trim());cell='';continue;}
+    if((ch==='\n'||ch==='\r')&&!quoted){if(ch==='\r'&&source[i+1]==='\n')i++;row.push(cell.trim());cell='';if(row.some(value=>value!==''))rows.push(row);row=[];continue;}
+    cell+=ch;
+  }
+  row.push(cell.trim());if(row.some(value=>value!==''))rows.push(row);
+  return rows;
+}
+function columnNumber(reference:string):number{
+  const letters=(reference.match(/^[A-Z]+/i)?.[0]||'A').toUpperCase();let value=0;
+  for(const char of letters)value=value*26+char.charCodeAt(0)-64;
+  return value-1;
+}
+async function readXlsxEntry(buffer:ArrayBuffer,path:string):Promise<string|undefined>{
+  const view=new DataView(buffer);let end=-1;
+  for(let offset=buffer.byteLength-22;offset>=Math.max(0,buffer.byteLength-65557);offset--){if(view.getUint32(offset,true)===0x06054b50){end=offset;break;}}
+  if(end<0)throw new Error('Файл Excel повреждён или не является XLSX.');
+  const count=view.getUint16(end+10,true);let cursor=view.getUint32(end+16,true);
+  for(let i=0;i<count;i++){
+    if(view.getUint32(cursor,true)!==0x02014b50)throw new Error('Не удалось прочитать структуру XLSX.');
+    const method=view.getUint16(cursor+10,true),compressedSize=view.getUint32(cursor+20,true);
+    const nameLength=view.getUint16(cursor+28,true),extraLength=view.getUint16(cursor+30,true),commentLength=view.getUint16(cursor+32,true);
+    const localOffset=view.getUint32(cursor+42,true);
+    const name=new TextDecoder().decode(new Uint8Array(buffer,cursor+46,nameLength));
+    if(name===path){
+      if(view.getUint32(localOffset,true)!==0x04034b50)throw new Error('Повреждённая запись XLSX.');
+      const localName=view.getUint16(localOffset+26,true),localExtra=view.getUint16(localOffset+28,true);
+      const start=localOffset+30+localName+localExtra;
+      const compressed=new Uint8Array(buffer,start,compressedSize);
+      if(method===0)return new TextDecoder().decode(compressed);
+      if(method!==8)throw new Error('Этот тип сжатия XLSX не поддерживается.');
+      const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+    }
+    cursor+=46+nameLength+extraLength+commentLength;
+  }
+  return undefined;
+}
+async function parseXlsxGrid(file:File):Promise<string[][]>{
+  const buffer=await file.arrayBuffer();
+  const workbook=await readXlsxEntry(buffer,'xl/workbook.xml');
+  const rels=await readXlsxEntry(buffer,'xl/_rels/workbook.xml.rels');
+  if(!workbook||!rels)throw new Error('В Excel-файле не найдена книга или листы.');
+  const parser=new DOMParser(),bookDoc=parser.parseFromString(workbook,'application/xml'),relsDoc=parser.parseFromString(rels,'application/xml');
+  const sheet=bookDoc.getElementsByTagNameNS('*','sheet')[0];
+  const relationId=sheet?.getAttribute('r:id');
+  const relation=Array.from(relsDoc.getElementsByTagNameNS('*','Relationship')).find(item=>item.getAttribute('Id')===relationId);
+  let target=relation?.getAttribute('Target')||'worksheets/sheet1.xml';
+  target=target.replace(/^\/+/,'');
+  let sheetPath=target.startsWith('xl/')?target:'xl/'+target;
+  const parts:string[]=[];
+  for(const part of sheetPath.split('/')){if(part==='..')parts.pop();else if(part!=='.')parts.push(part);}
+  const sheetXml=await readXlsxEntry(buffer,parts.join('/'));
+  if(!sheetXml)throw new Error('Не удалось прочитать первый лист Excel.');
+  const sharedXml=await readXlsxEntry(buffer,'xl/sharedStrings.xml');
+  const shared=sharedXml?Array.from(parser.parseFromString(sharedXml,'application/xml').getElementsByTagNameNS('*','si')).map(item=>Array.from(item.getElementsByTagNameNS('*','t')).map(node=>node.textContent||'').join('')):[];
+  const doc=parser.parseFromString(sheetXml,'application/xml');
+  return Array.from(doc.getElementsByTagNameNS('*','row')).map(row=>{
+    const values:string[]=[];
+    for(const cell of Array.from(row.getElementsByTagNameNS('*','c'))){
+      const index=columnNumber(cell.getAttribute('r')||'A1'),type=cell.getAttribute('t');
+      const value=type==='inlineStr'?Array.from(cell.getElementsByTagNameNS('*','t')).map(node=>node.textContent||'').join(''):cell.getElementsByTagNameNS('*','v')[0]?.textContent||'';
+      values[index]=type==='s'?(shared[Number(value)]||''):value;
+    }
+    return values.map(value=>value||'');
+  });
+}
+function mapCatalogImportGrid(grid:string[][]):CatalogImportDraft[]{
+  if(!grid.length)throw new Error('Файл не содержит строк.');
+  const normalize=(value:string)=>value.toLowerCase().replace(/ё/g,'е').replace(/[\s_-]+/g,'').replace(/[₽.]/g,'');
+  const headers=grid[0].map(normalize),find=(...names:string[])=>headers.findIndex(header=>names.includes(header));
+  const columns={
+    name:find('name','наименование','названиетовара','товар'),
+    sku:find('sku','артикул','кодтовара','код'),
+    price:find('pricerub','price','цена','ценаруб'),
+    oldPrice:find('oldpricerub','стараяцена','ценабезскидки'),
+    stock:find('stock','остаток','количество','количествонаскладе'),
+    category:find('categoryslug','category','категория','категорияslug'),
+    brand:find('brandslug','brand','бренд'),
+    description:find('description','описание')
+  };
+  const missing=Object.entries({name:columns.name,sku:columns.sku,price:columns.price,stock:columns.stock,category:columns.category}).filter(([,index])=>index<0).map(([name])=>name);
+  if(missing.length)throw new Error('Не найдены обязательные столбцы: '+missing.join(', ')+'. Скачайте шаблон импорта.');
+  const result=grid.slice(1).filter(row=>row.some(value=>value.trim())).map(row=>{
+    const value=(index:number)=>index<0?'':String(row[index]??'').trim();
+    return {name:value(columns.name),sku:value(columns.sku),priceRub:value(columns.price).replace(/\s/g,'').replace(',','.'),oldPriceRub:value(columns.oldPrice).replace(/\s/g,'').replace(',','.'),stock:Number(value(columns.stock)),categorySlug:value(columns.category),brandSlug:value(columns.brand),description:value(columns.description)};
+  });
+  if(!result.length)throw new Error('В файле нет товаров для импорта.');
+  if(result.length>100)throw new Error('За один импорт можно загрузить не более 100 товаров. Разделите файл на несколько частей.');
+  const invalid=result.findIndex(row=>row.name.length<2||!row.sku||!row.priceRub||!Number.isInteger(row.stock)||row.stock<0||!row.categorySlug);
+  if(invalid>=0)throw new Error('Проверьте обязательные поля в строке '+(invalid+2)+': название, SKU, цена, остаток и категория.');
+  return result;
+}
+
 type Section = 'home' | 'products' | 'employees' | 'analytics' | 'buyers' | 'orders' | 'content' | 'settings' | 'keys' | 'profile';
 type Employee = { id:number; name:string; email:string; role:string; active:boolean; last:string };
 type Buyer = { id:number; name:string; email:string; orders:number; spent:string; last:string; segment:'Новый'|'Повторный' };
@@ -93,6 +194,8 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   const [ruleEffect,setRuleEffect]=useState<'allow'|'deny'>('allow');
   const [catalogBusy,setCatalogBusy]=useState(false);
   const [catalogMessage,setCatalogMessage]=useState('');
+  const [importRows,setImportRows]=useState<CatalogImportDraft[]>([]);
+  const [importFileName,setImportFileName]=useState('');
   const [keyError,setKeyError]=useState('');
   const [section,setSection]=useState<Section>('home');
   const [employees,setEmployees]=useState<Employee[]>(initialEmployees);
@@ -172,6 +275,44 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses')
     ]);
     setCatalogCategories(cats.items||[]);setCatalogBrands(brands.items||[]);setCatalogRows(products.items||[]);setWarehouses(stockrooms.items||[]);
+  }
+  async function handleCatalogImportFile(file?:File){
+    if(!file)return;
+    setCatalogMessage('');
+    if(file.size>5*1024*1024){setCatalogMessage('Файл должен быть не больше 5 МБ.');return;}
+    try{
+      const extension=file.name.toLowerCase().split('.').pop();
+      let grid:string[][];
+      if(extension==='xlsx')grid=await parseXlsxGrid(file);
+      else if(extension==='csv'||extension==='tsv'||extension==='txt'){
+        const source=(await file.text()).replace(/^\uFEFF/,'');
+        const firstLine=source.split(/\r?\n/,1)[0]||'';
+        const candidates=[',',';','\t'];
+        const delimiter=candidates.sort((a,b)=>firstLine.split(b).length-firstLine.split(a).length)[0];
+        grid=parseDelimitedRows(source,delimiter);
+      }else throw new Error('Поддерживаются файлы CSV, TSV и XLSX.');
+      const rows=mapCatalogImportGrid(grid);
+      setImportRows(rows);setImportFileName(file.name);
+      setCatalogMessage('Файл проверен. Найдено товаров: '+rows.length+'. Проверьте предварительный просмотр и запустите импорт.');
+    }catch(error){setImportRows([]);setImportFileName('');setCatalogMessage(error instanceof Error?error.message:'Не удалось прочитать файл.');}
+  }
+  async function importCatalogRows(){
+    if(catalogBusy||!importRows.length)return;
+    if(!warehouses[0]?.id){setCatalogMessage('Не найден активный склад.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      const result=await apiRequest<{imported:number;stocked:number}>('/admin/catalog/import',{method:'POST',body:JSON.stringify({warehouseId:String(warehouses[0].id),rows:importRows})});
+      setCatalogMessage('Импорт завершён: '+result.imported+' товаров добавлено, '+result.stocked+' позиций приняты на склад. Существующие SKU не изменялись.');
+      setImportRows([]);setImportFileName('');
+      await reloadAdminCatalog();
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Импорт не выполнен. Данные не должны быть изменены.');}
+    finally{setCatalogBusy(false);}
+  }
+  function downloadCatalogImportTemplate(){
+    const content='\uFEFFname,sku,price_rub,old_price_rub,stock,category_slug,brand_slug,description\r\n';
+    const blob=new Blob([content],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='binote-catalog-import-template.csv';link.click();URL.revokeObjectURL(url);
   }
   async function createCatalogProduct(){
     if(catalogBusy)return;
@@ -310,6 +451,17 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
               <button className="admin-light-button" disabled={catalogBusy||!selectedCategoryForRules} onClick={()=>void saveCategoryPermissions()}>Сохранить права категории</button>
               <small>Правила применяются сервером при создании и изменении товаров. Запрет имеет приоритет над разрешением.</small>
             </div>:<div className="admin-catalog-card"><h2>Права доступа категории</h2><p>Настройка правил доступна суперадминистратору.</p></div>}
+          </div>
+          <div className="admin-catalog-card admin-import-card">
+            <div className="admin-import-heading"><div><h2>Массовый импорт товаров</h2><p>Загрузите Excel (.xlsx) или CSV из вашей товарной учётной системы.</p></div><button className="admin-outline-button" type="button" onClick={downloadCatalogImportTemplate}>Скачать шаблон CSV</button></div>
+            <label className="admin-import-file">Файл каталога<input type="file" accept=".xlsx,.csv,.tsv,.txt" disabled={catalogBusy} onChange={event=>{void handleCatalogImportFile(event.target.files?.[0]);event.currentTarget.value='';}}/></label>
+            {importFileName&&<p className="admin-import-file-name">{importFileName} · {importRows.length} строк</p>}
+            {importRows.length>0&&<>
+              <div className="admin-import-preview"><b>Предварительный просмотр</b><div className="admin-import-table"><div className="admin-import-row admin-import-head"><span>Товар</span><span>SKU</span><span>Цена</span><span>Остаток</span><span>Категория</span></div>{importRows.slice(0,8).map((row,index)=><div className="admin-import-row" key={row.sku+'-'+index}><span>{row.name}</span><span>{row.sku}</span><span>{row.priceRub} ₽</span><span>{row.stock}</span><span>{row.categorySlug}</span></div>)}</div>{importRows.length>8&&<small>И ещё {importRows.length-8} строк.</small>}</div>
+              <button className="admin-light-button" type="button" disabled={catalogBusy} onClick={()=>void importCatalogRows()}>{catalogBusy?'Импортируем…':'Импортировать '+importRows.length+' товаров на склад'}</button>
+              <button className="admin-import-cancel" type="button" disabled={catalogBusy} onClick={()=>{setImportRows([]);setImportFileName('');}}>Отменить загрузку</button>
+            </>}
+            <small>Обязательные столбцы: name, sku, price_rub, stock, category_slug. Цена в рублях. Бренд указывается по slug или точному названию. Повторные SKU не перезаписываются. Импорт одной загрузки выполняется целиком или не выполняется совсем.</small>
           </div>
           <div className="admin-catalog-grid">
             <form className="admin-catalog-card" onSubmit={event=>{event.preventDefault();void createCatalogProduct();}}>
