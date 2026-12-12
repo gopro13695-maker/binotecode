@@ -17,6 +17,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Public product listing with text query, category/brand, price range, sorting and pagination.
 - Public product detail with images, attributes, SKU variants and calculated available stock.
 - Admin product create/update, variant/SKU creation and custom category creation.
+- Admin brand creation and active warehouse lookup for the stock receiving workflow.
+- Staging starts with the baseline Moscow category taxonomy and one primary warehouse; no demo products, brands, prices or stock are seeded.
 - Category-scoped allow/deny rules; explicit deny wins, explicit allow grants the category permission, otherwise global RBAC applies.
 
 ### Staff access
@@ -66,6 +68,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `GET /api/v1/products`, `GET /api/v1/search`
 - `GET /api/v1/products/:idOrSlug`
 - `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`, `POST /api/v1/admin/products/:id/variants`
+- `POST /api/v1/admin/brands`, `GET /api/v1/admin/warehouses`
 - `POST /api/v1/admin/categories`
 - `PUT /api/v1/admin/categories/:id/permissions`
 - `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
@@ -75,7 +78,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `PUT /api/v1/admin/roles/:id/permissions`
 - `POST /api/v1/admin/users/:id/roles`
 
-Authenticated requests use `Authorization: Bearer <accessToken>`. The token should be kept in application memory, not localStorage.
+Authenticated requests use `Authorization: Bearer <accessToken>`. The frontend currently keeps the opaque token in `sessionStorage` (not persistent `localStorage`); API requests attach it as a bearer token.
 
 ## Enabling YooKassa in a controlled environment
 
