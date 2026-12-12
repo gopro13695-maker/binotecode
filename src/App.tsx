@@ -383,6 +383,76 @@ function App() {
   }, [signedIn]);
 
   useEffect(() => {
+    const titles: Record<Page, string> = {
+      home: 'Запчасти и комплектующие для ноутбуков — Бинот',
+      catalog: 'Каталог запчастей — Бинот',
+      products: category + ' — каталог запчастей — Бинот',
+      product: selectedProduct.title + ' — Бинот',
+      cart: 'Корзина — Бинот',
+      checkout: 'Оформление заказа — Бинот',
+      'order-success': 'Заказ оформлен — Бинот',
+      auth: 'Вход — Бинот',
+      login: 'Вход — Бинот',
+      'login-email': 'Вход по почте — Бинот',
+      'login-code': 'Подтверждение входа — Бинот',
+      register: 'Регистрация — Бинот',
+      'recover-password': 'Восстановление пароля — Бинот',
+      favorites: 'Избранное — Бинот',
+      compare: 'Сравнение товаров — Бинот',
+      account: 'Личный кабинет — Бинот',
+      search: 'Поиск запчастей — Бинот',
+      contacts: 'Контакты — Бинот',
+      warranty: 'Возврат и гарантия — Бинот',
+      privacy: 'Обработка персональных данных — Бинот',
+      admin: 'Панель управления — Бинот',
+      'admin-preview': 'Предпросмотр панели управления — Бинот',
+      'not-found': 'Страница не найдена — Бинот',
+    };
+    const descriptions: Record<Page, string> = {
+      home: 'Запчасти и комплектующие для ноутбуков: аккумуляторы, клавиатуры, матрицы, блоки питания и системы охлаждения.',
+      catalog: 'Каталог запчастей и комплектующих для ноутбуков.',
+      products: 'Подбор запчастей и комплектующих: ' + category + '.',
+      product: selectedProduct.title + '. Характеристики и цена в каталоге Бинот.',
+      cart: 'Товары, добавленные в корзину.',
+      checkout: 'Оформление заказа в Бинот.',
+      'order-success': 'Информация об оформленном заказе.',
+      auth: 'Вход в аккаунт Бинот.',
+      login: 'Вход в аккаунт Бинот.',
+      'login-email': 'Вход в аккаунт Бинот по электронной почте.',
+      'login-code': 'Подтверждение входа в аккаунт Бинот.',
+      register: 'Регистрация аккаунта Бинот.',
+      'recover-password': 'Восстановление доступа к аккаунту Бинот.',
+      favorites: 'Сохранённые товары.',
+      compare: 'Сравнение характеристик товаров.',
+      account: 'Личные данные, заказы и настройки аккаунта Бинот.',
+      search: 'Поиск запчастей и комплектующих для ноутбуков.',
+      contacts: 'Контактная информация Бинот.',
+      warranty: 'Условия возврата и гарантии.',
+      privacy: 'Информация об обработке персональных данных.',
+      admin: 'Панель управления.',
+      'admin-preview': 'Предпросмотр панели управления.',
+      'not-found': 'Запрошенная страница не найдена.',
+    };
+    const title = titles[page];
+    const description = descriptions[page];
+    document.title = title;
+    const setMeta = (selector: string, value: string) => {
+      const element = document.querySelector<HTMLMetaElement>(selector);
+      if (element) element.content = value;
+    };
+    setMeta('meta[name="description"]', description);
+    setMeta('meta[property="og:title"]', title);
+    setMeta('meta[property="og:description"]', description);
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const publicBase = 'https://binote-4ro.pages.dev';
+    const canonicalUrl = publicBase + window.location.pathname;
+    if (canonical) canonical.href = canonicalUrl;
+    setMeta('meta[property="og:url"]', canonicalUrl);
+    const privatePage = ['cart','checkout','order-success','auth','login','login-email','login-code','register','recover-password','favorites','compare','account','admin','admin-preview'].includes(page);
+    setMeta('meta[name="robots"]', privatePage ? 'noindex,nofollow' : 'index,follow');
+  }, [page, category, selectedProduct.title]);
+
+  useEffect(() => {
     try { window.localStorage.setItem('binote-cart-v1', JSON.stringify(cart)); } catch { /* Storage is optional. */ }
   }, [cart]);
   useEffect(() => {
@@ -553,7 +623,7 @@ function App() {
 
       <main>
         {page === 'home' && (
-          <section className="home-screen">
+          <section className="home-screen"><h1 className="seo-only-heading">Запчасти и комплектующие для ноутбуков</h1>
             <div className="category-grid" aria-label="Категории товаров">
               {categories.map(item => (
                 <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
