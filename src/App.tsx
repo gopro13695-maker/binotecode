@@ -380,6 +380,43 @@ function App() {
     try { window.localStorage.setItem('binote-city', city); } catch { /* Storage is optional. */ }
   }, [city]);
 
+  useEffect(() => {
+    if (!showCookieConsent) return;
+
+    const dialog = document.querySelector<HTMLElement>('.cookie-consent[role="dialog"]');
+    if (!dialog) return;
+
+    const getFocusable = () => Array.from(
+      dialog.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')
+    ).filter(element => element.getAttribute('aria-hidden') !== 'true');
+
+    const focusable = getFocusable();
+    focusable[0]?.focus();
+
+    const keepFocusInsideDialog = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = getFocusable();
+      if (!items.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !dialog.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !dialog.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', keepFocusInsideDialog, true);
+    return () => document.removeEventListener('keydown', keepFocusInsideDialog, true);
+  }, [showCookieConsent]);
+
   const visibleProducts = useMemo(() => {
     let list = products.filter(item =>
       (page === 'search' || (item.category === category && item.brand === brand)) &&
