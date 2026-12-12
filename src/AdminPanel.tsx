@@ -60,8 +60,8 @@ function Status({value}:{value:string}) {
   return <span className={'admin-status '+cls}>{value}</span>;
 }
 
-export default function AdminPanel({onExit}:{onExit:()=>void}) {
-  const [authorized,setAuthorized]=useState(false);
+export default function AdminPanel({onExit, previewMode = false}:{onExit:()=>void; previewMode?:boolean}) {
+  const [authorized,setAuthorized]=useState(previewMode);
   const [accessKey,setAccessKey]=useState('');
   const [keyError,setKeyError]=useState('');
   const [section,setSection]=useState<Section>('home');
@@ -109,7 +109,7 @@ export default function AdminPanel({onExit}:{onExit:()=>void}) {
         <p>Введите ключ доступа, выданный администратором.</p>
         <label>Ключ доступа<input autoComplete="off" value={accessKey} onChange={e=>{setAccessKey(e.target.value);setKeyError('');}} placeholder="XXXX-XXXX-XXXX-XXXX" /></label>
         {keyError&&<span className="admin-error">{keyError}</span>}
-        <button className="admin-light-button" onClick={()=>{if(accessKey.trim().length<8){setKeyError('Проверьте ключ доступа.');return;}setAuthorized(true);}}>Продолжить</button>
+        <button className="admin-light-button" onClick={()=>setKeyError('Проверка ключа будет доступна после подключения backend. Демо-вход в защищённую панель отключён.')}>Продолжить</button>
         <small>Нет ключа? Обратитесь к администратору магазина.</small>
       </div>
       <button className="admin-back" onClick={onExit}>Вернуться к сайту</button>
@@ -117,6 +117,7 @@ export default function AdminPanel({onExit}:{onExit:()=>void}) {
   }
 
   return <div className="admin-app">
+    {previewMode && <div className="admin-preview-banner">ПРЕДПРОСМОТР · демонстрационные данные · авторизация и изменения пока не подключены к серверу</div>}
     <header className="admin-header">
       <button className="admin-brand" onClick={()=>setSection('home')}>бинот админ-панель</button>
       <div className="admin-header-actions">
