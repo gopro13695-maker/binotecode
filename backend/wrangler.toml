@@ -12,3 +12,6 @@ binding = "DB"
 database_name = "binote-staging"
 database_id = "b9181a78-fe5d-4363-b8ef-3239cda9f2b3"
 migrations_dir = "migrations"
+
+[triggers]
+crons = ["*/5 * * * *"]
