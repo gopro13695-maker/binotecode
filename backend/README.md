@@ -123,7 +123,7 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 - `0005_payments_returns_notifications.sql`: return requests/items and in-app notifications.
 - `0006_backfill_reservation_expiry.sql`: assigns expiry timestamps to legacy active reservations.
 - `0007_yookassa_payment_sessions.sql`: payment redirect metadata, one active payment per order, and provider refund ledger.
-- `0008_auth_rate_limits.sql`: hashed login rate-limit buckets and cleanup index.
+- `0009_auth_rate_limits.sql`: hashed login rate-limit buckets and cleanup index.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
