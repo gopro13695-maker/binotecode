@@ -818,6 +818,10 @@ function App() {
                   );
                 })}
               </div>
+              <div className="favorites-empty-actions">
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+              </div>
             </section>
           )
         )}
@@ -873,6 +877,10 @@ function App() {
                   </div>
                 </div>
                 <div className="comparison-note">Перед покупкой проверьте, что характеристики выбранных товаров соответствуют требованиям вашего ноутбука.</div>
+              </div>
+              <div className="favorites-empty-actions">
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
               </div>
             </section>
           )
