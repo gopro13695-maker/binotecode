@@ -505,6 +505,7 @@ function App() {
     <div className="app-shell">
       {!accountEntryPage && <header className="site-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
+        <button className="mobile-account-button" type="button" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} title={signedIn ? 'Личный кабинет' : 'Войти'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /></button>
         <button className="mobile-menu-button" type="button" aria-label="Открыть меню" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(true)}><Icon name="menu" /></button>
         <div className="header-controls">
           <label className="search-field">
