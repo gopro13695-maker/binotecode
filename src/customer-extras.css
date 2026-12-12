@@ -1090,3 +1090,52 @@
   .product-card-price { top: 157px; left: 10px; font-size: 22px; }
   .product-card-name { left: 10px; bottom: 28px; width: calc(100% - 20px); font-size: 14px; line-height: 1.05; }
 }
+
+
+/* P3 #22 — restore the account form cancel actions and Figma help content. */
+.account-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.account-form-actions .account-save-button {
+  margin: 0;
+}
+.account-cancel-button {
+  height: 54px;
+  align-self: flex-start;
+  border: 1px solid #707070;
+  border-radius: 30px;
+  background: #e8e8e8;
+  color: #707070;
+  padding: 0 25px;
+  font-weight: 700;
+}
+.profile-help-card .profile-recovery-link {
+  margin-top: auto;
+  color: #0375ff;
+  background: transparent;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* P3 #23 — visible password-length guidance and the CAPTCHA slot shown in Figma. */
+.auth-password-hint {
+  color: #838383;
+  font-size: 13px;
+  font-weight: 400;
+}
+.account-auth-card .auth-consent {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.auth-captcha-label {
+  display: block;
+  width: 100%;
+  margin-left: auto;
+  color: #707070;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: right;
+}
