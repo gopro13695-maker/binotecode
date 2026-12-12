@@ -972,3 +972,147 @@ main { min-height: calc(100vh - 100px); }
     z-index: 2;
   }
 }
+
+
+/* Catalog screen: exact 1920 × 1080 Figma composition. */
+@media (min-width: 1900px) {
+  .catalog-screen {
+    min-height: calc(100vh - 100px);
+    padding: 30px 30px 114px;
+  }
+
+  .catalog-columns {
+    min-height: 836px;
+    grid-template-columns: 446px minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .catalog-sidebar {
+    position: relative;
+    min-height: 836px;
+    border-right: 1px solid #e6e6e6;
+    padding: 0 30px 0 0;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .catalog-sidebar button {
+    width: max-content;
+    min-height: 82px;
+    height: 82px;
+    padding: 20px 30px;
+    border-radius: 15px;
+    font-size: 32px;
+    line-height: normal;
+    white-space: nowrap;
+  }
+
+  .catalog-brands {
+    padding: 0;
+    min-width: 0;
+  }
+
+  .brand-list {
+    display: grid;
+    grid-template-columns: 525px 525px;
+    grid-template-rows: repeat(10, 82px);
+    grid-auto-flow: column;
+    column-gap: 0;
+    row-gap: 0;
+    align-items: start;
+    justify-items: start;
+  }
+
+  .brand-list button {
+    width: max-content;
+    min-height: 82px;
+    height: 82px;
+    padding: 20px 30px;
+    border-radius: 15px;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    line-height: normal;
+    white-space: nowrap;
+  }
+
+  .catalog-bottom {
+    display: block;
+    height: 84px;
+    left: 30px;
+    right: 30px;
+    bottom: 30px;
+  }
+
+  .catalog-bottom > .action-button {
+    position: absolute;
+    left: 0;
+    top: 0;
+    min-height: 84px;
+    height: 84px;
+    padding: 20px;
+    gap: 20px;
+    border-radius: 76px;
+    font-size: 32px;
+    line-height: normal;
+  }
+
+  .catalog-bottom > .action-button svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .catalog-sort {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+  }
+
+  .catalog-sort > span {
+    position: absolute;
+    left: 915px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+    color: #bababa;
+    font-size: 32px;
+    line-height: normal;
+    white-space: nowrap;
+  }
+
+  .catalog-sort .sort-chip {
+    position: absolute;
+    top: 0;
+    min-height: 84px;
+    height: 84px;
+    padding: 20px;
+    gap: 20px;
+    border: 0;
+    border-radius: 76px;
+    font-size: 32px;
+    line-height: normal;
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+
+  .catalog-sort .sort-chip svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .catalog-sort .sort-chip:not(.active) {
+    left: 1160px;
+    background: #e8e8e8;
+    color: #707070;
+  }
+
+  .catalog-sort .sort-chip.active {
+    right: 0;
+    left: auto;
+    background: #0375ff;
+    color: #fff;
+  }
+}

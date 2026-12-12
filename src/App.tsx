@@ -26,15 +26,15 @@ const homeCategoryAssets: Record<string, string> = {
 };
 
 const catalogCategories = [
-  'Аккумуляторы',
-  'Материнские платы',
-  'Клавиатуры',
-  'Вентиляторы и кулеры',
-  'Шлейфы',
-  'Корпусные детали',
-  'Блоки питания',
-  'Экраны и матрицы',
-  'Разъёмы питания',
+  { value: 'Аккумуляторы', label: 'Аккумуляторы' },
+  { value: 'Блоки питания', label: 'Блоки питания' },
+  { value: 'Вентиляторы и кулеры', label: 'Вентитяторы и кулеры' },
+  { value: 'Экраны и матрицы', label: 'Экраны и матрицы' },
+  { value: 'Шлейфы', label: 'Шлейфы' },
+  { value: 'Корпусные детали', label: 'Корпусные детали' },
+  { value: 'Разъёмы питания', label: 'Разьемы питания' },
+  { value: 'Клавиатуры', label: 'Клавиатуры' },
+  { value: 'Материнские платы', label: 'Материнские платы' },
 ];
 
 type ProductSpec = { label: string; value: string };
@@ -381,10 +381,14 @@ function App() {
     return list;
   }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
 
-  const categoryBrands = useMemo(
-    () => Array.from(new Set(products.filter(item => item.category === category).map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')),
-    [category]
-  );
+  const categoryBrands = useMemo(() => {
+    const brands = Array.from(new Set(products.filter(item => item.category === category).map(item => item.brand)));
+    if (category === 'Аккумуляторы') {
+      const order = ['Acer', 'Apple', 'Dell', 'Honor', 'Lenovo', 'Toshiba', 'Panasonic', 'Sony', 'MSI', 'DNS', 'Samsung', 'LG', 'Xiaomi', 'Fujitsu Siemens', 'Clevo'];
+      return brands.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    }
+    return brands.sort((a, b) => a.localeCompare(b, 'ru'));
+  }, [category]);
 
   const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
@@ -492,8 +496,8 @@ function App() {
           <section className="catalog-screen">
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
-                {catalogCategories.map((item, index) => (
-                  <button key={item + index} className={category === item ? 'selected' : ''} onClick={() => { setCategory(item); setBrand(products.find(product => product.category === item)?.brand || 'Acer'); }}>{item}</button>
+                {catalogCategories.map(item => (
+                  <button key={item.value} className={category === item.value ? 'selected' : ''} onClick={() => { setCategory(item.value); setBrand(products.find(product => product.category === item.value)?.brand || 'Acer'); }}>{item.label}</button>
                 ))}
               </nav>
               <div className="catalog-brands">
@@ -510,7 +514,6 @@ function App() {
                 <span>Сортировка</span>
                 <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort-alphabet" />По алфавиту</button>
                 <button className={sort === 'popular' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('popular')}><Icon name="sort-popular" />По популярности</button>
-                <button className={sort === 'price' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('price')}><Icon name="sort" />По цене</button>
               </div>
             </div>
           </section>
