@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "prebuild": "mkdir -p public/assets/fonts public/assets/icons && unzip -oq font.zip -d public/assets/fonts && unzip -oq icons.zip -d public/assets/icons && echo '--- FONT ARCHIVE ---' && unzip -Z1 font.zip && echo '--- ICON ARCHIVE ---' && unzip -Z1 icons.zip && echo '--- EXTRACTED ASSETS ---' && find public/assets/fonts public/assets/icons -type f | sort"
+    "prebuild": "mkdir -p public/assets/fonts public/assets/icons && unzip -oq font.zip -d public/assets/fonts && unzip -oq icons.zip -d public/assets/icons && node scripts/prepare-assets.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
