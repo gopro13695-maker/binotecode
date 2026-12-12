@@ -568,6 +568,8 @@ async function cartAddItem(ctx) {
   if (!product || product.status !== "active") throw new HttpError(404, "PRODUCT_NOT_AVAILABLE", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D");
   if (variantId && !await first(ctx.env.DB, "SELECT id FROM product_variants WHERE id=? AND product_id=? AND status='active'", variantId, productId))
     throw new HttpError(422, "INVALID_VARIANT", "\u0412\u0430\u0440\u0438\u0430\u043D\u0442 \u0442\u043E\u0432\u0430\u0440\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const hasVariants = await first(ctx.env.DB, "SELECT id FROM product_variants WHERE product_id=? AND status='active' LIMIT 1", productId);
+  if (hasVariants && !variantId) throw new HttpError(422, "VARIANT_REQUIRED", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 \u0442\u043E\u0432\u0430\u0440\u0430");
   const cartId = await ensureActiveCart(ctx), timestamp = now();
   const sql = variantId ? "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(cart_id,variant_id) WHERE variant_id IS NOT NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at" : "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,NULL,?,?,?) ON CONFLICT(cart_id,product_id) WHERE variant_id IS NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at";
   await run(ctx.env.DB, sql, ...variantId ? [id(), cartId, productId, variantId, quantity, timestamp, timestamp] : [id(), cartId, productId, quantity, timestamp, timestamp]);
@@ -670,7 +672,7 @@ async function checkoutCreateOrder(ctx) {
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items (id,order_id,product_id,variant_id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id(), orderId, item.product_id, item.variant_id, item.sku, item.product_name, item.price_kopecks, item.quantity, item.price_kopecks * item.quantity, JSON.stringify(snapshot)));
   }
   statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?, ?, NULL, 'pending_payment', ?, '\u0417\u0430\u043A\u0430\u0437 \u0441\u043E\u0437\u0434\u0430\u043D', ?)").bind(id(), orderId, ctx.user.id, timestamp));
-  statements.push(ctx.env.DB.prepare("UPDATE carts SET status='converted',updated_at=? WHERE id=? AND status='active'").bind(timestamp, quote.cartId));
+  statements.push(ctx.env.DB.prepare("UPDATE carts SET status=CASE WHEN status='active' THEN 'converted' ELSE 'invalid' END,updated_at=? WHERE id=?").bind(timestamp, quote.cartId));
   statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,after_json,created_at) VALUES (?,?,?,'order',?,?,?)").bind(id(), ctx.user.id, "orders.create", orderId, JSON.stringify(responseBody), timestamp));
   try {
     await ctx.env.DB.batch(statements);
@@ -711,13 +713,13 @@ async function cancelOwnOrder(ctx, orderId) {
   for (const reservation of reservations) {
     if (reservation.variant_id) {
       statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_reserved>=?").bind(reservation.quantity, timestamp, reservation.warehouse_id, reservation.variant_id, reservation.quantity));
-      statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status='released',released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+      statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status=CASE WHEN changes()=1 THEN 'released' ELSE 'invalid' END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
     } else {
       statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_reserved>=?").bind(reservation.quantity, timestamp, reservation.warehouse_id, reservation.product_id, reservation.quantity));
-      statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status='released',released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+      statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status=CASE WHEN changes()=1 THEN 'released' ELSE 'invalid' END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
     }
   }
-  statements.push(ctx.env.DB.prepare("UPDATE orders SET status='cancelled',updated_at=? WHERE id=? AND status='pending_payment'").bind(timestamp, orderId));
+  statements.push(ctx.env.DB.prepare("UPDATE orders SET status=CASE WHEN status='pending_payment' THEN 'cancelled' ELSE 'invalid' END,updated_at=? WHERE id=?").bind(timestamp, orderId));
   statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,'cancelled',?,'\u041E\u0442\u043C\u0435\u043D\u0451\u043D \u043F\u043E\u043A\u0443\u043F\u0430\u0442\u0435\u043B\u0435\u043C',?)").bind(id(), orderId, "pending_payment", ctx.user.id, timestamp));
   statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,created_at) VALUES (?,?,?,'order',?,?)").bind(id(), ctx.user.id, "orders.cancel", orderId, timestamp));
   await ctx.env.DB.batch(statements);
