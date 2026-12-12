@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
 import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
 import './admin.css';
@@ -85,7 +86,7 @@ const products: CatalogProduct[] = [
   { id: 30, title: 'Разъём питания Acer 5.5 × 1.7 мм', brand: 'Acer', category: 'Разъёмы питания', price: 490, article: 'DC-AC-5517', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'DC-AC-5517'},{label:'Диаметр',value:'5.5 × 1.7 мм'},{label:'Тип',value:'Разъём питания'}] },
 ];
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'voltage' | 'filter' | 'sort' | 'sort-alphabet' | 'sort-popular' | 'back' | 'plus' | 'check';
 
@@ -93,6 +94,7 @@ const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 
 
 function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, '') || '/';
+  if (/^\/account\/orders\/[^/]+$/.test(path)) return 'order-detail';
   if (/^\/product\/\d+$/.test(path)) return 'product';
   if (path.startsWith('/admin-preview')) return 'admin-preview';
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
@@ -108,11 +110,12 @@ function pageFromPath(pathname: string): Page {
   return routes[path] || 'not-found';
 }
 
-function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab, query: string): string {
+function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
   if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
   if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
   if (page === 'product') return '/product/' + productId;
   if (page === 'account') return '/account?tab=' + accountTab;
+  if (page === 'order-detail' && orderId) return '/account/orders/' + encodeURIComponent(orderId) + (paymentReturn ? '?payment=return' : '');
   if (page === 'search') return '/search' + (query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '');
   const routes: Partial<Record<Page, string>> = {
     home:'/', cart:'/cart', checkout:'/checkout', 'order-success':'/order-success',
@@ -258,6 +261,8 @@ function StatusChip({status}:{status:string}) {
 
 function App() {
   const initialUrl = new URL(window.location.href);
+  const initialOrderId = initialUrl.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
+  const initialPaymentReturn = initialUrl.searchParams.get('payment') === 'return';
   const initialProductId = Number(initialUrl.pathname.match(/^\/product\/(\d+)$/)?.[1] || 1);
   const initialProduct = products.find(item => item.id === initialProductId) || products[0];
   const initialCategory = initialUrl.searchParams.get('category') || initialProduct.category || 'Аккумуляторы';
@@ -286,10 +291,16 @@ function App() {
   const [capacityFilter, setCapacityFilter] = useState('Любая ёмкость');
   const [voltageFilter, setVoltageFilter] = useState('Любое напряжение');
   const [delivery, setDelivery] = useState<'pickup' | 'courier'>('pickup');
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
-  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
-  const [signedIn, setSignedIn] = useState(false);
+  const [activeOrderId, setActiveOrderId] = useState(initialOrderId);
+  const [paymentReturn, setPaymentReturn] = useState(initialPaymentReturn);
+  const [orderDetails, setOrderDetails] = useState<{order:Record<string,unknown>;items:Array<Record<string,unknown>>;history:Array<Record<string,unknown>>}|null>(null);
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [authToken, setAuthToken] = useState<string|null>(() => getAccessToken());
+  const [signedIn, setSignedIn] = useState(() => Boolean(getAccessToken()));
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -306,14 +317,14 @@ function App() {
   const [showAddressForm, setShowAddressForm] = useState(false);
 
   useEffect(() => {
-    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab, query);
+    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab, query, activeOrderId, paymentReturn);
     const currentUrl = window.location.pathname + window.location.search;
     if (currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
       if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
-  }, [page, category, brand, selectedProduct.id, accountTab, query]);
+  }, [page, category, brand, selectedProduct.id, accountTab, query, activeOrderId, paymentReturn]);
 
   useEffect(() => {
     const pageTitles: Record<Page, string> = {
@@ -370,6 +381,9 @@ function App() {
       if (url.pathname === '/search') setQuery(url.searchParams.get('q') || '');
       const nextTab = url.searchParams.get('tab') as AccountTab | null;
       if (nextTab && accountTabs.includes(nextTab)) setAccountTab(nextTab);
+      const orderIdFromPath = url.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
+      setActiveOrderId(orderIdFromPath);
+      setPaymentReturn(url.searchParams.get('payment') === 'return');
       const productId = Number(url.pathname.match(/^\/product\/(\d+)$/)?.[1] || 0);
       const product = products.find(item => item.id === productId);
       if (product) {
