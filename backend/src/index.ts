@@ -821,7 +821,7 @@ async function createOrderPayment(ctx:Context,orderId:string){
     "SELECT id,provider_payment_id,confirmation_url,status,amount_kopecks,currency FROM payments WHERE order_id=? AND provider='yookassa' AND status IN ('created','pending') ORDER BY created_at DESC LIMIT 1",orderId);
   if(existing?.confirmation_url&&existing.provider_payment_id)
     return json({paymentId:existing.id,status:existing.status,confirmationUrl:existing.confirmation_url,amountKopecks:existing.amount_kopecks,currency:existing.currency});
-  const paymentId=existing?.id??id(),idempotenceKey=existing?.id??id(),timestamp=now();
+  const paymentId=existing?.id??id(),idempotenceKey=paymentId,timestamp=now();
   if(!existing){
     try{await run(ctx.env.DB,"INSERT INTO payments (id,order_id,provider,status,amount_kopecks,currency,idempotency_key,created_at,updated_at) VALUES (?,?,'yookassa','created',?,'RUB',?,?,?)",paymentId,orderId,order.total_kopecks,idempotenceKey,timestamp,timestamp);}
     catch{throw new HttpError(409,"PAYMENT_ALREADY_STARTED","Создание платежа уже выполняется; повторите запрос через несколько секунд");}
@@ -839,6 +839,7 @@ async function createOrderPayment(ctx:Context,orderId:string){
     throw new HttpError(502,"PAYMENT_PROVIDER_RESPONSE_INVALID","Платёжный сервис вернул некорректный ответ");
   await run(ctx.env.DB,"UPDATE payments SET provider_payment_id=?,provider_status=?,confirmation_url=?,status=?,updated_at=? WHERE id=? AND status='created'",
     providerId,status,confirmationUrl,status==="succeeded"?"pending":"pending",now(),paymentId);
+  if(status==="succeeded")return applyPaymentEvent(ctx,"yookassa","payment.succeeded:"+providerId,paymentId,"succeeded",order.total_kopecks,"RUB");
   return json({paymentId,status:"pending",confirmationUrl,amountKopecks:order.total_kopecks,currency:"RUB"});
 }
 async function yookassaWebhook(ctx:Context){
@@ -1131,7 +1132,7 @@ async function route(ctx:Context):Promise<Response>{
   if(cartItemMatch&&method==="DELETE")return cartDeleteItem(ctx,decodeURIComponent(cartItemMatch[1]));
   if(path==="/checkout/quote"&&method==="POST")return checkoutQuote(ctx);
   if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
-  const paymentStartMatch=/^\\/orders\\/([^/]+)\\/payment$/.exec(path);
+  const paymentStartMatch=/^\/orders\/([^/]+)\/payment$/.exec(path);
   if(paymentStartMatch&&method==="POST")return createOrderPayment(ctx,decodeURIComponent(paymentStartMatch[1]));
   if(path==="/payments/webhook/yookassa"&&method==="POST")return yookassaWebhook(ctx);
   const webhookMatch=/^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
