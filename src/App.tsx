@@ -41,6 +41,7 @@ type CatalogProduct = {
   voltage: string;
   art: string;
   specs: ProductSpec[];
+  availableQuantity?: number;
 };
 
 const products: CatalogProduct[] = [
@@ -340,11 +341,13 @@ function App() {
       const mapped = productResult.items.map(item => {
         const cat=String(item.category_name || 'Запчасти');
         const sku=String(item.sku || '');
-        return {id:String(item.id),title:String(item.name),brand:String(item.brand_name || 'Без бренда'),category:cat,price:Number(item.price_kopecks || 0)/100,article:sku,capacity:'—',voltage:'—',art:artFor(cat),specs:[{label:'Артикул',value:sku}]};
+        return {id:String(item.id),title:String(item.name),brand:String(item.brand_name || 'Без бренда'),category:cat,price:Number(item.price_kopecks || 0)/100,availableQuantity:Number(item.available_quantity||0),article:sku,capacity:'—',voltage:'—',art:artFor(cat),specs:[{label:'Артикул',value:sku}]};
       });
       setCatalogProducts(mapped);
       setCatalogError('');
       if(mapped.length && !mapped.some(item=>String(item.id)===String(selectedProduct.id))) setSelectedProduct(mapped[0]);
+      if(!mapped.length && page==='product') setPage('catalog');
+      if(mapped.length && page==='product' && !mapped.some(item=>String(item.id)===String(selectedProduct.id))) setPage('catalog');
       if(mapped.length && !categoryResult.items.some(item=>item.name===category)) setCategory(mapped[0].category);
     }).catch(error => {
       if (active) setCatalogError(error instanceof Error ? error.message : 'Не удалось загрузить каталог');
@@ -570,6 +573,10 @@ function App() {
   async function addToCart(productId: string | number) {
     if (!authToken || !signedIn) { setPage('auth'); toast('Войдите в аккаунт, чтобы добавить товар в корзину'); return; }
     if (cartBusy) return;
+    if (productVariants.length > 0 && !selectedVariantId) { toast('Сначала выберите вариант товара'); return; }
+    const chosenVariant=productVariants.find(variant=>String(variant.id)===selectedVariantId);
+    const stock=productVariants.length>0?Number(chosenVariant?.available_quantity||0):Number(selectedProduct.availableQuantity||0);
+    if(stock<1){toast('Товара сейчас нет в наличии');return;}
     setCartBusy(true);
     try {
       const result = await apiRequest<{items:Array<Record<string,any>>}>('/cart/items',{method:'POST',body:JSON.stringify({productId:String(productId),variantId:selectedVariantId || undefined,quantity:1})});
@@ -596,10 +603,10 @@ function App() {
     setProductVariants([]);
     setPage('product');
     try {
-      const detail = await apiRequest<{product:Record<string,any>;attributes:Array<Record<string,any>>;variants:Array<Record<string,any>>}>('/products/'+encodeURIComponent(String(id)));
+      const detail = await apiRequest<{product:Record<string,any>;attributes:Array<Record<string,any>>;variants:Array<Record<string,any>>;availableQuantity:number}>('/products/'+encodeURIComponent(String(id)));
       setProductVariants(detail.variants || []);
       const specs=[{label:'Артикул',value:String(detail.product.sku || item.article)},...(detail.attributes||[]).map(attr=>({label:String(attr.name),value:String(attr.value)+(attr.unit?' '+attr.unit:'')}))];
-      setSelectedProduct({...item,specs,price:Number(detail.product.price_kopecks || item.price*100)/100,article:String(detail.product.sku || item.article)});
+      setSelectedProduct({...item,specs,price:Number(detail.product.price_kopecks || item.price*100)/100,article:String(detail.product.sku || item.article),availableQuantity:Number(detail.availableQuantity||0)});
     } catch(error) { toast(error instanceof Error ? error.message : 'Не удалось загрузить характеристики товара'); }
   }
 
@@ -761,6 +768,7 @@ function App() {
                   <button className="listing-main" onClick={() => chooseProduct(item.id)}>
                     <div className="listing-image"><ProductArt product={item} /></div>
                     <strong className="listing-price">{formatPrice(item.price)}</strong>
+                    <span className="listing-stock">{Number(item.availableQuantity||0)>0?'В наличии':'Нет в наличии'}</span>
                     <span className="listing-name">{item.title}</span>
                   </button>
                   <div className="listing-controls">
@@ -800,7 +808,8 @@ function App() {
               <div className="spec-list">
                 {selectedProduct.specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
               </div>
-              <strong className="detail-price">{formatPrice(selectedProduct.price)}</strong>
+              <strong className="detail-price">{formatPrice(selectedVariantId ? Number(productVariants.find(v=>String(v.id)===selectedVariantId)?.price_kopecks||selectedProduct.price*100)/100 : selectedProduct.price)}</strong>
+              <p className="product-stock-status">{productVariants.length>0?(selectedVariantId?(Number(productVariants.find(v=>String(v.id)===selectedVariantId)?.available_quantity||0)>0?'В наличии: '+String(productVariants.find(v=>String(v.id)===selectedVariantId)?.available_quantity)+' шт.':'Нет в наличии'):'Выберите вариант для проверки остатка'):(Number(selectedProduct.availableQuantity||0)>0?'В наличии: '+selectedProduct.availableQuantity+' шт.':'Нет в наличии')}</p>
               {productVariants.length > 0 && <label className="product-variant-select">Вариант товара<select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}><option value="">Выберите вариант</option>{productVariants.map(variant=><option key={String(variant.id)} value={String(variant.id)}>{String(variant.name || variant.sku)} — {formatPrice(Number(variant.price_kopecks||0)/100)} · остаток {Number(variant.available_quantity||0)}</option>)}</select></label>}
               {productVariants.length > 0 && <label className="product-variant-select">Вариант товара
                 <select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}>
