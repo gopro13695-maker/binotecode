@@ -326,6 +326,48 @@ function App() {
   }, [page, category, brand, selectedProduct.id, accountTab, query]);
 
   useEffect(() => {
+    const pageTitles: Record<Page, string> = {
+      home: 'Запчасти и комплектующие для ноутбуков — Бинот', catalog: 'Каталог запчастей — Бинот',
+      products: category + ' ' + brand + ' — Бинот', product: selectedProduct.title + ' — Бинот',
+      cart: 'Корзина — Бинот', checkout: 'Оформление заказа — Бинот', 'order-success': 'Заказ принят — Бинот',
+      auth: 'Вход в аккаунт — Бинот', login: 'Вход в аккаунт — Бинот', 'login-email': 'Вход по электронной почте — Бинот',
+      'login-code': 'Подтверждение входа — Бинот', register: 'Регистрация — Бинот', 'recover-password': 'Восстановление пароля — Бинот',
+      favorites: 'Избранное — Бинот', compare: 'Сравнение товаров — Бинот', account: 'Личный кабинет — Бинот',
+      search: 'Поиск товаров — Бинот', contacts: 'Контакты — Бинот', warranty: 'Возврат и гарантия — Бинот',
+      privacy: 'Политика конфиденциальности — Бинот', admin: 'Административная панель — Бинот',
+      'admin-preview': 'Демо админ-панели — Бинот', 'not-found': 'Страница не найдена — Бинот',
+    };
+    const descriptions: Partial<Record<Page, string>> = {
+      home: 'Каталог запчастей и комплектующих для ноутбуков: аккумуляторы, клавиатуры, системы охлаждения и другие детали.',
+      catalog: 'Каталог запчастей и комплектующих для ноутбуков. Выберите категорию и производителя.',
+      products: 'Подборка ' + category + ' бренда ' + brand + '. Характеристики и цены товаров.',
+      product: selectedProduct.title + '. Характеристики, артикул и цена.',
+      search: 'Поиск запчастей и комплектующих для ноутбуков.',
+      contacts: 'Контактная информация и способы связи с магазином Бинот.',
+      warranty: 'Информация о возврате товаров и гарантийных условиях.',
+      privacy: 'Информация об обработке персональных данных.',
+    };
+    const noIndex = ['cart','checkout','order-success','auth','login','login-email','login-code','register','recover-password','favorites','compare','account','admin','admin-preview','not-found','search'].includes(page);
+    document.title = pageTitles[page];
+    const setMeta = (kind: 'name' | 'property', key: string, value: string) => {
+      let element = document.head.querySelector('meta[' + kind + '="' + key + '"]') as HTMLMetaElement | null;
+      if (!element) { element = document.createElement('meta'); element.setAttribute(kind, key); document.head.appendChild(element); }
+      element.content = value;
+    };
+    setMeta('name', 'description', descriptions[page] || pageTitles[page]);
+    setMeta('name', 'robots', noIndex ? 'noindex,follow' : 'index,follow');
+    setMeta('property', 'og:title', pageTitles[page]);
+    setMeta('property', 'og:description', descriptions[page] || pageTitles[page]);
+    setMeta('property', 'og:type', 'website');
+    setMeta('property', 'og:image', window.location.origin + '/assets/og-binote.svg');
+    let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!noIndex) {
+      if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+      canonical.href = window.location.origin + window.location.pathname + window.location.search;
+    } else if (canonical) canonical.remove();
+  }, [page, category, brand, selectedProduct.id, query]);
+
+  useEffect(() => {
     const syncFromHistory = () => {
       const url = new URL(window.location.href);
       const nextPage = pageFromPath(url.pathname);
@@ -461,12 +503,13 @@ function App() {
     <div className="app-shell">
       {!accountEntryPage && <header className="site-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
+        <button className="mobile-menu-button" type="button" aria-label="Открыть меню" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(true)}><Icon name="menu" /></button>
         <div className="header-controls">
           <label className="search-field">
             <Icon name="search" />
             <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
-          <button className="header-pill city-pill" type="button"><Icon name="pin" /><span>{city}</span></button>
+          <button className="header-pill city-pill" type="button" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
@@ -496,6 +539,7 @@ function App() {
 
         {page === 'catalog' && (
           <section className="catalog-screen">
+            <h1 className="visually-hidden">Каталог запчастей — {category}</h1>
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {catalogCategories.map(item => (
@@ -715,6 +759,7 @@ function App() {
 
         {page === 'auth' && (
           <section className="auth-page">
+            <h1 className="visually-hidden">Вход в аккаунт</h1>
             <div className="auth-card">
               <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по логину и паролю</button>
               <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
@@ -731,7 +776,8 @@ function App() {
           <section className="account-auth-screen">
             <div className="account-auth-card">
               <h1>Электронная почта</h1>
-              <input type="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))}/>
+              <label className="auth-field-label" htmlFor="login-email-input">Электронная почта</label>
+              <input id="login-email-input" type="email" autoComplete="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))}/>
               <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}setPage('login-code');}}>Войти</button>
               <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
               <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
@@ -830,7 +876,7 @@ function App() {
           compare.length === 0 ? (
             <section className="favorites-empty-screen">
               <h1>Сравнение</h1>
-              <img className="favorites-empty-art" src="/assets/compare-empty.webp" alt="" aria-hidden="true" />
+              <img className="favorites-empty-art" src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
               <h2>Упс, тут пусто</h2>
               <div className="favorites-empty-actions">
                 <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
@@ -1035,7 +1081,8 @@ function App() {
 
       {showCookieConsent && (
         <div className="cookie-consent" role="dialog" aria-modal="true" aria-labelledby="cookie-title">
-          <h1 className="cookie-title" id="cookie-title">Мы используем куки</h1>
+          <h2 className="cookie-title" id="cookie-title">Мы используем куки</h2>
+          <p className="cookie-description">Мы используем обязательные cookies для работы сайта. Вы можете принять только необходимые файлы или разрешить все cookies. <button type="button" onClick={() => { setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</button></p>
           <img
             className="cookie-art"
             src="/assets/illustrations/illustrations/Иллюстрация — проверка, печенье и карта.png"
@@ -1054,8 +1101,16 @@ function App() {
         <div className="modal-backdrop" onClick={()=>setSiteMenuOpen(false)}>
           <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
             <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
-            <p className="eyebrow">ИНФОРМАЦИЯ И ПОМОЩЬ</p><h2>Разделы сайта</h2>
-            {[{label:'Контакты',page:'contacts' as Page},{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
+            <p className="eyebrow">НАВИГАЦИЯ</p><h2>Разделы сайта</h2>
+            <button onClick={() => { setSiteMenuOpen(false); setCityModal(true); }}>Город: {city}<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage(signedIn ? 'account' : 'auth'); }}>{signedIn ? 'Личный кабинет' : 'Войти'}<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('favorites'); }}>Избранное<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('compare'); }}>Сравнение<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('cart'); }}>Корзина<span>→</span></button>
+            <p className="eyebrow menu-secondary-heading">ИНФОРМАЦИЯ И ПОМОЩЬ</p>
+            {[{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
+            <button className="staff-menu-link" onClick={()=>{setSiteMenuOpen(false);setPage('admin');}}>Для сотрудников — административная панель<span>→</span></button>
             <button onClick={()=>{setSiteMenuOpen(false);setPage('admin-preview');}}>Посмотреть админ-панель (демо)</button>
             <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
           </div>
@@ -1085,7 +1140,7 @@ function App() {
         </div>
       )}
 
-      {notice && <div className="toast" role="status">{notice}</div>}
+      {notice && <div className="toast" role="status" aria-live="polite">{notice}</div>}
     </div>
   );
 }
