@@ -25,10 +25,6 @@
       "destination": "/"
     },
     {
-      "source": "/404",
-      "destination": "/"
-    },
-    {
       "source": "/catalog",
       "destination": "/"
     },
