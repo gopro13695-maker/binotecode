@@ -47,7 +47,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `PUT /api/v1/admin/categories/:id/permissions`
 - `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
 - `GET/POST /api/v1/admin/roles`
-- `GET /api/v1/admin/permissions`
+- `GET/PATCH /api/v1/admin/settings`\n- `GET /api/v1/admin/permissions`
 - `PUT /api/v1/admin/roles/:id/permissions`
 - `POST /api/v1/admin/users/:id/roles`
 
@@ -58,7 +58,7 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
-- Cart/checkout/orders, payment, delivery, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented.
+- Payment-provider sessions/webhooks, refunds, delivery integrations, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented. Orders currently remain `pending_payment` until a payment provider is connected.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
 
 ## Staging resources
@@ -74,7 +74,7 @@ The staging Worker must be deployed from the compiled JavaScript entrypoint corr
 A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this staging database to exercise inventory flows; it is not a real warehouse address.\n\n## Migrations
 
 - `0001_initial_schema.sql`: initial relational schema.
-- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.
+- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.\n- `0004_cart_checkout.sql`: SKU-aware cart lines and variant references on order items.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
