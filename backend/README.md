@@ -11,6 +11,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Session expiry after 30 days, logout/revocation, and `GET /auth/me`.
 - One-time super-admin bootstrap protected by the Worker secret `BOOTSTRAP_ADMIN_SECRET`; it fails closed until configured and cannot run after the first super-admin is assigned.
 - Generic credential failure responses; passwords are never returned or logged.
+- Login throttling uses atomic D1 upserts: 8 attempts per normalized email and 40 per Cloudflare client IP per 15-minute window. Bucket identifiers are SHA-256 hashes, not raw email/IP values; expired buckets are cleaned by the scheduled Worker.
 
 ### Catalog
 - Public active categories and brands.
@@ -122,6 +123,7 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 - `0005_payments_returns_notifications.sql`: return requests/items and in-app notifications.
 - `0006_backfill_reservation_expiry.sql`: assigns expiry timestamps to legacy active reservations.
 - `0007_yookassa_payment_sessions.sql`: payment redirect metadata, one active payment per order, and provider refund ledger.
+- `0008_auth_rate_limits.sql`: hashed login rate-limit buckets and cleanup index.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
