@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
-import { originalIcons } from './generated-icons';
 
 const categories = [
   { title: 'Материнские платы', key: 'boards', mark: 'MB', tone: 'boards' },
