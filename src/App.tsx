@@ -426,6 +426,9 @@ function App() {
   function openCategory(name: string) {
     setCategory(name);
     setBrand(products.find(item => item.category === name)?.brand || 'Acer');
+    setCapacityFilter('Любая ёмкость');
+    setVoltageFilter('Любое напряжение');
+    setShowFilters(false);
     setPage('catalog');
   }
 
@@ -1050,9 +1053,9 @@ function App() {
                   {showAddressForm&&<div className="address-add-form"><input value={addressDraft} onChange={e=>setAddressDraft(e.target.value)} placeholder="Новый адрес доставки"/><button onClick={()=>{if(addressDraft.trim()){setSavedAddresses(old=>[...old,{id:Math.max(0,...old.map(a=>a.id))+1,title:'Новый адрес',recipient:profileData.firstName+' '+profileData.lastName,phone:profileData.phone,address:addressDraft,postal:'',primary:false}]);setAddressDraft('');setShowAddressForm(false);}}}>Сохранить адрес</button></div>}
                   {savedAddresses.map(a=><article className="account-address-card" key={a.id}>
                     <div><b>{a.title}</b>{a.primary&&<em>По умолчанию</em>}</div>
-                    <button onClick={()=>{setEditingAddressId(a.id);setEditAddressDraft(a.address);}}>Изменить</button>
-                    {!a.primary&&<button onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button>}
-                    <button onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button>
+                    <button className="address-edit-button" onClick={()=>{setEditingAddressId(a.id);setEditAddressDraft(a.address);}}>Изменить</button>
+                    {!a.primary&&<button className="address-primary-button" onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button>}
+                    <button className="address-delete-button" onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button>
                     <p>Получатель: {a.recipient}</p><p>Телефон: {a.phone}</p>
                     {editingAddressId===a.id?<div className="address-edit-row"><input value={editAddressDraft} onChange={e=>setEditAddressDraft(e.target.value)} aria-label="Адрес доставки"/><button onClick={()=>{if(editAddressDraft.trim()){setSavedAddresses(old=>old.map(x=>x.id===a.id?{...x,address:editAddressDraft.trim()}:x));setEditingAddressId(null);setEditAddressDraft('');}}}>Сохранить</button><button onClick={()=>{setEditingAddressId(null);setEditAddressDraft('');}}>Отмена</button></div>:<strong>{a.address}</strong>}
                     <small>Индекс: {a.postal}</small>
