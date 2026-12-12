@@ -967,6 +967,27 @@ main { min-height: calc(100vh - 100px); }
 }
 
 
+/* Header typography: keep the desktop labels proportional and vertically centered. */
+@media (min-width: 1051px) and (max-width: 1899px) {
+  .site-header .header-pill {
+    font-size: clamp(18px, 1.6667vw, 32px);
+    line-height: normal;
+  }
+
+  .site-header .search-field input {
+    font-size: clamp(18px, 1.6667vw, 32px);
+    line-height: normal;
+  }
+}
+
+/* Native text metrics match Figma's centered text wrappers. */
+.site-header .header-pill {
+  line-height: normal;
+}
+.site-header .search-field input {
+  line-height: normal;
+}
+
 /* The cooling tile's pale inset is painted above its illustration, as in Figma. */
 @media (min-width: 1900px) {
   .cooling .cooling-art-patch {
