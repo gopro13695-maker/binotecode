@@ -801,11 +801,30 @@ function App() {
                 <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
               </div>
             ) : (
-              <form className="checkout-layout" onSubmit={(event) => {
+              <form className="checkout-layout" onSubmit={async (event) => {
                 event.preventDefault();
-                setOrderNumber(String(Date.now()).slice(-6));
-                setCart([]);
-                setPage('order-success');
+                if (!signedIn || !authToken) { setPage('auth'); toast('Войдите в аккаунт для оформления заказа'); return; }
+                if (checkoutBusy) return;
+                setCheckoutBusy(true);
+                try {
+                  const checkoutBody = {deliveryMethod:'pickup',phone:checkoutData.phone,comment:checkoutData.comment};
+                  await apiRequest('/checkout/quote', {method:'POST',body:JSON.stringify(checkoutBody)});
+                  const order = await apiRequest<{orderId:string;orderNumber:string}>('/checkout/orders', {
+                    method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(checkoutBody)
+                  });
+                  setActiveOrderId(order.orderId);
+                  setOrderNumber(order.orderNumber);
+                  setCart([]);
+                  setOrderDetails(null);
+                  setPaymentReturn(false);
+                  setPage('order-detail');
+                  await startOrderPayment(order.orderId);
+                } catch (error) {
+                  const apiError = error as Error & {code?:string};
+                  toast(apiError.code === 'CART_EMPTY'
+                    ? 'Серверная корзина пока пуста: каталог и складские остатки ещё не загружены в базу магазина.'
+                    : (apiError.message || 'Не удалось оформить заказ'));
+                } finally { setCheckoutBusy(false); }
               }}>
                 <div className="checkout-fields">
                   <label>ФИО
@@ -827,9 +846,10 @@ function App() {
                 <aside className="checkout-summary">
                   <h2>Способ оплаты</h2>
                   <div className="payment-options">
-                    <button type="button" className={paymentMethod === 'cash' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('cash')}>Наличными при получении</button>
-                    <button type="button" className={paymentMethod === 'card' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('card')}>Новой картой</button>
-                    <button type="button" className={paymentMethod === 'sbp' ? 'payment-option chosen' : 'payment-option'} onClick={() => setPaymentMethod('sbp')}>СБП</button>
+                    <div className="payment-option chosen" aria-label="Онлайн-оплата через ЮKassa">
+                      <strong>Онлайн-оплата через ЮKassa</strong>
+                      <span>Банковская карта и СБП — доступные способы будут показаны на защищённой странице оплаты.</span>
+                    </div>
                   </div>
                   <h2 className="checkout-products-title">Товары:</h2>
                   <div className="checkout-products">
