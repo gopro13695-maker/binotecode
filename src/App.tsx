@@ -522,6 +522,7 @@ function App() {
       <main>
         {page === 'home' && (
           <section className="home-screen">
+            <h1 className="visually-hidden">Запчасти и комплектующие для ноутбуков</h1>
             <div className="category-grid" aria-label="Категории товаров">
               {categories.map(item => (
                 <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
