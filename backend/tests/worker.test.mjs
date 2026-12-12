@@ -2,7 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.ts';
 
-const env = { CORS_ORIGINS: 'https://staging.binote.example' };
+const db = {
+  prepare() {
+    return {
+      bind() { return this; },
+      async first() { return null; },
+      async all() { return { success: true, results: [] }; },
+      async run() { return { success: true, meta: { changes: 1 } }; },
+    };
+  },
+  async batch() { return [{ success: true, meta: { changes: 1 } }]; },
+};
+const env = { DB: db, CORS_ORIGINS: 'https://staging.binote.example' };
 
 test('health endpoint returns service status and request id', async () => {
   const response = await worker.fetch(new Request('https://api.example/api/v1/health'), env);
@@ -12,6 +23,7 @@ test('health endpoint returns service status and request id', async () => {
     status: 'ok',
     service: 'binote-api',
     version: 'v1',
+    database: 'bound',
   });
 });
 
@@ -39,4 +51,38 @@ test('unknown endpoints return a structured 404', async () => {
   const response = await worker.fetch(new Request('https://api.example/unknown'), env);
   assert.equal(response.status, 404);
   assert.equal((await response.json()).error.code, 'NOT_FOUND');
+});
+
+test('authenticated endpoints reject requests without a bearer token', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/me'), env);
+  assert.equal(response.status, 401);
+  assert.equal((await response.json()).error.code, 'UNAUTHORIZED');
+});
+
+test('registration validates password strength before touching storage', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'buyer@example.com', fullName: 'Buyer Name', password: 'short' }),
+  }), env);
+  assert.equal(response.status, 422);
+  const payload = await response.json();
+  assert.equal(payload.error.code, 'VALIDATION_ERROR');
+  assert.equal(payload.error.fields.password, 'Пароль должен содержать от 12 до 128 символов');
+});
+
+test('unsupported content types are rejected', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: 'not-json',
+  }), env);
+  assert.equal(response.status, 415);
+  assert.equal((await response.json()).error.code, 'UNSUPPORTED_MEDIA_TYPE');
+});
+
+test('OAuth routes fail closed until provider credentials are configured', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/auth/oauth/yandex/start'), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'OAUTH_NOT_CONFIGURED');
 });
