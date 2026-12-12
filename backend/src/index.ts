@@ -46,6 +46,7 @@ class HttpError extends Error {
 }
 const API_PREFIX = "/api/v1";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const RESERVATION_TTL_MS = 30 * 60 * 1000;
 const PBKDF2_ITERATIONS = 310000;
 const JSON_HEADERS = {
   "Content-Type": "application/json; charset=utf-8",
@@ -111,6 +112,75 @@ async function run(db: D1Database, sql: string, ...args: unknown[]) {
   const result = await db.prepare(sql).bind(...args).run();
   if (!result.success) throw new Error("Database command failed");
   return result;
+}
+async function expireReservations(env: Env, timestamp = now()): Promise<void> {
+  const statements: D1PreparedStatement[] = [
+    env.DB.prepare(`UPDATE stock_reservations AS r SET status='expired',released_at=?
+      WHERE r.status='active' AND r.expires_at IS NOT NULL AND r.expires_at<=?
+      AND EXISTS (
+        SELECT 1 FROM inventory i
+        WHERE i.warehouse_id=r.warehouse_id AND i.product_id=r.product_id
+        AND i.quantity_reserved >= (
+          SELECT COALESCE(SUM(r2.quantity),0) FROM stock_reservations r2
+          WHERE r2.warehouse_id=r.warehouse_id AND r2.product_id=r.product_id
+          AND r2.status='active' AND r2.expires_at IS NOT NULL AND r2.expires_at<=?
+        )
+      )`).bind(timestamp,timestamp,timestamp),
+    env.DB.prepare(`UPDATE variant_stock_reservations AS r SET status='expired',released_at=?
+      WHERE r.status='active' AND r.expires_at IS NOT NULL AND r.expires_at<=?
+      AND EXISTS (
+        SELECT 1 FROM variant_inventory vi
+        WHERE vi.warehouse_id=r.warehouse_id AND vi.variant_id=r.variant_id
+        AND vi.quantity_reserved >= (
+          SELECT COALESCE(SUM(r2.quantity),0) FROM variant_stock_reservations r2
+          WHERE r2.warehouse_id=r.warehouse_id AND r2.variant_id=r.variant_id
+          AND r2.status='active' AND r2.expires_at IS NOT NULL AND r2.expires_at<=?
+        )
+      )`).bind(timestamp,timestamp,timestamp),
+    env.DB.prepare(`UPDATE inventory SET quantity_reserved=quantity_reserved-(
+      SELECT COALESCE(SUM(r.quantity),0) FROM stock_reservations r
+      WHERE r.warehouse_id=inventory.warehouse_id AND r.product_id=inventory.product_id
+      AND r.status='expired' AND r.released_at=?
+    ),updated_at=? WHERE EXISTS (
+      SELECT 1 FROM stock_reservations r WHERE r.warehouse_id=inventory.warehouse_id
+      AND r.product_id=inventory.product_id AND r.status='expired' AND r.released_at=?
+    )`).bind(timestamp,timestamp,timestamp),
+    env.DB.prepare(`UPDATE variant_inventory SET quantity_reserved=quantity_reserved-(
+      SELECT COALESCE(SUM(r.quantity),0) FROM variant_stock_reservations r
+      WHERE r.warehouse_id=variant_inventory.warehouse_id AND r.variant_id=variant_inventory.variant_id
+      AND r.status='expired' AND r.released_at=?
+    ),updated_at=? WHERE EXISTS (
+      SELECT 1 FROM variant_stock_reservations r WHERE r.warehouse_id=variant_inventory.warehouse_id
+      AND r.variant_id=variant_inventory.variant_id AND r.status='expired' AND r.released_at=?
+    )`).bind(timestamp,timestamp,timestamp),
+    env.DB.prepare(`UPDATE orders SET status='cancelled',updated_at=?
+      WHERE status='pending_payment'
+      AND NOT EXISTS (
+        SELECT 1 FROM stock_reservations r WHERE r.order_id=orders.id AND r.status='active'
+        UNION ALL
+        SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=orders.id AND r.status='active'
+      )
+      AND (
+        EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=orders.id AND r.status='expired' AND r.released_at=?)
+        OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=orders.id AND r.status='expired' AND r.released_at=?)
+      )`).bind(timestamp,timestamp,timestamp),
+    env.DB.prepare(`INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at)
+      SELECT ?,o.id,'pending_payment','cancelled','Истёк срок резерва неоплаченного заказа',?
+      FROM orders o WHERE o.status='cancelled' AND o.updated_at=?
+      AND (
+        EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
+        OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
+      )`).bind(id(),timestamp,timestamp,timestamp,timestamp),
+    env.DB.prepare(`INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at)
+      SELECT lower(hex(randomblob(16))),o.user_id,'order.expired','Заказ отменён','Время оплаты истекло, товар снова доступен для покупки','order',o.id,?
+      FROM orders o WHERE o.status='cancelled' AND o.updated_at=?
+      AND (
+        EXISTS (SELECT 1 FROM stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
+        OR EXISTS (SELECT 1 FROM variant_stock_reservations r WHERE r.order_id=o.id AND r.status='expired' AND r.released_at=?)
+      )`).bind(timestamp,timestamp,timestamp,timestamp),
+    env.DB.prepare("DELETE FROM idempotency_keys WHERE expires_at<=?").bind(timestamp),
+  ];
+  await env.DB.batch(statements);
 }
 async function audit(ctx: Context, action: string, entityType: string, entityId: string | null, after?: unknown) {
   await run(ctx.env.DB,
@@ -596,10 +666,10 @@ async function checkoutCreateOrder(ctx:Context){
     const reservationId=id();
     if(item.variant_id){
       statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_reserved=quantity_reserved+?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand-quantity_reserved>=?").bind(item.quantity,timestamp,warehouse.warehouse_id,item.variant_id,item.quantity));
-      statements.push(ctx.env.DB.prepare("INSERT INTO variant_stock_reservations (id,warehouse_id,variant_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',NULL,?)").bind(reservationId,warehouse.warehouse_id,item.variant_id,orderId,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_stock_reservations (id,warehouse_id,variant_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',?,?)").bind(reservationId,warehouse.warehouse_id,item.variant_id,orderId,item.quantity,timestamp+RESERVATION_TTL_MS,timestamp));
     }else{
       statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_reserved=quantity_reserved+?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand-quantity_reserved>=?").bind(item.quantity,timestamp,warehouse.warehouse_id,item.product_id,item.quantity));
-      statements.push(ctx.env.DB.prepare("INSERT INTO stock_reservations (id,warehouse_id,product_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',NULL,?)").bind(reservationId,warehouse.warehouse_id,item.product_id,orderId,item.quantity,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO stock_reservations (id,warehouse_id,product_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',?,?)").bind(reservationId,warehouse.warehouse_id,item.product_id,orderId,item.quantity,timestamp+RESERVATION_TTL_MS,timestamp));
     }
     const snapshot={productId:item.product_id,variantId:item.variant_id,sku:item.sku,name:item.product_name,priceKopecks:item.price_kopecks,quantity:item.quantity};
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items (id,order_id,product_id,variant_id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id(),orderId,item.product_id,item.variant_id,item.sku,item.product_name,item.price_kopecks,item.quantity,item.price_kopecks*item.quantity,JSON.stringify(snapshot)));
@@ -995,4 +1065,12 @@ async function handle(request:Request,env:Env):Promise<Response>{
     return withCors(json({error:{code:http?.code??"INTERNAL_ERROR",message:http?.message??"An unexpected error occurred",...(http?.fields?{fields:http.fields}:{})},requestId},http?.status??500,headers),origin,env);
   }
 }
-export default {fetch(request:Request,env:Env):Promise<Response>{return handle(request,env);}};
+export default {
+  fetch(request:Request,env:Env):Promise<Response>{return handle(request,env);},
+  scheduled(_controller:{scheduledTime:number;cron:string},env:Env,ctx:{waitUntil(promise:Promise<unknown>):void}):void{
+    ctx.waitUntil(expireReservations(env).catch(error=>{
+      console.error(JSON.stringify({event:"reservation_expiry_failed",message:error instanceof Error?error.message:"unknown"}));
+      throw error;
+    }));
+  }
+};
