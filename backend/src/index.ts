@@ -433,10 +433,10 @@ async function adminImportCatalog(ctx:Context){
       throw new HttpError(422,"IMPORT_VALIDATION_ERROR","Строка "+line+": проверьте название, SKU, категорию и остаток");
     if(seenSkus.has(sku)||seenSlugs.has(slug))throw new HttpError(422,"IMPORT_DUPLICATE_IN_FILE","Строка "+line+": повторяется SKU или slug");
     seenSkus.add(sku);seenSlugs.add(slug);
-    const category=await first<{id:string}>(ctx.env.DB,"SELECT id FROM categories WHERE slug=? AND is_active=1",categorySlug);
+    const category=await first<{id:string}>(ctx.env.DB,"SELECT id FROM categories WHERE (slug=? OR name=? COLLATE NOCASE) AND is_active=1",categorySlug,categorySlug);
     if(!category)throw new HttpError(422,"IMPORT_CATEGORY_NOT_FOUND","Строка "+line+": категория «"+categorySlug+"» не найдена");
     await requireCategoryPermission(ctx,category.id,"products.create");
-    const brand=brandSlug?await first<{id:string}>(ctx.env.DB,"SELECT id FROM brands WHERE slug=? AND is_active=1",brandSlug):null;
+    const brand=brandSlug?await first<{id:string}>(ctx.env.DB,"SELECT id FROM brands WHERE (slug=? OR name=? COLLATE NOCASE) AND is_active=1",brandSlug,brandSlug):null;
     if(brandSlug&&!brand)throw new HttpError(422,"IMPORT_BRAND_NOT_FOUND","Строка "+line+": бренд «"+brandSlug+"» не найден. Сначала добавьте его в админ-панели.");
     prepared.push({id:id(),sku,name,slug,description:asString(row.description).trim(),categoryId:category.id,brandId:brand?.id??null,price,oldPrice,stock});
   }
