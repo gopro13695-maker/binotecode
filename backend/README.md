@@ -18,6 +18,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Public product detail with images, attributes, SKU variants and calculated available stock.
 - Admin product create/update, variant/SKU creation and custom category creation.
 - Admin brand creation and active warehouse lookup for the stock receiving workflow.
+- Super-admin category rule editor can create custom categories and configure per-role allow/deny permission rules; explicit deny takes precedence.
 - Staging starts with the baseline Moscow category taxonomy and one primary warehouse; no demo products, brands, prices or stock are seeded.
 - Category-scoped allow/deny rules; explicit deny wins, explicit allow grants the category permission, otherwise global RBAC applies.
 
