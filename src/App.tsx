@@ -360,6 +360,7 @@ function App() {
     setMeta('property', 'og:title', pageTitles[page]);
     setMeta('property', 'og:description', descriptions[page] || pageTitles[page]);
     setMeta('property', 'og:type', 'website');
+    setMeta('property', 'og:url', window.location.origin + window.location.pathname + window.location.search);
     setMeta('property', 'og:image', window.location.origin + '/assets/og-binote.svg');
     let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (!noIndex) {
