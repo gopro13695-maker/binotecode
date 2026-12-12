@@ -776,3 +776,134 @@ main { min-height: calc(100vh - 100px); }
     font-weight: 700;
   }
 }
+
+
+/* Desktop header — match the 1920 × 100 Figma frame without changing the home grid. */
+@media (min-width: 1900px) {
+  .site-header {
+    display: block;
+    position: relative;
+    width: 100%;
+    height: 100px;
+    min-height: 100px;
+    padding: 0;
+  }
+
+  .site-header .wordmark {
+    position: absolute;
+    left: 30px;
+    top: 12px;
+    height: 76px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 72px;
+    line-height: 1;
+    font-weight: 700;
+    letter-spacing: -.085em;
+  }
+
+  .site-header .header-controls {
+    position: absolute;
+    inset: 0;
+    display: block;
+    min-width: 0;
+    flex: none;
+    pointer-events: none;
+  }
+
+  .site-header .header-controls > * {
+    position: absolute;
+    top: 12px;
+    margin: 0;
+    pointer-events: auto;
+  }
+
+  .site-header .search-field {
+    right: 931px;
+    width: 699px;
+    height: 76px;
+    min-width: 0;
+    flex: none;
+    box-sizing: border-box;
+    justify-content: space-between;
+    gap: 0;
+    padding: 20px 302px 20px 20px;
+  }
+
+  .site-header .search-field svg {
+    width: 28px;
+    height: 28px;
+  }
+
+  .site-header .search-field input {
+    width: auto;
+    min-width: 0;
+    flex: 0 0 auto;
+    padding: 0;
+    text-align: left;
+    font-size: 32px;
+    line-height: 1;
+    font-weight: 700;
+  }
+
+  .site-header .city-pill {
+    right: 675px;
+    min-width: 0;
+    height: 76px;
+    padding: 14px 20px;
+    gap: 20px;
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  .site-header .city-pill svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .site-header .header-controls > button[aria-label="Контакты"] {
+    top: 13px;
+    right: 569px;
+  }
+
+  .site-header .header-controls > button[aria-label="Сравнение"] {
+    right: 463px;
+  }
+
+  .site-header .header-controls > button[aria-label="Избранное"] {
+    top: 13px;
+    right: 357px;
+  }
+
+  .site-header .header-controls > button[aria-label="Административная панель"] {
+    top: 13px;
+    right: 251px;
+  }
+
+  .site-header .header-controls > .login-pill {
+    top: 13px;
+    right: 30px;
+    height: 76px;
+    padding: 14px 20px 14px 14px;
+    gap: 14px;
+    font-size: 32px;
+    font-weight: 700;
+  }
+
+  .site-header .header-controls > .login-pill svg {
+    width: 44px;
+    height: 44px;
+  }
+
+  .site-header .header-icon {
+    width: 76px;
+    height: 76px;
+    padding: 14px;
+  }
+
+  .site-header .header-icon svg {
+    width: 44px;
+    height: 44px;
+  }
+}
