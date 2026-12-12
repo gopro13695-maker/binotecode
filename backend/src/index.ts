@@ -400,6 +400,68 @@ async function productDetail(ctx: Context, productKey: string) {
   return json({product,images,attributes,variants,availableQuantity});
 }
 async function requireAdmin(ctx:Context, permission:string){await authenticate(ctx);requirePermission(ctx,permission);}
+type CatalogImportRow = {
+  name: string; sku: string; priceRub: string | number; oldPriceRub?: string | number;
+  stock: string | number; categorySlug: string; brandSlug?: string; description?: string;
+};
+function rubToKopecks(value:unknown,field:string,row:number):number{
+  const raw=String(value??"").trim().replace(/\s/g,"").replace(",",".");
+  if(!/^\d+(?:\.\d{1,2})?$/.test(raw))throw new HttpError(422,"IMPORT_VALIDATION_ERROR","Строка "+row+": некорректное поле «"+field+"»");
+  const amount=Math.round(Number(raw)*100);
+  if(!Number.isSafeInteger(amount)||amount<0)throw new HttpError(422,"IMPORT_VALIDATION_ERROR","Строка "+row+": некорректная цена");
+  return amount;
+}
+async function adminImportCatalog(ctx:Context){
+  await requireAdmin(ctx,"products.create");
+  requirePermission(ctx,"inventory.receive");
+  const body=await bodyJson(ctx.request);
+  const rows=Array.isArray(body.rows)?body.rows as CatalogImportRow[]:[];
+  const warehouseId=asString(body.warehouseId);
+  if(!warehouseId||!await first(ctx.env.DB,"SELECT id FROM warehouses WHERE id=? AND is_active=1",warehouseId))
+    throw new HttpError(422,"IMPORT_WAREHOUSE_REQUIRED","Выберите активный склад для начальных остатков");
+  if(!rows.length||rows.length>100)throw new HttpError(422,"IMPORT_ROW_COUNT","Импорт должен содержать от 1 до 100 строк");
+  const seenSkus=new Set<string>(),seenSlugs=new Set<string>(),prepared:Array<{id:string;sku:string;name:string;slug:string;description:string;categoryId:string;brandId:string|null;price:number;oldPrice:number|null;stock:number}>=[];
+  for(let index=0;index<rows.length;index++){
+    const row=rows[index],line=index+2;
+    const name=asString(row.name).trim(),sku=asString(row.sku).trim().toUpperCase();
+    const categorySlug=asString(row.categorySlug).trim().toLowerCase(),brandSlug=asString(row.brandSlug).trim().toLowerCase();
+    const stock=Number(row.stock),price=rubToKopecks(row.priceRub,"Цена",line);
+    const oldPriceRaw=String(row.oldPriceRub??"").trim();
+    const oldPrice=oldPriceRaw?rubToKopecks(oldPriceRaw,"Старая цена",line):null;
+    const slug=sku.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+    if(name.length<2||name.length>240||! /^[A-Z0-9._-]{2,64}$/.test(sku)||!slug||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug)||!Number.isSafeInteger(stock)||stock<0||stock>1000000||asString(row.description).length>10000)
+      throw new HttpError(422,"IMPORT_VALIDATION_ERROR","Строка "+line+": проверьте название, SKU, категорию и остаток");
+    if(seenSkus.has(sku)||seenSlugs.has(slug))throw new HttpError(422,"IMPORT_DUPLICATE_IN_FILE","Строка "+line+": повторяется SKU или slug");
+    seenSkus.add(sku);seenSlugs.add(slug);
+    const category=await first<{id:string}>(ctx.env.DB,"SELECT id FROM categories WHERE slug=? AND is_active=1",categorySlug);
+    if(!category)throw new HttpError(422,"IMPORT_CATEGORY_NOT_FOUND","Строка "+line+": категория «"+categorySlug+"» не найдена");
+    await requireCategoryPermission(ctx,category.id,"products.create");
+    const brand=brandSlug?await first<{id:string}>(ctx.env.DB,"SELECT id FROM brands WHERE slug=? AND is_active=1",brandSlug):null;
+    if(brandSlug&&!brand)throw new HttpError(422,"IMPORT_BRAND_NOT_FOUND","Строка "+line+": бренд «"+brandSlug+"» не найден. Сначала добавьте его в админ-панели.");
+    prepared.push({id:id(),sku,name,slug,description:asString(row.description).trim(),categoryId:category.id,brandId:brand?.id??null,price,oldPrice,stock});
+  }
+  const placeholders=prepared.map(()=>"?").join(",");
+  const existing=await all<{sku:string}>(ctx.env.DB,"SELECT sku FROM products WHERE sku IN ("+placeholders+")",...prepared.map(x=>x.sku));
+  if(existing.length)throw new HttpError(409,"IMPORT_EXISTING_SKU","В базе уже есть SKU: "+existing.map(x=>x.sku).join(", ")+". Импорт ничего не изменил.");
+  const slugExisting=await all<{slug:string}>(ctx.env.DB,"SELECT slug FROM products WHERE slug IN ("+placeholders+")",...prepared.map(x=>x.slug));
+  if(slugExisting.length)throw new HttpError(409,"IMPORT_EXISTING_SLUG","В базе уже есть slug: "+slugExisting.map(x=>x.slug).join(", ")+". Импорт ничего не изменил.");
+  const timestamp=now(),statements:D1PreparedStatement[]=[];
+  for(const item of prepared){
+    statements.push(ctx.env.DB.prepare("INSERT INTO products (id,sku,name,slug,description,brand_id,category_id,price_kopecks,old_price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'active',?,?)")
+      .bind(item.id,item.sku,item.name,item.slug,item.description,item.brandId,item.categoryId,item.price,item.oldPrice,timestamp,timestamp));
+    if(item.stock>0){
+      const movementId=id();
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?)")
+        .bind(warehouseId,item.id,item.stock,timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'receipt',?,'catalog_import',?,?,?,?)")
+        .bind(movementId,warehouseId,item.id,item.stock,movementId,ctx.user!.id,"Начальная приёмка при импорте каталога",timestamp));
+    }
+  }
+  try{await ctx.env.DB.batch(statements);}
+  catch{throw new HttpError(409,"IMPORT_BATCH_CONFLICT","Импорт отменён целиком: проверьте уникальность SKU, slug и остатки. Ни одна строка не была применена.");}
+  for(const item of prepared)await audit(ctx,"catalog.import.create","product",item.id,{sku:item.sku,name:item.name,price_kopecks:item.price,initial_stock:item.stock,warehouse_id:warehouseId});
+  return json({imported:prepared.length,stocked:prepared.filter(x=>x.stock>0).length,warehouseId,items:prepared.map(x=>({id:x.id,sku:x.sku,name:x.name}))},201);
+}
 async function adminCreateProduct(ctx:Context){
   await requireAdmin(ctx,"products.create");
   const body=await bodyJson(ctx.request);
@@ -1225,6 +1287,7 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/search"&&method==="GET")return products(ctx);
   const productMatch=/^\/products\/([^/]+)$/.exec(path);
   if(productMatch&&method==="GET")return productDetail(ctx,decodeURIComponent(productMatch[1]));
+  if(path==="/admin/catalog/import"&&method==="POST")return adminImportCatalog(ctx);
   if(path==="/admin/products"&&method==="POST")return adminCreateProduct(ctx);
   const variantMatch=new RegExp("^/admin/products/([^/]+)/variants$").exec(path);
   if(variantMatch&&method==="POST")return adminCreateVariant(ctx,decodeURIComponent(variantMatch[1]));
