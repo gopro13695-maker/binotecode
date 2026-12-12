@@ -153,7 +153,7 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
-  const [page, setPage] = useState<Page>(window.location.pathname.replace(/\\/+$/, '') === '/admin-preview' ? 'admin-preview' : window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
+  const [page, setPage] = useState<Page>(window.location.pathname.replace(/\/+$/, '') === '/admin-preview' ? 'admin-preview' : window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
   const [category, setCategory] = useState('Аккумуляторы');
   const [brand, setBrand] = useState('Acer');
   const [selectedProduct, setSelectedProduct] = useState(products[0]);
