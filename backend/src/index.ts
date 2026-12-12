@@ -476,6 +476,17 @@ async function adminCreateCategory(ctx:Context){
   await audit(ctx,"categories.create","category",categoryId,{name,slug,parentId});
   return json({id:categoryId,name,slug,parentId,isCustom:true},201);
 }
+async function adminGetCategoryPermissions(ctx:Context,categoryId:string){
+  await requireAdmin(ctx,"categories.permissions.manage");
+  if(!await first(ctx.env.DB,"SELECT id FROM categories WHERE id=?",categoryId))throw new HttpError(404,"CATEGORY_NOT_FOUND","Категория не найдена");
+  const items=await all(ctx.env.DB,
+    \`SELECT cp.permission_id, p.code AS permission, cp.role_id, r.name AS role_name, cp.effect
+     FROM category_permissions cp
+     JOIN permissions p ON p.id=cp.permission_id
+     JOIN roles r ON r.id=cp.role_id
+     WHERE cp.category_id=? ORDER BY r.name,p.code\`,categoryId);
+  return json({items});
+}
 async function adminSetCategoryPermissions(ctx:Context,categoryId:string){
   await requireAdmin(ctx,"categories.permissions.manage");
   const body=await bodyJson(ctx.request),rules=Array.isArray(body.rules)?body.rules:[];
@@ -1226,6 +1237,7 @@ async function route(ctx:Context):Promise<Response>{
   if(adminProductMatch&&method==="PATCH")return adminUpdateProduct(ctx,decodeURIComponent(adminProductMatch[1]));
   if(path==="/admin/categories"&&method==="POST")return adminCreateCategory(ctx);
   const categoryPermissionMatch=/^\/admin\/categories\/([^/]+)\/permissions$/.exec(path);
+  if(categoryPermissionMatch&&method==="GET")return adminGetCategoryPermissions(ctx,decodeURIComponent(categoryPermissionMatch[1]));
   if(categoryPermissionMatch&&method==="PUT")return adminSetCategoryPermissions(ctx,decodeURIComponent(categoryPermissionMatch[1]));
   if(path==="/admin/settings"&&method==="GET")return adminSettings(ctx,false);
   if(path==="/admin/settings"&&method==="PATCH")return adminSettings(ctx,true);
