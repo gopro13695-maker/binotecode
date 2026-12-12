@@ -864,7 +864,7 @@ function App() {
                   <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
                   <div className="checkout-buttons">
                     <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')}><Icon name="close" />Отмена</button>
-                    <button type="submit" className="action-button dark-button"><Icon name="external" />Подтвердить заказ</button>
+                    <button type="submit" disabled={checkoutBusy} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? "Оформляем…" : "Перейти к оплате"}</button>
                   </div>
                 </aside>
               </form>
@@ -876,12 +876,36 @@ function App() {
           <section className="simple-screen">
             <div className="simple-card success-card">
               <div className="success-mark"><Icon name="check" /></div>
-              <p className="eyebrow">ЗАКАЗ ПРИНЯТ</p>
-              <h1>Спасибо за заказ!</h1>
+              <p className="eyebrow">ЗАКАЗ СОЗДАН</p>
+              <h1>Заказ оформлен</h1>
               <p>Номер заказа: <strong>№ {orderNumber}</strong></p>
-              <p>Данные заказа сохранены в демонстрационной сессии. Отправка на сервер и уведомление по e-mail будут подключены вместе с backend.</p>
-              <button className="action-button blue-button" onClick={() => setPage('home')}>Вернуться на главную</button>
+              <button className="action-button blue-button" onClick={() => setPage('order-detail')}>Перейти к оплате</button>
             </div>
+          </section>
+        )}
+
+        {page === 'order-detail' && (
+          <section className="order-detail-screen">
+            <div className="order-detail-heading">
+              <div><p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p><h1>Заказ {orderDetails?.order?.order_number ? '№ ' + String(orderDetails.order.order_number) : orderNumber ? '№ ' + orderNumber : ''}</h1></div>
+              <button className="account-auth-back" onClick={() => setPage('account')}>В личный кабинет</button>
+            </div>
+            {orderLoading && !orderDetails && <p className="order-detail-state">Загружаем данные заказа…</p>}
+            {!orderLoading && !orderDetails && <div className="order-detail-state"><p>Не удалось загрузить заказ. Проверьте авторизацию.</p><button className="action-button blue-button" onClick={() => {setOrderLoading(true);void apiRequest('/account/orders/'+encodeURIComponent(activeOrderId)).then((result:any)=>setOrderDetails(result)).catch((error:Error)=>toast(error.message)).finally(()=>setOrderLoading(false));}}>Повторить</button></div>}
+            {orderDetails && <>
+              <div className="order-detail-status"><span>Статус заказа</span><strong>{String(orderDetails.order.status)}</strong><span>Оплата</span><strong>{String(orderDetails.order.payment_status)}</strong></div>
+              <div className="order-detail-content">
+                <div className="order-detail-items">
+                  <h2>Состав заказа</h2>
+                  {orderDetails.items.map((item,index)=><article className="order-detail-item" key={String(item.id || index)}><div><b>{String(item.name_snapshot || 'Товар')}</b><small>Артикул: {String(item.sku_snapshot || '—')} · {String(item.quantity)} шт.</small></div><strong>{formatPrice(Number(item.line_total_kopecks || 0)/100)}</strong></article>)}
+                </div>
+                <aside className="order-detail-total">
+                  <h2>Итого</h2><strong>{formatPrice(Number(orderDetails.order.total_kopecks || 0)/100)}</strong>
+                  {orderDetails.order.payment_status === 'pending' ? <><p>Заказ ожидает оплаты. После оплаты статус обновится автоматически.</p><button className="action-button dark-button" onClick={()=>void startOrderPayment(activeOrderId)}>Оплатить через ЮKassa</button></> : <p>{orderDetails.order.payment_status === 'paid' ? 'Оплата подтверждена.' : 'Текущий статус оплаты: ' + String(orderDetails.order.payment_status)}</p>}
+                </aside>
+              </div>
+              <div className="order-detail-footer"><button className="action-button blue-button" onClick={() => setPage('account')}>Мои заказы</button><button className="action-button cancel-button" onClick={() => setPage('home')}>На главную</button></div>
+            </>}
           </section>
         )}
 
