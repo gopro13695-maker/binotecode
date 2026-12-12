@@ -477,7 +477,7 @@ async function assignUserRole(ctx:Context,userId:string){
 }
 async function route(ctx:Context):Promise<Response>{
   const {request}=ctx,method=request.method,url=new URL(request.url),path=url.pathname.slice(API_PREFIX.length)||"/";
-  if(path==="/health"&&(method==="GET"||method==="HEAD"))return method==="HEAD"?new Response(null,{status:200,headers:JSON_HEADERS}):json({status:"ok",service:"binote-api",version:"v1",database:"bound"});
+  if(path==="/health"&&(method==="GET"||method==="HEAD")){const dbCheck=await first<{ok:number}>(ctx.env.DB,"SELECT 1 AS ok");if(dbCheck?.ok!==1)throw new HttpError(503,"DATABASE_UNAVAILABLE","Database health check failed");return method==="HEAD"?new Response(null,{status:200,headers:JSON_HEADERS}):json({status:"ok",service:"binote-api",version:"v1",database:"ok"});}
   if(path==="/auth/register"&&method==="POST")return register(ctx);
   if(path==="/auth/login"&&method==="POST")return login(ctx);
   if(path==="/auth/me"&&method==="GET")return me(ctx);
