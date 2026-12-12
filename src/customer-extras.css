@@ -992,3 +992,28 @@
  .detail-actions{grid-template-columns:44px 44px minmax(0,1fr);gap:8px}
  .detail-actions .dark-button{font-size:13px;padding:0 8px;gap:6px}
 }
+
+
+/* Registration errors stay attached to their fields and never cover the submit action. */
+.register-auth-card input[aria-invalid="true"] {
+  border-color: #c62828 !important;
+  box-shadow: 0 0 0 2px #c6282818;
+}
+.register-auth-card .field-error {
+  display: block;
+  margin-top: -4px;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.register-auth-card .auth-consent.has-error {
+  border-color: #c62828;
+  background: #fff8f7;
+}
+.register-auth-card .auth-consent.has-error > span {
+  color: #b42318;
+}
+.register-auth-card .auth-consent.has-error .consent-link {
+  color: #0375ff;
+}
