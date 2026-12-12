@@ -143,6 +143,7 @@ function readStoredCity(): string {
 }
 
 function Icon({ name }: { name: IconName }) {
+  const [assetFailed, setAssetFailed] = useState(false);
   const iconAssets: Partial<Record<IconName, string>> = {
     search: '/assets/icons/search.svg',
     pin: '/assets/icons/pin.svg',
@@ -185,10 +186,10 @@ function Icon({ name }: { name: IconName }) {
     check: 'm5 12 4 4L19 6',
   };
   const asset = iconAssets[name];
-  if (asset) {
-    return <img className="app-icon" src={asset} alt="" aria-hidden="true" draggable={false} />;
+  if (asset && !assetFailed) {
+    return <img className="app-icon" src={asset} alt="" aria-hidden="true" draggable={false} onError={() => setAssetFailed(true)} />;
   }
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
+  return <svg className="app-icon-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
 
 function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
