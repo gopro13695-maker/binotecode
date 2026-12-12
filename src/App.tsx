@@ -267,14 +267,20 @@ function StatusChip({status}:{status:string}) {
 
 function App() {
   const initialUrl = new URL(window.location.href);
+  const requestedInitialPage = pageFromPath(initialUrl.pathname);
   const initialProductId = Number(initialUrl.pathname.match(/^\/product\/(\d+)$/)?.[1] || 1);
   const initialProduct = products.find(item => item.id === initialProductId) || products[0];
   const initialCategory = initialUrl.searchParams.get('category') || initialProduct.category || 'Аккумуляторы';
   const initialBrand = initialUrl.searchParams.get('brand') || initialProduct.brand || 'Acer';
   const requestedTab = initialUrl.searchParams.get('tab') as AccountTab | null;
   const initialAccountTab = requestedTab && accountTabs.includes(requestedTab) ? requestedTab : 'overview';
-  const [page, setPageState] = useState<Page>(() => pageFromPath(initialUrl.pathname));
-  const setPage = (nextPage: Page) => setPageState(nextPage);
+  // This prototype keeps account data in the browser only. The redirect below is a UI guard,
+  // not a replacement for server-side authentication and authorization.
+  const [signedIn, setSignedIn] = useState(false);
+  const [page, setPageState] = useState<Page>(() => requestedInitialPage === 'account' ? 'auth' : requestedInitialPage);
+  const setPage = (nextPage: Page) => {
+    setPageState(nextPage === 'account' && !signedIn ? 'auth' : nextPage);
+  };
   const [category, setCategory] = useState(initialCategory);
   const [brand, setBrand] = useState(initialBrand);
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct>(initialProduct);
@@ -300,7 +306,6 @@ function App() {
   const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
-  const [signedIn, setSignedIn] = useState(false);
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -320,15 +325,20 @@ function App() {
     const currentUrl = window.location.pathname + window.location.search;
     if (currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
-      if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
+      const redirectingFromUnauthenticatedAccount = window.location.pathname === '/account' && page === 'auth' && !signedIn;
+      if (window.location.pathname === nextPath || redirectingFromUnauthenticatedAccount) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
-  }, [page, category, brand, selectedProduct.id, accountTab, query]);
+  }, [page, category, brand, selectedProduct.id, accountTab, query, signedIn]);
 
   useEffect(() => {
     const syncFromHistory = () => {
       const url = new URL(window.location.href);
-      const nextPage = pageFromPath(url.pathname);
+      const requestedPage = pageFromPath(url.pathname);
+      const nextPage = requestedPage === 'account' && !signedIn ? 'auth' : requestedPage;
+      if (requestedPage === 'account' && !signedIn) {
+        window.history.replaceState({ page: 'auth' }, '', '/login');
+      }
       setPageState(nextPage);
       const nextCategory = url.searchParams.get('category');
       const nextBrand = url.searchParams.get('brand');
@@ -336,7 +346,7 @@ function App() {
       if (nextBrand) setBrand(nextBrand);
       if (url.pathname === '/search') setQuery(url.searchParams.get('q') || '');
       const nextTab = url.searchParams.get('tab') as AccountTab | null;
-      if (nextTab && accountTabs.includes(nextTab)) setAccountTab(nextTab);
+      if (nextPage === 'account' && nextTab && accountTabs.includes(nextTab)) setAccountTab(nextTab);
       const productId = Number(url.pathname.match(/^\/product\/(\d+)$/)?.[1] || 0);
       const product = products.find(item => item.id === productId);
       if (product) {
@@ -347,7 +357,7 @@ function App() {
     };
     window.addEventListener('popstate', syncFromHistory);
     return () => window.removeEventListener('popstate', syncFromHistory);
-  }, []);
+  }, [signedIn]);
 
   useEffect(() => {
     try { window.localStorage.setItem('binote-cart-v1', JSON.stringify(cart)); } catch { /* Storage is optional. */ }
