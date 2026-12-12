@@ -1027,6 +1027,6 @@
  .catalog-sidebar{border-right:2px solid #d8d8d8;padding-right:30px}
 }
 @media(max-width:850px){
- .catalog-sidebar{border-right:2px solid #d8d8d8;padding-right:16px}
+ .catalog-sidebar{border-right:0;border-bottom:2px solid #d8d8d8;padding-right:0;padding-bottom:16px;margin-bottom:16px;width:100%;box-sizing:border-box}
 }
 @media(min-width:851px){.mobile-account-button{display:none}}
