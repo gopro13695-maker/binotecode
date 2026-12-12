@@ -882,7 +882,7 @@ async function applyYooKassaRefundEvent(ctx:Context,providerRefundId:string){
 }
 async function createAdminYooKassaRefund(ctx:Context,paymentId:string){
   await requireAdmin(ctx,"orders.refund");
-  const { }=yookassaConfigured(ctx);
+  yookassaConfigured(ctx);
   const body=await bodyJson(ctx.request),amountKopecks=body.amountKopecks,reason=asString(body.reason).slice(0,250);
   if(!Number.isSafeInteger(amountKopecks)||Number(amountKopecks)<=0)throw new HttpError(422,"INVALID_REFUND_AMOUNT","Сумма возврата должна быть положительным целым числом копеек");
   const requestKey=ctx.request.headers.get("Idempotency-Key")??"";
