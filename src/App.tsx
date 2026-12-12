@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import AdminPanel from './AdminPanel';
+import './admin.css';
+import './customer-extras.css';
 
 const categories = [
   { title: 'Материнские платы', key: 'boards', mark: 'MB', tone: 'boards' },
@@ -38,7 +41,8 @@ const products = Array.from({ length: 10 }, (_, index) => ({
   voltage: '15.4 V',
 }));
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'register' | 'favorites' | 'compare';
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'favorites' | 'compare' | 'account' | 'search' | 'admin';
+type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'filter' | 'sort' | 'back' | 'plus' | 'check';
 
 function Icon({ name }: { name: IconName }) {
@@ -143,8 +147,13 @@ function CategoryIllustration({ type }: { type: string }) {
   );
 }
 
+function StatusChip({status}:{status:string}) {
+  const cls=status==='Получен'?'received':'transit';
+  return <span className={'account-status '+cls}>{status}</span>;
+}
+
 function App() {
-  const [page, setPage] = useState<Page>('home');
+  const [page, setPage] = useState<Page>(window.location.pathname.startsWith('/admin') ? 'admin' : 'home');
   const [category, setCategory] = useState('Аккумуляторы');
   const [brand, setBrand] = useState('Acer');
   const [selectedProduct, setSelectedProduct] = useState(products[0]);
@@ -163,6 +172,20 @@ function App() {
   const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
+  const [signedIn, setSignedIn] = useState(false);
+  const [accountTab, setAccountTab] = useState<AccountTab>('overview');
+  const [authLogin, setAuthLogin] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authCode, setAuthCode] = useState('');
+  const [authName, setAuthName] = useState('');
+  const [authConsent, setAuthConsent] = useState(false);
+  const [profileData, setProfileData] = useState({firstName:'Иван',lastName:'Иванов',login:'ivanov',email:'ivanov@mail.ru',phone:'+7 (900) 000-00-00',birthday:''});
+  const [savedAddresses, setSavedAddresses] = useState([
+    {id:1,title:'Дом',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Тверская, д. 12, кв. 8',postal:'125009',primary:true},
+    {id:2,title:'Работа',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Ленинградская, д. 9, офис 14',postal:'125040',primary:false}
+  ]);
+  const [addressDraft, setAddressDraft] = useState('');
+
 
   const visibleProducts = useMemo(() => {
     let list = products.filter(item =>
@@ -214,7 +237,21 @@ function App() {
     setPage('product');
   }
 
+  function finishSignIn() {
+    setSignedIn(true);
+    setAccountTab('overview');
+    setPage('account');
+    toast('Вход выполнен в демонстрационном режиме');
+  }
+
+  function goToAccount(tab: AccountTab) {
+    setAccountTab(tab);
+    setPage('account');
+  }
+
   const totalUnits = cart.length;
+
+  if (page === 'admin') return <AdminPanel onExit={() => setPage('home')} />;
 
   return (
     <div className="app-shell">
@@ -223,14 +260,14 @@ function App() {
         <div className="header-controls">
           <label className="search-field">
             <Icon name="search" />
-            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск" aria-label="Поиск товаров" />
+            <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
           <button className="header-pill city-pill" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
           <button className="header-icon" aria-label="Позвонить" onClick={() => toast('Телефон: 8 800 000-00-00')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
-          <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => setPage('favorites')}><Icon name="heart" /></button>
+          <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
           <button className="header-icon" aria-label="Настройки" onClick={() => setCityModal(true)}><Icon name="settings" /></button>
-          <button className="header-pill login-pill" onClick={() => setPage('auth')}><Icon name="user" /><span>Войти</span></button>
+          <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
         </div>
       </header>
 
@@ -472,46 +509,58 @@ function App() {
               <button className="auth-choice" onClick={() => toast('Вход через Yandex ID подключим после настройки OAuth на backend')}>Войти с Yandex ID</button>
               <div className="auth-register"><span>Нет аккаунта?</span><button onClick={() => setPage('register')}>Зарегистрироваться</button></div>
             </div>
+            <button className="auth-admin-link" onClick={() => setPage('admin')}>Для сотрудников — вход в админ-панель</button>
           </section>
         )}
 
         {page === 'login-email' && (
-          <section className="simple-screen">
-            <div className="simple-card">
-              <p className="eyebrow">БИНОТ АККАУНТ</p>
-              <h1>Вход по e-mail</h1>
-              <p>Укажите адрес электронной почты. Инструкции для входа появятся после подключения сервиса авторизации.</p>
-              <input type="email" placeholder="Электронная почта" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))} />
-              <button className="action-button blue-button" onClick={() => toast('Отправка кода будет доступна после подключения backend')}>Продолжить</button>
-              <button className="text-button" onClick={() => setPage('auth')}>Назад к способам входа</button>
+          <section className="account-auth-screen">
+            <div className="account-auth-card">
+              <h1>Электронная почта</h1>
+              <input type="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))}/>
+              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}setPage('login-code');}}>Войти</button>
+              <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
+              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
             </div>
           </section>
         )}
 
         {page === 'register' && (
-          <section className="simple-screen">
-            <div className="simple-card">
-              <p className="eyebrow">БИНОТ АККАУНТ</p>
+          <section className="account-auth-screen">
+            <div className="account-auth-card register-auth-card">
               <h1>Регистрация</h1>
-              <p>Создание аккаунта будет подключено вместе с подтверждением электронной почты.</p>
-              <input placeholder="Имя и фамилия" autoComplete="name" />
-              <input type="email" placeholder="Электронная почта" autoComplete="email" />
-              <button className="action-button blue-button" onClick={() => toast('Регистрация станет доступна после подключения backend')}>Зарегистрироваться</button>
-              <button className="text-button" onClick={() => setPage('auth')}>Назад ко входу</button>
+              <label>Почта<input type="email" value={checkoutData.email} onChange={e=>setCheckoutData(current=>({...current,email:e.target.value}))} placeholder="example@mail.com"/></label>
+              <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="От 8 до 20 символов"/></label>
+              <label>Имя Фамилия<input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Для получения заказа"/></label>
+              <label className="auth-consent"><input type="checkbox" checked={authConsent} onChange={e=>setAuthConsent(e.target.checked)}/>Я согласен на обработку персональных данных</label>
+              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')||authPassword.length<8||!authName.trim()||!authConsent){toast('Заполните поля и подтвердите согласие');return;}setPage('login-code');}}>Зарегистрироваться</button>
+              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад ко входу</button>
+            </div>
+          </section>
+        )}
+
+        {page === 'login-code' && (
+          <section className="account-auth-screen">
+            <div className="account-auth-card">
+              <h1>Код на {checkoutData.email||'вашу почту'}</h1>
+              <p>Введите четырёхзначный код из письма.</p>
+              <input className="account-code-input" inputMode="numeric" maxLength={4} value={authCode} onChange={e=>setAuthCode(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000"/>
+              <button className="account-auth-submit" onClick={()=>{if(authCode.length!==4){toast('Введите код из четырёх цифр');return;}finishSignIn();}}>Войти</button>
+              <button className="account-auth-back" onClick={()=>setPage('login-email')}>Изменить электронную почту</button>
             </div>
           </section>
         )}
 
         {page === 'login' && (
-          <section className="simple-screen">
-            <div className="simple-card">
-              <p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p>
-              <h1>Вход</h1>
-              <p>Войдите, чтобы управлять заказами и избранным.</p>
-              <input placeholder="Электронная почта" type="email" />
-              <input placeholder="Пароль" type="password" />
-              <button className="action-button blue-button" onClick={() => toast('Авторизация подключается на этапе backend')}>Продолжить</button>
-              <button className="text-button" onClick={() => setPage('auth')}>Назад к способам входа</button>
+          <section className="account-auth-screen">
+            <div className="account-auth-card">
+              <h1>Логин и пароль</h1>
+              <label>Логин<input value={authLogin} onChange={e=>setAuthLogin(e.target.value)} placeholder="Логин или электронная почта"/></label>
+              <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Пароль"/></label>
+              <button className="account-auth-forgot" onClick={()=>setPage('login-email')}>Забыли пароль?</button>
+              <button className="account-auth-submit" onClick={()=>{if(!authLogin.trim()||!authPassword){toast('Введите логин и пароль');return;}finishSignIn();}}>Войти</button>
+              <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
+              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
             </div>
           </section>
         )}
@@ -527,6 +576,64 @@ function App() {
             {compare.length ? <div className="compact-list">{compare.map(id => <button key={id} onClick={() => chooseProduct(id)}>{products[id - 1].title} <span>{formatPrice(products[id - 1].price)}</span></button>)}</div> : <p>Добавьте товары к сравнению из каталога или карточки товара.</p>}
           </div></section>
         )}
+
+        {page === 'search' && (
+          <section className="search-results-page">
+            <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {visibleProducts.length}</span></div>
+            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><BatteryArt/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
+            : <div className="search-empty-state"><h2>Ничего не найдено</h2><p>Попробуйте изменить поисковый запрос.</p><button className="action-button blue-button" onClick={()=>{setQuery('');setPage('catalog')}}>Открыть каталог</button></div>}
+            <div className="bottom-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
+          </section>
+        )}
+
+        {page === 'account' && (
+          <section className="account-screen">
+            <h1>Личный кабинет</h1>
+            <div className="account-layout">
+              <aside className="account-sidebar">
+                <div className="account-user-card"><div className="account-avatar">ИИ</div><div><b>{profileData.firstName} {profileData.lastName}</b><small>{profileData.email}</small></div></div>
+                {([{id:'overview',label:'Обзор'},{id:'orders',label:'Мои заказы'},{id:'profile',label:'Личные данные'},{id:'favorites',label:'Избранное'},{id:'addresses',label:'Адреса доставки'},{id:'security',label:'Безопасность'}] as {id:AccountTab;label:string}[]).map(t=><button key={t.id} className={accountTab===t.id||accountTab==='tracking'&&t.id==='orders'?'active':''} onClick={()=>setAccountTab(t.id)}>{t.label}</button>)}
+                <button className="account-logout" onClick={()=>{setSignedIn(false);setPage('home')}}>Выйти из аккаунта</button>
+              </aside>
+              <div className="account-main">
+                {accountTab==='overview'&&<>
+                  <div className="account-welcome"><b>Здравствуйте, {profileData.firstName}!</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
+                  <div className="account-stats"><div><span>Активных заказов</span><b>1</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div><div><span>Адресов доставки</span><b>{savedAddresses.length}</b></div></div>
+                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={()=>setAccountTab('orders')}>Все заказы →</button></div>{[{id:'10482',name:'Аккумулятор для Acer Aspire 5',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].map(o=><div className="account-order-row" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.name}</small></div><span>{o.date}</span><StatusChip status={o.status}/><strong>{o.price}</strong></div>)}</div>
+                </>}
+                {accountTab==='orders'&&<>
+                  <div className="account-welcome"><b>История заказов</b><span>Все покупки и их статусы в одном месте.</span></div>
+                  {[{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
+                </>}
+                {accountTab==='tracking'&&<>
+                  <div className="account-welcome tracking-banner"><b>Заказ №10482</b><span>Аккумулятор для Acer Aspire 5 · 1 шт. · 5 490 ₽</span><StatusChip status="В пути"/></div>
+                  <div className="tracking-panel"><h2>Статус доставки</h2><small>Последнее обновление: 11 декабря, 16:40</small>{[{n:'✓',title:'Заказ оформлен',desc:'Продавец подтвердил заказ',date:'9 декабря, 12:24',done:true},{n:'✓',title:'Передан в доставку',desc:'Заказ отправлен со склада',date:'10 декабря, 09:15',done:true},{n:'3',title:'В пути',desc:'Посылка направляется в пункт выдачи',date:'11 декабря, 16:40',done:true},{n:'4',title:'Готов к получению',desc:'Ожидаемая дата — 14 декабря',date:'Ожидается',done:false}].map(s=><div className={'tracking-step '+(s.done?'done':'')} key={s.title}><b>{s.n}</b><div><strong>{s.title}</strong><small>{s.desc}</small></div><span>{s.date}</span></div>)}</div>
+                  <div className="tracking-lower"><div><h3>Состав заказа</h3><span>Аккумулятор для Acer Aspire 5 · Артикул: AS16A5K</span><b>5 490 ₽</b></div><div><h3>Получение заказа</h3><span>Пункт выдачи · Москва, ул. Тверская, 12</span><b>Ожидаем 14 декабря</b></div></div>
+                </>}
+                {accountTab==='profile'&&<>
+                  <div className="account-welcome"><b>Данные профиля</b><span>Укажите актуальную информацию — она будет подставляться при оформлении заказа.</span></div>
+                  <div className="profile-content"><div className="account-form-card"><h3>Основная информация</h3><div className="profile-input-grid"><label>Имя<input value={profileData.firstName} onChange={e=>setProfileData({...profileData,firstName:e.target.value})}/></label><label>Фамилия<input value={profileData.lastName} onChange={e=>setProfileData({...profileData,lastName:e.target.value})}/></label><label>Логин *<input value={profileData.login} onChange={e=>setProfileData({...profileData,login:e.target.value})}/></label><label>Электронная почта *<input value={profileData.email} onChange={e=>setProfileData({...profileData,email:e.target.value})}/></label><label>Телефон<input value={profileData.phone} onChange={e=>setProfileData({...profileData,phone:e.target.value})}/></label><label>Дата рождения<input type="text" placeholder="ДД.ММ.ГГГГ" value={profileData.birthday} onChange={e=>setProfileData({...profileData,birthday:e.target.value})}/></label></div><button className="account-save-button" onClick={()=>toast('Данные профиля сохранены в демонстрационной сессии')}>Сохранить изменения</button></div><aside className="profile-help-card"><b>Ваши данные</b><p>Binote использует персональные данные для регистрации пользователя, клиентской поддержки, информирования об акциях и выполнения обязательств перед покупателем.</p><b>Обработка персональных данных</b><button onClick={()=>toast('Документ будет добавлен в разделе контента')}>Подробнее о целях и правилах обработки данных →</button></aside></div>
+                </>}
+                {accountTab==='favorites'&&<>
+                  <div className="account-welcome"><b>Сохранённые товары</b><span>Товары, которые вы отметили в каталоге, чтобы вернуться к ним позже.</span></div>
+                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=products.find(p=>p.id===id)||products[0];return <article key={id}><div className="account-favorite-art"><BatteryArt compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
+                </>}
+                {accountTab==='addresses'&&<>
+                  <div className="account-welcome"><b>Сохранённые адреса</b><span>Демонстрационные записи — здесь будут отображаться адреса пользователя.</span></div>
+                  <div className="account-address-toolbar"><span>Выберите адрес при оформлении заказа.</span><button onClick={()=>setShowAddressForm(v=>!v)}>Добавить адрес</button></div>
+                  {showAddressForm&&<div className="address-add-form"><input value={addressDraft} onChange={e=>setAddressDraft(e.target.value)} placeholder="Новый адрес доставки"/><button onClick={()=>{if(addressDraft.trim()){setSavedAddresses(old=>[...old,{id:Math.max(0,...old.map(a=>a.id))+1,title:'Новый адрес',recipient:profileData.firstName+' '+profileData.lastName,phone:profileData.phone,address:addressDraft,postal:'',primary:false}]);setAddressDraft('');setShowAddressForm(false);}}}>Сохранить адрес</button></div>}
+                  {savedAddresses.map(a=><article className="account-address-card" key={a.id}><div><b>{a.title}</b>{a.primary&&<em>По умолчанию</em>}</div><button onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button><button onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button><p>Получатель: {a.recipient}</p><p>Телефон: {a.phone}</p><strong>{a.address}</strong><small>Индекс: {a.postal}</small></article>)}
+                </>}
+                {accountTab==='security'&&<>
+                  <div className="account-welcome"><b>Безопасность аккаунта</b><span>Управляйте паролем, который используется для входа в Binote.</span></div>
+                  <div className="profile-content"><div className="account-form-card"><h3>Изменение пароля</h3><p>Для смены пароля укажите текущий пароль и придумайте новый.</p><label>Текущий пароль<input type="password" placeholder="Введите текущий пароль"/></label><label>Новый пароль<input type="password" placeholder="Не менее 8 символов"/></label><label>Повторите новый пароль<input type="password" placeholder="Повторите новый пароль"/></label><button className="account-save-button" onClick={()=>toast('Изменение пароля подключим к backend')}>Сохранить пароль</button></div><aside className="profile-help-card"><b>Требования к паролю</b><em>От 8 символов</em><p>Используйте пароль, который не применяете на других сайтах. Не сообщайте его другим лицам.</p><b>Данные для входа</b><p>Логин: {profileData.login}<br/>E-mail: {profileData.email}</p></aside></div>
+                </>}
+              </div>
+            </div>
+          </section>
+        )}
+
+
       </main>
 
       {cityModal && (
