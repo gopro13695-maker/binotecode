@@ -307,6 +307,7 @@ function App() {
   const [authCode, setAuthCode] = useState('');
   const [authName, setAuthName] = useState('');
   const [authConsent, setAuthConsent] = useState(false);
+  const [registerErrors, setRegisterErrors] = useState<{ email?: string; password?: string; name?: string; consent?: string }>({});
   const [profileData, setProfileData] = useState({firstName:'Иван',lastName:'Иванов',login:'ivanov',email:'ivanov@mail.ru',phone:'+7 (900) 000-00-00',birthday:''});
   const [savedAddresses, setSavedAddresses] = useState([
     {id:1,title:'Дом',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Тверская, д. 12, кв. 8',postal:'125009',primary:true},
@@ -790,12 +791,35 @@ function App() {
           <section className="account-auth-screen">
             <div className="account-auth-card register-auth-card">
               <h1>Регистрация</h1>
-              <label>Почта<input type="email" value={checkoutData.email} onChange={e=>setCheckoutData(current=>({...current,email:e.target.value}))} placeholder="example@mail.com"/></label>
-              <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="От 8 до 20 символов"/></label>
-              <label>Имя Фамилия<input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Для получения заказа"/></label>
-              <label className="auth-consent"><input type="checkbox" checked={authConsent} onChange={e=>setAuthConsent(e.target.checked)}/>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</label>
-              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')||authPassword.length<8||!authName.trim()||!authConsent){toast('Заполните поля и подтвердите согласие');return;}setPage('login-code');}}>Зарегистрироваться</button>
-              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад ко входу</button>
+              <label>Почта
+                <input id="register-email" type="email" autoComplete="email" aria-invalid={Boolean(registerErrors.email)} aria-describedby={registerErrors.email ? 'register-email-error' : undefined} value={checkoutData.email} onChange={e=>{setCheckoutData(current=>({...current,email:e.target.value}));setRegisterErrors(current=>({...current,email:undefined}));}} placeholder="example@mail.com"/>
+                {registerErrors.email && <span className="field-error" id="register-email-error">{registerErrors.email}</span>}
+              </label>
+              <label>Пароль
+                <input id="register-password" type="password" autoComplete="new-password" aria-invalid={Boolean(registerErrors.password)} aria-describedby={registerErrors.password ? 'register-password-error' : undefined} value={authPassword} onChange={e=>{setAuthPassword(e.target.value);setRegisterErrors(current=>({...current,password:undefined}));}} placeholder="От 8 до 20 символов"/>
+                {registerErrors.password && <span className="field-error" id="register-password-error">{registerErrors.password}</span>}
+              </label>
+              <label>Имя Фамилия
+                <input id="register-name" autoComplete="name" aria-invalid={Boolean(registerErrors.name)} aria-describedby={registerErrors.name ? 'register-name-error' : undefined} value={authName} onChange={e=>{setAuthName(e.target.value);setRegisterErrors(current=>({...current,name:undefined}));}} placeholder="Для получения заказа"/>
+                {registerErrors.name && <span className="field-error" id="register-name-error">{registerErrors.name}</span>}
+              </label>
+              <label className={'auth-consent' + (registerErrors.consent ? ' has-error' : '')}>
+                <input type="checkbox" checked={authConsent} aria-invalid={Boolean(registerErrors.consent)} aria-describedby={registerErrors.consent ? 'register-consent-error' : undefined} onChange={e=>{setAuthConsent(e.target.checked);setRegisterErrors(current=>({...current,consent:undefined}));}}/>
+                <span>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</span>
+              </label>
+              {registerErrors.consent && <span className="field-error" id="register-consent-error">{registerErrors.consent}</span>}
+              <button className="account-auth-submit" onClick={()=>{
+                const errors = {
+                  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkoutData.email) ? undefined : 'Введите корректный адрес электронной почты.',
+                  password: authPassword.length >= 8 ? undefined : 'Пароль должен содержать не менее 8 символов.',
+                  name: authName.trim() ? undefined : 'Укажите имя и фамилию.',
+                  consent: authConsent ? undefined : 'Необходимо подтвердить согласие на обработку данных.',
+                };
+                setRegisterErrors(errors);
+                if (Object.values(errors).some(Boolean)) return;
+                setPage('login-code');
+              }}>Зарегистрироваться</button>
+              <button className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
             </div>
           </section>
         )}
