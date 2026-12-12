@@ -735,7 +735,7 @@ function App() {
             <h1 className="visually-hidden">Каталог запчастей — {category}</h1>
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
-                {catalogCategories.map(item => (
+                {serverCategories.filter(item => !item.parent_id).map(item => (
                   <button key={item.value} className={category === item.value ? 'selected' : ''} onClick={() => { setCategory(item.value); setBrand(products.find(product => product.category === item.value)?.brand || 'Acer'); }}>{item.label}</button>
                 ))}
               </nav>
@@ -808,6 +808,13 @@ function App() {
                 {selectedProduct.specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
               </div>
               <strong className="detail-price">{formatPrice(selectedProduct.price)}</strong>
+              {productVariants.length > 0 && <label className="product-variant-select">Вариант товара
+                <select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}>
+                  <option value="">Выберите вариант</option>
+                  {productVariants.map(variant=><option key={String(variant.id)} value={String(variant.id)}>{String(variant.name || variant.sku)} — {formatPrice(Number(variant.price_kopecks||0)/100)} · остаток {Number(variant.available_quantity||0)}</option>)}
+                </select>
+              </label>}
+
             </div>
             <div className="detail-bottom">
               <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
@@ -815,7 +822,7 @@ function App() {
                 <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand)}><Icon name="external" />Перейти к бренду {selectedProduct.brand}</button>
                 <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
                 <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
-                <button className="action-button dark-button" onClick={() => addToCart(selectedProduct.id)}><Icon name="cart" />Добавить в корзину</button>
+                <button className="action-button dark-button" disabled={cartBusy || (productVariants.length>0 && !selectedVariantId)} onClick={() => void addToCart(selectedProduct.id)}><Icon name="cart" />{cartBusy ? 'Добавляем…' : 'Добавить в корзину'}</button>
               </div>
             </div>
           </section>
@@ -836,15 +843,20 @@ function App() {
               <h1>Корзина</h1>
               <div className="cart-layout">
                 <div className="cart-products">
-                  {cart.map((id, index) => {
-                    const item = catalogProducts.find(product => String(product.id) === String(id));
+                  {serverCartLines.map((line, index) => {
+                    const item = catalogProducts.find(product => String(product.id) === String(line.product_id)) || {id:String(line.product_id),title:String(line.product_name || 'Товар'),brand:'',category:'',price:Number(line.price_kopecks || 0)/100,article:String(line.sku || ''),capacity:'—',voltage:'—',art:'cases',specs:[]};
                     return (
-                      <article className="cart-product" key={index}>
-                        <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
+                      <article className="cart-product" key={String(line.cart_line_id || index)}>
+                        <button className="cart-product-main" onClick={() => void chooseProduct(String(line.product_id))} aria-label={'Открыть товар: ' + item.title}>
                           <div className="cart-product-image"><ProductArt product={item} compact /></div>
-                          <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
+                          <div className="cart-product-info"><strong>{item.title}</strong><small>{line.sku || item.article} · {line.quantity} шт.</small><b>{formatPrice(Number(line.price_kopecks || 0)/100)}</b></div>
                         </button>
-                        <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
+                        <button className="remove-button" aria-label="Удалить товар" disabled={cartBusy} onClick={async () => {
+                          setCartBusy(true);
+                          try { const result=await apiRequest<{items:Array<Record<string,any>>}>('/cart/items/'+encodeURIComponent(String(line.cart_line_id)),{method:'DELETE'}); setServerCartLines(result.items); setCart(result.items.flatMap(row=>Array.from({length:Number(row.quantity)||0},()=>String(row.product_id)))); }
+                          catch(error){toast(error instanceof Error?error.message:'Не удалось удалить товар');}
+                          finally{setCartBusy(false);}
+                        }}><Icon name="close" /></button>
                       </article>
                     );
                   })}
@@ -941,11 +953,11 @@ function App() {
                   {serverCartCount === 0 && <p className="checkout-backend-notice">Товары из демонстрационного каталога пока не связаны с серверным складом. Заказ станет доступен после загрузки реальных товаров и остатков.</p>}
                   <h2 className="checkout-products-title">Товары:</h2>
                   <div className="checkout-products">
-                    {cart.map((id, index) => {
-                      const item = products.find(product => product.id === id) || products[0];
-                      return <div className="checkout-product" key={id + '-' + index}>
+                    {serverCartLines.map((line,index) => {
+                      const item=catalogProducts.find(product=>String(product.id)===String(line.product_id)) || {id:String(line.product_id),title:String(line.product_name||'Товар'),brand:'',category:'',price:Number(line.price_kopecks||0)/100,article:String(line.sku||''),capacity:'—',voltage:'—',art:'cases',specs:[]};
+                      return <div className="checkout-product" key={String(line.cart_line_id||index)}>
                         <div className="checkout-product-art"><ProductArt product={item} compact /></div>
-                        <div><strong>{formatPrice(item.price)}</strong><span>{item.title}</span></div>
+                        <div><strong>{formatPrice(Number(line.price_kopecks||0)*Number(line.quantity||0)/100)}</strong><span>{item.title} · {line.quantity} шт.</span></div>
                       </div>;
                     })}
                   </div>
@@ -1115,7 +1127,7 @@ function App() {
               <h1>Избранные</h1>
               <div className="favorites-products-grid">
                 {favorites.map(id => {
-                  const item = products.find(product => product.id === id);
+                  const item = catalogProducts.find(product => String(product.id) === String(id));
                   if (!item) return null;
                   return (
                     <button className="favorites-product-card" key={id} onClick={() => chooseProduct(id)} aria-label={`Открыть товар: ${item.title}`}>
@@ -1321,7 +1333,7 @@ function App() {
                 </>}
                 {accountTab==='favorites'&&<>
                   <div className="account-welcome"><b>Сохранённые товары</b><span>Товары, которые вы отметили в каталоге, чтобы вернуться к ним позже.</span></div>
-                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=products.find(p=>p.id===id)||products[0];return <article key={id}><div className="account-favorite-art"><ProductArt product={item} compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
+                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=catalogProducts.find(p=>String(p.id)===String(id));if(!item)return null;return <article key={id}><div className="account-favorite-art"><ProductArt product={item} compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
                 </>}
                 {accountTab==='addresses'&&<>
                   <div className="account-welcome"><b>Сохранённые адреса</b><span>Демонстрационные записи — здесь будут отображаться адреса пользователя.</span></div>
