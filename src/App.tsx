@@ -5,16 +5,7 @@ import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
 
-const categories = [
-  { title: 'Материнские платы', key: 'boards', mark: 'MB', tone: 'boards' },
-  { title: 'Клавиатуры', key: 'keyboards', mark: '⌨', tone: 'keyboards' },
-  { title: 'Вентиляторы и кулеры', key: 'cooling', mark: '◉', tone: 'cooling' },
-  { title: 'Шлейфы', key: 'cables', mark: '〰', tone: 'cables' },
-  { title: 'Корпусные детали', key: 'cases', mark: '▧', tone: 'cases' },
-  { title: 'Блоки питания', key: 'power', mark: 'ϟ', tone: 'power' },
-  { title: 'Экраны и матрицы', key: 'screens', mark: '▣', tone: 'screens' },
-  { title: 'Аккумуляторы', key: 'batteries', mark: '▰', tone: 'batteries' },
-];
+
 
 const homeCategoryAssets: Record<string, string> = {
   boards: '/assets/illustrations/illustrations/Иллюстрация_ материнские платы.png',
@@ -539,6 +530,12 @@ function App() {
     return list;
   }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
 
+  const homeCategories = useMemo(() => serverCategories.filter(item=>!item.parent_id).map(item=>{
+    const value=item.name.toLowerCase();
+    const key=value.includes('аккумулятор')?'batteries':value.includes('материн')?'boards':value.includes('клавиатур')?'keyboards':value.includes('вентилятор')||value.includes('кулер')?'cooling':value.includes('шлейф')?'cables':value.includes('питан')?'power':value.includes('экран')||value.includes('матриц')?'screens':'cases';
+    return {title:item.name,key,tone:key};
+  }),[serverCategories]);
+
   const categoryBrands = useMemo(() => {
     const brands = Array.from(new Set(catalogProducts.filter(item => item.category === category).map(item => item.brand)));
     if (category === 'Аккумуляторы') {
@@ -723,7 +720,7 @@ function App() {
           <section className="home-screen">
             <h1 className="visually-hidden">Запчасти и комплектующие для ноутбуков</h1>
             <div className="category-grid" aria-label="Категории товаров">
-              {categories.map(item => (
+              {homeCategories.map(item => (
                 <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
                   <span className="category-title">{item.title}</span>
                   <div className="category-art"><img src={homeCategoryAssets[item.key]} alt="" draggable={false} /></div>
