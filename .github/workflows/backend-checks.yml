@@ -36,9 +36,15 @@ jobs:
       - name: Smoke test deployed staging API
         shell: bash
         run: |
-          curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health | grep -q '"database":"ok"'
-          curl --fail --silent --show-error https://binote-api-staging.gopro13695.workers.dev/api/v1/catalog/categories | grep -q '"items":'
-          curl --fail --silent --show-error 'https://binote-api-staging.gopro13695.workers.dev/api/v1/products?limit=1' | grep -q '"items":'
+          HEALTH=$(curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health)
+          echo "Health response: $HEALTH"
+          echo "$HEALTH" | grep -q '"database":"ok"'
+          CATEGORIES=$(curl --fail --silent --show-error https://binote-api-staging.gopro13695.workers.dev/api/v1/catalog/categories)
+          echo "Categories response: $CATEGORIES"
+          echo "$CATEGORIES" | grep -q '"items":'
+          PRODUCTS=$(curl --fail --silent --show-error 'https://binote-api-staging.gopro13695.workers.dev/api/v1/products?limit=1')
+          echo "Products response: $PRODUCTS"
+          echo "$PRODUCTS" | grep -q '"items":'
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/cart)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/settings)" = "401"
           test "$(curl --silent --output /dev/null --write-out '%{http_code}' https://binote-api-staging.gopro13695.workers.dev/api/v1/admin/orders)" = "401"
