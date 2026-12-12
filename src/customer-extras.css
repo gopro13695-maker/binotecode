@@ -1030,3 +1030,9 @@
  .catalog-sidebar{border-right:0;border-bottom:2px solid #d8d8d8;padding-right:0;padding-bottom:16px;margin-bottom:16px;width:100%;box-sizing:border-box}
 }
 @media(min-width:851px){.mobile-account-button{display:none}}
+
+/* Keep registration actions compact on phone screens without changing desktop or login buttons. */
+@media(max-width:850px){
+ .register-auth-card .account-auth-submit{font-size:14px;line-height:1.2;padding:0 12px}
+ .register-auth-card .account-auth-footer button{font-size:12px;line-height:1.2;padding:0 8px}
+}
