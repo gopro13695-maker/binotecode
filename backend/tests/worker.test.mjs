@@ -6,7 +6,7 @@ const db = {
   prepare() {
     return {
       bind() { return this; },
-      async first() { return null; },
+      async first(sql) { return sql === "SELECT 1 AS ok" ? { ok: 1 } : null; },
       async all() { return { success: true, results: [] }; },
       async run() { return { success: true, meta: { changes: 1 } }; },
     };
