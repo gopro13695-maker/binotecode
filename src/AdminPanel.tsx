@@ -63,7 +63,6 @@ function Status({value}:{value:string}) {
 
 export default function AdminPanel({onExit, previewMode = false, accessToken = null}:{onExit:()=>void; previewMode?:boolean; accessToken?:string|null}) {
   const [authorized,setAuthorized]=useState(previewMode);
-  const [adminPermissions,setAdminPermissions]=useState<string[]>([]);
   const [catalogRows,setCatalogRows]=useState<Array<Record<string,any>>>([]);
   const [catalogCategories,setCatalogCategories]=useState<Array<Record<string,any>>>([]);
   const [catalogBrands,setCatalogBrands]=useState<Array<Record<string,any>>>([]);
@@ -109,7 +108,6 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     let active=true;
     apiRequest<{permissions:string[]}>('/auth/me').then(result=>{
       if(!active)return;
-      setAdminPermissions(result.permissions||[]);
       const allowed=(result.permissions||[]).some(code=>['products.create','products.update','inventory.view','inventory.receive'].includes(code));
       setAuthorized(allowed);
       if(!allowed)setKeyError('У этой учётной записи нет прав на управление каталогом и складом.');
