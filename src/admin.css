@@ -2,12 +2,12 @@
 .admin-gate,.admin-app{min-height:100vh;background:var(--admin-bg);color:var(--admin-text);font-family:'Mabry Pro','Manrope',Arial,sans-serif}
 .admin-gate{display:grid;place-items:center;position:relative;padding:24px}
 .admin-gate-card{width:min(600px,100%);min-height:560px;border:1px solid var(--admin-border);background:var(--admin-panel);border-radius:16px;padding:36px;display:flex;flex-direction:column;gap:22px}
-.admin-gate-card h1{font-size:42px;margin:0;font-weight:800;letter-spacing:-.04em}
+.admin-gate-card h1{font-size:42px;margin:0;font-weight: 700;letter-spacing:-.04em}
 .admin-gate-card p{color:#a0a0a0;margin:0;font-size:19px}
 .admin-gate-card label,.admin-modal label,.admin-settings-card label{display:flex;flex-direction:column;gap:8px;color:#a0a0a0;font-size:14px;font-weight:700}
 .admin-gate-card input,.admin-modal input,.admin-modal select{height:56px;background:#0a0a0a;border:1px solid #292929;border-radius:12px;padding:0 14px;color:#eee;font-size:17px}
 .admin-gate-card input::placeholder{color:#666}
-.admin-light-button,.admin-outline-button,.admin-danger-button{height:52px;padding:0 20px;border-radius:11px;font-size:15px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer}
+.admin-light-button,.admin-outline-button,.admin-danger-button{height:52px;padding:0 20px;border-radius:11px;font-size:15px;font-weight: 700;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer}
 .admin-light-button{border:1px solid #fff;background:#fff;color:#111}
 .admin-outline-button{border:1px solid #292929;background:#090909;color:#e5e5e5}
 .admin-danger-button{border:1px solid #552020;background:#200d0d;color:#ff6b6b}
@@ -17,13 +17,13 @@
 .admin-back{position:absolute;left:42px;bottom:40px;background:#101010;color:#ddd;border:1px solid #242424;border-radius:12px;padding:14px 22px;font-weight:700}
 .admin-app{position:relative;min-height:100vh;padding-top:100px}
 .admin-header{height:100px;position:fixed;top:0;left:0;right:0;z-index:20;background:#000;display:flex;align-items:center;justify-content:space-between;padding:0 30px;border-bottom:1px solid #171717}
-.admin-brand{background:transparent;border:0;color:#fff;font-size:62px;font-weight:800;letter-spacing:-.06em;white-space:nowrap;padding:0}
+.admin-brand{background:transparent;border:0;color:#fff;font-size:62px;font-weight: 700;letter-spacing:-.06em;white-space:nowrap;padding:0}
 .admin-header-actions{display:flex;align-items:center;gap:20px}
-.admin-top-pill,.admin-top-icon{height:76px;border:2px solid #ddd;border-radius:50px;background:#000;color:#fff;font-weight:800}
+.admin-top-pill,.admin-top-icon{height:76px;border:2px solid #ddd;border-radius:50px;background:#000;color:#fff;font-weight: 700}
 .admin-top-pill{padding:0 24px;font-size:24px}
 .admin-top-icon{width:76px;font-size:38px;display:grid;place-items:center}
 .admin-sidebar{position:fixed;top:100px;bottom:0;left:0;width:320px;background:#050505;border-right:1px solid #1f1f1f;padding:12px;display:flex;flex-direction:column;gap:4px;z-index:10}
-.admin-sidebar button{height:64px;border:0;background:transparent;color:#aaa;text-align:left;padding:0 22px;border-radius:12px;font-size:22px;font-weight:800}
+.admin-sidebar button{height:64px;border:0;background:transparent;color:#aaa;text-align:left;padding:0 22px;border-radius:12px;font-size:22px;font-weight: 700}
 .admin-sidebar button.selected{background:#222;color:#fff}
 .admin-content{margin-left:320px;min-height:calc(100vh - 100px);padding:30px 30px 80px;max-width:1800px}
 .admin-content h1{font-size:54px;line-height:1;margin:0 0 7px;letter-spacing:-.05em}
@@ -48,7 +48,7 @@
 .admin-primary-cell{display:flex;flex-direction:column;gap:5px;min-width:0}
 .admin-primary-cell b{color:#fff;font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .admin-primary-cell small,.admin-table-row small{color:#888;font-size:15px}
-.admin-status{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 17px;border-radius:30px;font-size:15px;font-weight:800;white-space:nowrap}
+.admin-status{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 17px;border-radius:30px;font-size:15px;font-weight: 700;white-space:nowrap}
 .admin-status.success{background:#102a1a;color:#20c463}
 .admin-status.warning{background:#2b1d0d;color:#ffb44d}
 .admin-status.info{background:#10253b;color:#58aaff}
@@ -75,7 +75,7 @@
 .admin-kpis>div{background:#050505;border:1px solid #242424;border-radius:15px;min-height:140px;padding:18px;display:flex;flex-direction:column;gap:4px}
 .admin-kpis small{color:#999;font-size:17px;font-weight:700}
 .admin-kpis b{font-size:38px}
-.admin-kpis em{font-size:15px;font-style:normal;color:#19c66a;font-weight:800}
+.admin-kpis em{font-size:15px;font-style:normal;color:#19c66a;font-weight: 700}
 .admin-kpis .muted-em{color:#888}
 .admin-chart-panel{background:#050505;border:1px solid #242424;border-radius:17px;padding:20px;margin-top:18px;min-height:310px;overflow:hidden}
 .admin-panel-title{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:18px}
@@ -122,7 +122,7 @@
 .admin-modal p{color:#999;margin:0}
 .admin-modal .admin-light-button{margin-top:10px}
 .admin-modal-close{position:absolute;right:14px;top:14px;width:34px;height:34px;border:1px solid #333;border-radius:50%;background:#111;color:#fff;font-size:24px}
-.generated-key{background:#111;border:1px dashed #555;border-radius:12px;padding:20px;text-align:center;font-size:24px;font-weight:800;color:#20c463}
+.generated-key{background:#111;border:1px dashed #555;border-radius:12px;padding:20px;text-align:center;font-size:24px;font-weight: 700;color:#20c463}
 @media(max-width:1300px){.admin-sidebar{width:240px}.admin-content{margin-left:240px;padding:24px}.admin-brand{font-size:44px}.admin-table-row{font-size:14px;gap:9px;padding:10px}.admin-primary-cell b{font-size:17px}.admin-primary-cell small,.admin-table-row small{font-size:12px}.admin-dashboard-card{height:300px}.admin-dashboard-card strong{font-size:38px}.admin-note-card{height:300px}.admin-note-card strong{font-size:30px}.admin-generator-fields{grid-template-columns:1fr 1fr}.admin-dashboard-grid{gap:20px}}
 @media(max-width:850px){.admin-header{height:76px;padding:0 16px}.admin-app{padding-top:76px}.admin-brand{font-size:30px}.admin-top-pill{font-size:13px;height:44px;padding:0 12px}.admin-top-icon{height:44px;width:44px;font-size:24px}.admin-header-actions{gap:6px}.admin-sidebar{top:76px;width:100%;height:auto;bottom:auto;position:sticky;display:flex;flex-direction:row;overflow-x:auto;padding:8px;gap:5px}.admin-sidebar button{height:42px;flex:none;padding:0 14px;font-size:13px}.admin-content{margin-left:0;padding:20px 14px 60px}.admin-content h1{font-size:34px}.admin-heading p{font-size:13px}.admin-heading{align-items:flex-start}.admin-heading .admin-light-button,.admin-heading .admin-outline-button{height:42px;font-size:12px;padding:0 10px}.admin-dashboard-grid{grid-template-columns:1fr 1fr;gap:10px}.admin-dashboard-card{height:190px;padding:12px}.admin-dashboard-card>b{font-size:14px}.admin-dashboard-card strong{font-size:24px;left:12px;bottom:14px}.admin-dashboard-card small{font-size:11px;right:12px;bottom:14px}.admin-note-card{height:190px;grid-column:auto;padding:14px}.admin-note-card strong{font-size:19px}.admin-note-card small{font-size:11px}.admin-toolbar{gap:8px}.admin-toolbar input{height:44px;font-size:13px;width:100%}.admin-filters{overflow-x:auto;flex-wrap:nowrap;max-width:100%}.admin-filters button{height:40px;padding:0 12px;font-size:12px;white-space:nowrap}.admin-table{overflow-x:auto;display:block}.admin-table-head,.admin-table-row{min-width:900px}.admin-table-head{font-size:12px;min-height:40px}.admin-table-row{min-height:72px;margin-bottom:7px}.admin-kpis{grid-template-columns:1fr 1fr;gap:8px}.admin-kpis>div{min-height:95px;padding:12px}.admin-kpis b{font-size:25px}.admin-chart-row,.admin-settings-grid,.profile-grid{grid-template-columns:1fr}.admin-chart-panel{padding:12px;min-height:220px}.admin-line-chart{height:140px}.admin-form-grid{grid-template-columns:1fr}.admin-generator-fields{grid-template-columns:1fr 1fr}.admin-key-generator>div:first-child{flex-direction:column}.admin-gate-card{min-height:0;padding:24px}.admin-gate-card h1{font-size:28px}.admin-back{left:18px;bottom:18px}.admin-status{font-size:12px;min-height:30px}}
 
@@ -141,7 +141,7 @@
   background: #2a210b;
   color: #f3d58b;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   text-align: center;
   box-shadow: 0 8px 26px #0008;
 }
