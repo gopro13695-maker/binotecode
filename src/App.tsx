@@ -307,6 +307,9 @@ function App() {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'sbp'>('cash');
   const [orderNumber, setOrderNumber] = useState('');
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | 'processing' | 'transit' | 'received'>('all');
+  const [editingAddressId, setEditingAddressId] = useState<number | null>(null);
+  const [editAddressDraft, setEditAddressDraft] = useState('');
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authCode, setAuthCode] = useState('');
@@ -342,7 +345,12 @@ function App() {
       setPageState(nextPage);
       const nextCategory = url.searchParams.get('category');
       const nextBrand = url.searchParams.get('brand');
-      if (nextCategory) setCategory(nextCategory);
+      if (nextCategory) {
+        setCategory(nextCategory);
+        setCapacityFilter('Любая ёмкость');
+        setVoltageFilter('Любое напряжение');
+        setShowFilters(false);
+      }
       if (nextBrand) setBrand(nextBrand);
       if (url.pathname === '/search') setQuery(url.searchParams.get('q') || '');
       const nextTab = url.searchParams.get('tab') as AccountTab | null;
@@ -377,10 +385,12 @@ function App() {
       (page === 'search' || (item.category === category && item.brand === brand)) &&
       (item.title + ' ' + item.article + ' ' + item.brand + ' ' + item.category).toLowerCase().includes(query.trim().toLowerCase())
     );
-    if (capacityFilter === 'До 3000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) < 3000);
-    if (capacityFilter === '3000–4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) >= 3000 && Number.parseInt(item.capacity, 10) <= 4000);
-    if (capacityFilter === 'От 4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) > 4000);
-    if (voltageFilter !== 'Любое напряжение') list = list.filter(item => item.voltage === voltageFilter);
+    if (page === 'products' && category === 'Аккумуляторы') {
+      if (capacityFilter === 'До 3000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) < 3000);
+      if (capacityFilter === '3000–4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) >= 3000 && Number.parseInt(item.capacity, 10) <= 4000);
+      if (capacityFilter === 'От 4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) > 4000);
+      if (voltageFilter !== 'Любое напряжение') list = list.filter(item => item.voltage === voltageFilter);
+    }
     if (sort === 'price') list = [...list].sort((a, b) => a.price - b.price);
     if (sort === 'alphabet') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
     return list;
@@ -480,7 +490,7 @@ function App() {
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
-          <button className="header-icon" aria-label="Административная панель" title="Административная панель" onClick={() => setPage('admin')}><Icon name="settings" /></button>
+          <button className="header-icon" aria-label="Настройки" title="Настройки" onClick={() => setSiteMenuOpen(true)}><Icon name="settings" /></button>
           <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
         </div>
       </header>}
@@ -509,7 +519,7 @@ function App() {
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {catalogCategories.map(item => (
-                  <button key={item.value} className={category === item.value ? 'selected' : ''} onClick={() => { setCategory(item.value); setBrand(products.find(product => product.category === item.value)?.brand || 'Acer'); }}>{item.label}</button>
+                  <button key={item.value} className={category === item.value ? 'selected' : ''} onClick={() => { setCategory(item.value); setBrand(products.find(product => product.category === item.value)?.brand || 'Acer'); setCapacityFilter('Любая ёмкость'); setVoltageFilter('Любое напряжение'); setShowFilters(false); }}>{item.label}</button>
                 ))}
               </nav>
               <div className="catalog-brands">
@@ -556,12 +566,14 @@ function App() {
                 <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина{totalUnits > 0 && <b className="counter">{totalUnits}</b>}</button>
               </div>
               <div className="filter-actions">
-                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="battery" />Ёмкость</button>
-                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="voltage" />Выходное напряжение</button>
+                {category === 'Аккумуляторы' && <>
+                  <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="battery" />Ёмкость</button>
+                  <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="voltage" />Выходное напряжение</button>
+                </>}
               </div>
               <button className="mobile-filter-trigger" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
             </div>
-            {showFilters && (
+            {showFilters && category === 'Аккумуляторы' && (
               <div className="filter-popover">
                 <button className="popover-close" onClick={() => setShowFilters(false)} aria-label="Закрыть"><Icon name="close" /></button>
                 <label>Ёмкость<select value={capacityFilter} onChange={event => setCapacityFilter(event.target.value)}><option>Любая ёмкость</option><option>До 3000 mAh</option><option>3000–4000 mAh</option><option>От 4000 mAh</option></select></label>
@@ -756,7 +768,10 @@ function App() {
               <label>Почта<input type="email" value={checkoutData.email} onChange={e=>setCheckoutData(current=>({...current,email:e.target.value}))} placeholder="example@mail.com"/></label>
               <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="От 8 до 20 символов"/></label>
               <label>Имя Фамилия<input value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Для получения заказа"/></label>
-              <label className="auth-consent"><input type="checkbox" checked={authConsent} onChange={e=>setAuthConsent(e.target.checked)}/>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</label>
+              <label className="auth-consent">
+                <input type="checkbox" checked={authConsent} onChange={e=>setAuthConsent(e.target.checked)}/>
+                <span className="auth-consent-text">Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</span>
+              </label>
               <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')||authPassword.length<8||!authName.trim()||!authConsent){toast('Заполните поля и подтвердите согласие');return;}setPage('login-code');}}>Зарегистрироваться</button>
               <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад ко входу</button>
             </div>
@@ -1010,7 +1025,11 @@ function App() {
                 </>}
                 {accountTab==='orders'&&<>
                   <div className="account-welcome"><b>История заказов</b><span>Все покупки и их статусы в одном месте.</span></div>
-                  {[{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
+                  <div className="account-order-filters" role="group" aria-label="Фильтры заказов">
+                    {([{id:'all',label:'Все'},{id:'processing',label:'В обработке'},{id:'transit',label:'В пути'},{id:'received',label:'Получены'}] as {id:'all'|'processing'|'transit'|'received';label:string}[]).map(filter=><button key={filter.id} className={orderStatusFilter===filter.id?'active':''} onClick={()=>setOrderStatusFilter(filter.id)}>{filter.label}</button>)}
+                  </div>
+                  {[{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].filter(o=>orderStatusFilter==='all'||(orderStatusFilter==='processing'&&o.status==='В обработке')||(orderStatusFilter==='transit'&&o.status==='В пути')||(orderStatusFilter==='received'&&o.status==='Получен')).map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
+                  {orderStatusFilter==='processing'&&<p className="account-empty">Заказов в обработке пока нет.</p>}
                 </>}
                 {accountTab==='tracking'&&<>
                   <div className="account-welcome tracking-banner"><b>Заказ №10482</b><span>Аккумулятор для Acer Aspire 5 · 1 шт. · 5 490 ₽</span><StatusChip status="В пути"/></div>
@@ -1026,10 +1045,18 @@ function App() {
                   {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=products.find(p=>p.id===id)||products[0];return <article key={id}><div className="account-favorite-art"><ProductArt product={item} compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
                 </>}
                 {accountTab==='addresses'&&<>
-                  <div className="account-welcome"><b>Сохранённые адреса</b><span>Демонстрационные записи — здесь будут отображаться адреса пользователя.</span></div>
+                  <div className="account-welcome"><b>Сохранённые адреса</b><span>Управляйте адресами доставки и выбирайте основной для будущих заказов.</span></div>
                   <div className="account-address-toolbar"><span>Выберите адрес при оформлении заказа.</span><button onClick={()=>setShowAddressForm(v=>!v)}>Добавить адрес</button></div>
                   {showAddressForm&&<div className="address-add-form"><input value={addressDraft} onChange={e=>setAddressDraft(e.target.value)} placeholder="Новый адрес доставки"/><button onClick={()=>{if(addressDraft.trim()){setSavedAddresses(old=>[...old,{id:Math.max(0,...old.map(a=>a.id))+1,title:'Новый адрес',recipient:profileData.firstName+' '+profileData.lastName,phone:profileData.phone,address:addressDraft,postal:'',primary:false}]);setAddressDraft('');setShowAddressForm(false);}}}>Сохранить адрес</button></div>}
-                  {savedAddresses.map(a=><article className="account-address-card" key={a.id}><div><b>{a.title}</b>{a.primary&&<em>По умолчанию</em>}</div><button onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button><button onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button><p>Получатель: {a.recipient}</p><p>Телефон: {a.phone}</p><strong>{a.address}</strong><small>Индекс: {a.postal}</small></article>)}
+                  {savedAddresses.map(a=><article className="account-address-card" key={a.id}>
+                    <div><b>{a.title}</b>{a.primary&&<em>По умолчанию</em>}</div>
+                    <button onClick={()=>{setEditingAddressId(a.id);setEditAddressDraft(a.address);}}>Изменить</button>
+                    {!a.primary&&<button onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button>}
+                    <button onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button>
+                    <p>Получатель: {a.recipient}</p><p>Телефон: {a.phone}</p>
+                    {editingAddressId===a.id?<div className="address-edit-row"><input value={editAddressDraft} onChange={e=>setEditAddressDraft(e.target.value)} aria-label="Адрес доставки"/><button onClick={()=>{if(editAddressDraft.trim()){setSavedAddresses(old=>old.map(x=>x.id===a.id?{...x,address:editAddressDraft.trim()}:x));setEditingAddressId(null);setEditAddressDraft('');}}}>Сохранить</button><button onClick={()=>{setEditingAddressId(null);setEditAddressDraft('');}}>Отмена</button></div>:<strong>{a.address}</strong>}
+                    <small>Индекс: {a.postal}</small>
+                  </article>)}
                 </>}
                 {accountTab==='security'&&<>
                   <div className="account-welcome"><b>Безопасность аккаунта</b><span>Управляйте паролем, который используется для входа в Binote.</span></div>
@@ -1066,8 +1093,7 @@ function App() {
             <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
             <p className="eyebrow">ИНФОРМАЦИЯ И ПОМОЩЬ</p><h2>Разделы сайта</h2>
             {[{label:'Контакты',page:'contacts' as Page},{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
-            <button onClick={()=>{setSiteMenuOpen(false);setPage('admin-preview');}}>Посмотреть админ-панель (демо)</button>
-            <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
+              <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
           </div>
         </div>
       )}
