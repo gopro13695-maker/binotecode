@@ -1,0 +1,635 @@
+// backend/src/index.ts
+var HttpError = class extends Error {
+  status;
+  code;
+  fields;
+  constructor(status, code, message, fields) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+  }
+};
+var API_PREFIX = "/api/v1";
+var SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1e3;
+var PBKDF2_ITERATIONS = 31e4;
+var JSON_HEADERS = {
+  "Content-Type": "application/json; charset=utf-8",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer"
+};
+var json = (data, status = 200, headers = {}) => {
+  const merged = new Headers(JSON_HEADERS);
+  new Headers(headers).forEach((value, key) => merged.set(key, value));
+  return new Response(JSON.stringify(data), { status, headers: merged });
+};
+var now = () => Date.now();
+var id = () => crypto.randomUUID();
+var asString = (value) => typeof value === "string" ? value.trim() : "";
+var isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+var b64 = (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
+var unb64 = (value) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+var hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+var randomToken = (size = 32) => {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return b64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+};
+async function sha256(value) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+async function passwordHash(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PBKDF2_ITERATIONS }, key, 256);
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${b64(salt)}$${b64(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password, stored) {
+  const [algorithm, iterationsText, saltText, expectedText] = stored.split("$");
+  if (algorithm !== "pbkdf2" || !iterationsText || !saltText || !expectedText) return false;
+  const iterations = Number(iterationsText);
+  if (!Number.isInteger(iterations) || iterations < 1e5 || iterations > 1e6) return false;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(saltText), iterations }, key, 256);
+  const actual = new Uint8Array(bits), expected = unb64(expectedText);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+async function bodyJson(request) {
+  const type = request.headers.get("Content-Type") ?? "";
+  if (!type.toLowerCase().includes("application/json")) throw new HttpError(415, "UNSUPPORTED_MEDIA_TYPE", "\u041E\u0436\u0438\u0434\u0430\u0435\u0442\u0441\u044F JSON");
+  let value;
+  try {
+    value = await request.json();
+  } catch {
+    throw new HttpError(400, "INVALID_JSON", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 JSON");
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "INVALID_BODY", "\u0422\u0435\u043B\u043E \u0437\u0430\u043F\u0440\u043E\u0441\u0430 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043E\u0431\u044A\u0435\u043A\u0442\u043E\u043C");
+  return value;
+}
+async function all(db, sql, ...args) {
+  const result = await db.prepare(sql).bind(...args).all();
+  if (!result.success) throw new Error("Database query failed");
+  return result.results ?? [];
+}
+async function first(db, sql, ...args) {
+  return db.prepare(sql).bind(...args).first();
+}
+async function run(db, sql, ...args) {
+  const result = await db.prepare(sql).bind(...args).run();
+  if (!result.success) throw new Error("Database command failed");
+  return result;
+}
+async function audit(ctx, action, entityType, entityId, after) {
+  await run(
+    ctx.env.DB,
+    "INSERT INTO audit_logs (id, actor_user_id, action, entity_type, entity_id, after_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    id(),
+    ctx.user?.id ?? null,
+    action,
+    entityType,
+    entityId,
+    after === void 0 ? null : JSON.stringify(after),
+    now()
+  );
+}
+function allowedOrigins(env) {
+  return new Set((env.CORS_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean));
+}
+function withCors(response, origin, env) {
+  const headers = new Headers(response.headers);
+  headers.append("Vary", "Origin");
+  if (origin && allowedOrigins(env).has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, Idempotency-Key, X-Request-Id");
+    headers.set("Access-Control-Max-Age", "600");
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+async function authenticate(ctx) {
+  const header = ctx.request.headers.get("Authorization") ?? "";
+  const match = /^Bearer\s+([A-Za-z0-9_-]{32,})$/i.exec(header);
+  if (!match) throw new HttpError(401, "UNAUTHORIZED", "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u0430\u0432\u0442\u043E\u0440\u0438\u0437\u0430\u0446\u0438\u044F");
+  const tokenHash = await sha256(match[1]);
+  const user = await first(
+    ctx.env.DB,
+    `SELECT u.id, u.email, u.full_name, u.status
+     FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.id_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`,
+    tokenHash,
+    now()
+  );
+  if (!user) throw new HttpError(401, "INVALID_SESSION", "\u0421\u0435\u0441\u0441\u0438\u044F \u043D\u0435\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430 \u0438\u043B\u0438 \u0438\u0441\u0442\u0435\u043A\u043B\u0430");
+  ctx.user = user;
+  const rows = await all(
+    ctx.env.DB,
+    `SELECT DISTINCT p.code FROM user_roles ur
+     JOIN roles r ON r.id = ur.role_id
+     JOIN role_permissions rp ON rp.role_id = r.id
+     JOIN permissions p ON p.id = rp.permission_id
+     WHERE ur.user_id = ? AND (r.code <> 'super_admin' OR r.is_system = 1)`,
+    user.id
+  );
+  ctx.permissions = new Set(rows.map((row) => row.code));
+  const superAdmin = await first(
+    ctx.env.DB,
+    "SELECT 1 AS ok FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE ur.user_id=? AND r.code='super_admin' AND r.is_system=1 LIMIT 1",
+    user.id
+  );
+  if (superAdmin) ctx.permissions.add("*");
+  await run(ctx.env.DB, "UPDATE sessions SET last_seen_at=? WHERE id_hash=?", now(), tokenHash);
+}
+function requirePermission(ctx, permission) {
+  if (!ctx.permissions?.has("*") && !ctx.permissions?.has(permission)) throw new HttpError(403, "FORBIDDEN", "\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043E\u0447\u043D\u043E \u043F\u0440\u0430\u0432");
+}
+async function requireCategoryPermission(ctx, categoryId, permission) {
+  if (!categoryId || ctx.permissions?.has("*")) return requirePermission(ctx, permission);
+  const rules = await all(
+    ctx.env.DB,
+    `SELECT cp.effect FROM category_permissions cp
+     JOIN user_roles ur ON ur.role_id=cp.role_id
+     JOIN permissions p ON p.id=cp.permission_id
+     WHERE ur.user_id=? AND cp.category_id=? AND p.code=?`,
+    ctx.user.id,
+    categoryId,
+    permission
+  );
+  if (rules.some((rule) => rule.effect === "deny")) throw new HttpError(403, "CATEGORY_FORBIDDEN", "\u0414\u043E\u0441\u0442\u0443\u043F \u043A \u044D\u0442\u043E\u0439 \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0438 \u0437\u0430\u043F\u0440\u0435\u0449\u0451\u043D");
+  if (rules.some((rule) => rule.effect === "allow")) return;
+  requirePermission(ctx, permission);
+}
+async function createSession(ctx, userId) {
+  const token = randomToken(32), timestamp = now();
+  await run(
+    ctx.env.DB,
+    "INSERT INTO sessions (id_hash,user_id,expires_at,created_at,last_seen_at) VALUES (?,?,?,?,?)",
+    await sha256(token),
+    userId,
+    timestamp + SESSION_TTL_MS,
+    timestamp,
+    timestamp
+  );
+  return token;
+}
+async function register(ctx) {
+  const body = await bodyJson(ctx.request);
+  const email = asString(body.email).toLowerCase();
+  const fullName = asString(body.fullName);
+  const password = typeof body.password === "string" ? body.password : "";
+  const fields = {};
+  if (!isEmail(email)) fields.email = "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 email";
+  if (fullName.length < 2 || fullName.length > 120) fields.fullName = "\u0418\u043C\u044F \u0434\u043E\u043B\u0436\u043D\u043E \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043E\u0442 2 \u0434\u043E 120 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432";
+  if (password.length < 12 || password.length > 128) fields.password = "\u041F\u0430\u0440\u043E\u043B\u044C \u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043E\u0442 12 \u0434\u043E 128 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432";
+  if (Object.keys(fields).length) throw new HttpError(422, "VALIDATION_ERROR", "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0432\u0432\u0435\u0434\u0451\u043D\u043D\u044B\u0435 \u0434\u0430\u043D\u043D\u044B\u0435", fields);
+  const existing = await first(ctx.env.DB, "SELECT id FROM users WHERE email_normalized=?", email);
+  if (existing) throw new HttpError(409, "EMAIL_ALREADY_EXISTS", "\u0410\u043A\u043A\u0430\u0443\u043D\u0442 \u0441 \u0442\u0430\u043A\u0438\u043C email \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442", { email: "Email \u0443\u0436\u0435 \u0437\u0430\u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0438\u0440\u043E\u0432\u0430\u043D" });
+  const userId = id(), timestamp = now(), hash = await passwordHash(password);
+  try {
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("INSERT INTO users (id,email,email_normalized,full_name,status,created_at,updated_at) VALUES (?,?,?,?, 'active',?,?)").bind(userId, email, email, fullName, timestamp, timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_credentials (user_id,password_hash,password_changed_at) VALUES (?,?,?)").bind(userId, hash, timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_preferences (user_id,updated_at) VALUES (?,?)").bind(userId, timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_roles (user_id,role_id,created_at) SELECT ?,id,? FROM roles WHERE code='customer'").bind(userId, timestamp)
+    ]);
+  } catch {
+    throw new HttpError(409, "REGISTRATION_CONFLICT", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0437\u0434\u0430\u0442\u044C \u0430\u043A\u043A\u0430\u0443\u043D\u0442. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 email \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0443");
+  }
+  const token = await createSession(ctx, userId);
+  return json({ user: { id: userId, email, fullName }, accessToken: token, tokenType: "Bearer", expiresIn: SESSION_TTL_MS / 1e3 }, 201);
+}
+async function login(ctx) {
+  const body = await bodyJson(ctx.request);
+  const email = asString(body.email).toLowerCase();
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!isEmail(email) || !password) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 email \u0438 \u043F\u0430\u0440\u043E\u043B\u044C", { email: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 email" });
+  const row = await first(
+    ctx.env.DB,
+    "SELECT u.id,u.email,u.full_name,u.status,c.password_hash FROM users u JOIN user_credentials c ON c.user_id=u.id WHERE u.email_normalized=?",
+    email
+  );
+  if (!row || row.status !== "active" || !await verifyPassword(password, row.password_hash)) throw new HttpError(401, "INVALID_CREDENTIALS", "\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 email \u0438\u043B\u0438 \u043F\u0430\u0440\u043E\u043B\u044C");
+  const token = await createSession(ctx, row.id);
+  return json({ user: { id: row.id, email: row.email, fullName: row.full_name }, accessToken: token, tokenType: "Bearer", expiresIn: SESSION_TTL_MS / 1e3 });
+}
+async function me(ctx) {
+  if (!ctx.user) await authenticate(ctx);
+  return json({ user: { id: ctx.user.id, email: ctx.user.email, fullName: ctx.user.full_name }, permissions: Array.from(ctx.permissions ?? []) });
+}
+async function logout(ctx) {
+  await authenticate(ctx);
+  const token = /^Bearer\s+(.+)$/i.exec(ctx.request.headers.get("Authorization") ?? "")?.[1] ?? "";
+  await run(ctx.env.DB, "UPDATE sessions SET revoked_at=? WHERE id_hash=? AND revoked_at IS NULL", now(), await sha256(token));
+  return json({ success: true });
+}
+async function categories(ctx) {
+  const rows = await all(
+    ctx.env.DB,
+    "SELECT id,parent_id,name,slug,description,image_key,sort_order,is_custom FROM categories WHERE is_active=1 ORDER BY sort_order,name"
+  );
+  return json({ items: rows });
+}
+async function brands(ctx) {
+  const rows = await all(ctx.env.DB, "SELECT id,name,slug,logo_key FROM brands WHERE is_active=1 ORDER BY name");
+  return json({ items: rows });
+}
+function intParam(value, fallback, min, max) {
+  const parsed = value === null ? fallback : Number(value);
+  return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
+}
+async function products(ctx) {
+  const url = new URL(ctx.request.url);
+  const page = intParam(url.searchParams.get("page"), 1, 1, 1e5), limit = intParam(url.searchParams.get("limit"), 24, 1, 100);
+  const clauses = ["p.status='active'"], args = [];
+  const q = asString(url.searchParams.get("q"));
+  if (q) {
+    clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ?)");
+    args.push(`%${q.slice(0, 100)}%`, `%${q.slice(0, 100)}%`, `%${q.slice(0, 100)}%`);
+  }
+  const category = url.searchParams.get("category");
+  if (category) {
+    clauses.push("(p.category_id=? OR p.category_id IN (SELECT id FROM categories WHERE parent_id=? AND is_active=1))");
+    args.push(category, category);
+  }
+  const brand = url.searchParams.get("brand");
+  if (brand) {
+    clauses.push("p.brand_id=?");
+    args.push(brand);
+  }
+  const min = url.searchParams.get("minPrice");
+  if (min !== null && /^\d+$/.test(min)) {
+    clauses.push("p.price_kopecks>=?");
+    args.push(Number(min));
+  }
+  const max = url.searchParams.get("maxPrice");
+  if (max !== null && /^\d+$/.test(max)) {
+    clauses.push("p.price_kopecks<=?");
+    args.push(Number(max));
+  }
+  const sort = url.searchParams.get("sort");
+  const order = sort === "price_asc" ? "p.price_kopecks ASC" : sort === "price_desc" ? "p.price_kopecks DESC" : sort === "name" ? "p.name COLLATE NOCASE ASC" : "p.created_at DESC";
+  const where = clauses.join(" AND ");
+  const count = await first(ctx.env.DB, `SELECT COUNT(*) AS total FROM products p WHERE ${where}`, ...args);
+  const items = await all(
+    ctx.env.DB,
+    `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
+      (SELECT object_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_key,
+      CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
+        THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
+        ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
+     FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
+     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ...args,
+    limit,
+    (page - 1) * limit
+  );
+  return json({ items, page, limit, total: count?.total ?? 0, pages: Math.ceil((count?.total ?? 0) / limit) });
+}
+async function productDetail(ctx, productKey) {
+  const product = await first(
+    ctx.env.DB,
+    `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,p.price_kopecks,p.old_price_kopecks,p.is_featured
+     FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
+     WHERE p.status='active' AND (p.id=? OR p.slug=?)`,
+    productKey,
+    productKey
+  );
+  if (!product) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const [images, attributes, variants, legacyStock] = await Promise.all([
+    all(ctx.env.DB, "SELECT id,object_key,alt,sort_order,is_primary FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order", product.id),
+    all(ctx.env.DB, "SELECT id,name,value,unit,sort_order FROM product_attributes WHERE product_id=? ORDER BY sort_order,name", product.id),
+    all(
+      ctx.env.DB,
+      `SELECT v.id,v.sku,v.barcode,v.name,v.attributes_json,v.price_kopecks,v.old_price_kopecks,v.status,
+        COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0) AS available_quantity
+       FROM product_variants v WHERE v.product_id=? AND v.status='active' ORDER BY v.sort_order,v.name`,
+      product.id
+    ),
+    first(ctx.env.DB, "SELECT COALESCE(SUM(i.quantity_on_hand-i.quantity_reserved),0) AS available_quantity FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1", product.id)
+  ]);
+  const availableQuantity = variants.length ? variants.reduce((sum, v) => sum + Number(v.available_quantity ?? 0), 0) : legacyStock?.available_quantity ?? 0;
+  return json({ product, images, attributes, variants, availableQuantity });
+}
+async function requireAdmin(ctx, permission) {
+  await authenticate(ctx);
+  requirePermission(ctx, permission);
+}
+async function adminCreateProduct(ctx) {
+  await requireAdmin(ctx, "products.create");
+  const body = await bodyJson(ctx.request);
+  const name = asString(body.name), sku = asString(body.sku).toUpperCase(), slug = asString(body.slug).toLowerCase();
+  const price = Number(body.priceKopecks), description = asString(body.description), categoryId = asString(body.categoryId) || null, brandId = asString(body.brandId) || null;
+  const fields = {};
+  if (name.length < 2 || name.length > 240) fields.name = "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043E\u0442 2 \u0434\u043E 240 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432";
+  if (!/^[A-Z0-9._-]{2,64}$/.test(sku)) fields.sku = "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0430\u0440\u0442\u0438\u043A\u0443\u043B";
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) fields.slug = "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 slug";
+  if (!Number.isSafeInteger(price) || price < 0) fields.priceKopecks = "\u0426\u0435\u043D\u0430 \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u0446\u0435\u043B\u044B\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u043A\u043E\u043F\u0435\u0435\u043A";
+  if (Object.keys(fields).length) throw new HttpError(422, "VALIDATION_ERROR", "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0442\u043E\u0432\u0430\u0440", fields);
+  await requireCategoryPermission(ctx, categoryId, "products.create");
+  const productId = id(), timestamp = now();
+  try {
+    await run(
+      ctx.env.DB,
+      "INSERT INTO products (id,sku,name,slug,description,brand_id,category_id,price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      productId,
+      sku,
+      name,
+      slug,
+      description,
+      brandId,
+      categoryId,
+      price,
+      body.status === "active" ? "active" : "draft",
+      timestamp,
+      timestamp
+    );
+  } catch {
+    throw new HttpError(409, "PRODUCT_CONFLICT", "\u0410\u0440\u0442\u0438\u043A\u0443\u043B, slug \u0438\u043B\u0438 \u0441\u0432\u044F\u0437\u0430\u043D\u043D\u0430\u044F \u0441\u0443\u0449\u043D\u043E\u0441\u0442\u044C \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0442");
+  }
+  await audit(ctx, "products.create", "product", productId, { sku, name, price_kopecks: price });
+  return json({ id: productId, sku, name, slug, priceKopecks: price, status: body.status === "active" ? "active" : "draft" }, 201);
+}
+async function adminCreateVariant(ctx, productId) {
+  await requireAdmin(ctx, "products.update");
+  const body = await bodyJson(ctx.request);
+  const product = await first(ctx.env.DB, "SELECT id,category_id FROM products WHERE id=?", productId);
+  if (!product) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  await requireCategoryPermission(ctx, product.category_id, "products.update");
+  const sku = asString(body.sku).toUpperCase(), name = asString(body.name), barcode = asString(body.barcode) || null;
+  const price = body.priceKopecks;
+  if (!/^[A-Z0-9._-]{2,64}$/.test(sku) || typeof price !== "number" || !Number.isSafeInteger(price) || price < 0 || name.length > 120)
+    throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0435 SKU, \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0446\u0435\u043D\u0443 \u0432 \u043A\u043E\u043F\u0435\u0439\u043A\u0430\u0445");
+  const attributes = body.attributes && typeof body.attributes === "object" && !Array.isArray(body.attributes) ? body.attributes : {};
+  const variantId = id(), timestamp = now();
+  try {
+    await run(
+      ctx.env.DB,
+      "INSERT INTO product_variants (id,product_id,sku,barcode,name,attributes_json,price_kopecks,old_price_kopecks,status,sort_order,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+      variantId,
+      productId,
+      sku,
+      barcode,
+      name,
+      JSON.stringify(attributes),
+      price,
+      typeof body.oldPriceKopecks === "number" && Number.isSafeInteger(body.oldPriceKopecks) && body.oldPriceKopecks >= 0 ? body.oldPriceKopecks : null,
+      body.status === "archived" ? "archived" : "active",
+      typeof body.sortOrder === "number" && Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
+      timestamp,
+      timestamp
+    );
+  } catch {
+    throw new HttpError(409, "VARIANT_CONFLICT", "\u0422\u0430\u043A\u043E\u0439 SKU \u0438\u043B\u0438 \u0448\u0442\u0440\u0438\u0445\u043A\u043E\u0434 \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+  }
+  await audit(ctx, "products.variant.create", "product_variant", variantId, { productId, sku, price_kopecks: price });
+  return json({ id: variantId, productId, sku, barcode, name, priceKopecks: price }, 201);
+}
+async function adminUpdateProduct(ctx, productId) {
+  await requireAdmin(ctx, "products.update");
+  const body = await bodyJson(ctx.request);
+  const existing = await first(ctx.env.DB, "SELECT id,category_id FROM products WHERE id=?", productId);
+  if (!existing) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const nextCategory = body.categoryId === void 0 ? existing.category_id : asString(body.categoryId) || null;
+  await requireCategoryPermission(ctx, nextCategory, "products.update");
+  const allowed = /* @__PURE__ */ new Set(["name", "slug", "description", "brandId", "categoryId", "priceKopecks", "oldPriceKopecks", "status", "isFeatured"]);
+  const fields = Object.keys(body).filter((k) => allowed.has(k));
+  if (!fields.length) throw new HttpError(422, "EMPTY_UPDATE", "\u041D\u0435\u0442 \u043F\u043E\u043B\u0435\u0439 \u0434\u043B\u044F \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F");
+  const map = { name: "name", slug: "slug", description: "description", brandId: "brand_id", categoryId: "category_id", priceKopecks: "price_kopecks", oldPriceKopecks: "old_price_kopecks", status: "status", isFeatured: "is_featured" };
+  const sets = [], values = [];
+  for (const key of fields) {
+    let value = body[key];
+    if (key === "priceKopecks" || key === "oldPriceKopecks") {
+      if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)) throw new HttpError(422, "VALIDATION_ERROR", "\u0426\u0435\u043D\u0430 \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u0446\u0435\u043B\u044B\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u043A\u043E\u043F\u0435\u0435\u043A");
+    }
+    if (key === "status" && !["draft", "active", "archived"].includes(String(value))) throw new HttpError(422, "VALIDATION_ERROR", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0441\u0442\u0430\u0442\u0443\u0441");
+    if (key === "isFeatured") value = value ? 1 : 0;
+    if (key === "brandId" || key === "categoryId") value = asString(value) || null;
+    sets.push(`${map[key]}=?`);
+    values.push(value);
+  }
+  sets.push("updated_at=?");
+  values.push(now(), productId);
+  try {
+    await run(ctx.env.DB, `UPDATE products SET ${sets.join(",")} WHERE id=?`, ...values);
+  } catch {
+    throw new HttpError(409, "PRODUCT_CONFLICT", "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435 \u043A\u043E\u043D\u0444\u043B\u0438\u043A\u0442\u0443\u0435\u0442 \u0441 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044E\u0449\u0438\u043C\u0438 \u0434\u0430\u043D\u043D\u044B\u043C\u0438");
+  }
+  await audit(ctx, "products.update", "product", productId, { fields });
+  return json({ success: true });
+}
+async function adminCreateCategory(ctx) {
+  await requireAdmin(ctx, "categories.create");
+  const body = await bodyJson(ctx.request), name = asString(body.name), slug = asString(body.slug).toLowerCase();
+  if (name.length < 2 || name.length > 120 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw new HttpError(422, "VALIDATION_ERROR", "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 slug \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0438");
+  const categoryId = id(), timestamp = now(), parentId = asString(body.parentId) || null;
+  if (parentId && !await first(ctx.env.DB, "SELECT id FROM categories WHERE id=?", parentId)) throw new HttpError(422, "INVALID_PARENT", "\u0420\u043E\u0434\u0438\u0442\u0435\u043B\u044C\u0441\u043A\u0430\u044F \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+  try {
+    await run(
+      ctx.env.DB,
+      "INSERT INTO categories (id,parent_id,name,slug,description,sort_order,is_active,is_custom,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,1,1,?,?,?)",
+      categoryId,
+      parentId,
+      name,
+      slug,
+      asString(body.description),
+      typeof body.sortOrder === "number" && Number.isInteger(body.sortOrder) ? body.sortOrder : 0,
+      ctx.user.id,
+      timestamp,
+      timestamp
+    );
+  } catch {
+    throw new HttpError(409, "CATEGORY_CONFLICT", "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \u0441 \u0442\u0430\u043A\u0438\u043C slug \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+  }
+  await audit(ctx, "categories.create", "category", categoryId, { name, slug, parentId });
+  return json({ id: categoryId, name, slug, parentId, isCustom: true }, 201);
+}
+async function adminSetCategoryPermissions(ctx, categoryId) {
+  await requireAdmin(ctx, "categories.permissions.manage");
+  const body = await bodyJson(ctx.request), rules = Array.isArray(body.rules) ? body.rules : [];
+  if (rules.length > 200) throw new HttpError(422, "TOO_MANY_RULES", "\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u043F\u0440\u0430\u0432\u0438\u043B");
+  if (!await first(ctx.env.DB, "SELECT id FROM categories WHERE id=?", categoryId)) throw new HttpError(404, "CATEGORY_NOT_FOUND", "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+  const valid = await all(ctx.env.DB, "SELECT id,code FROM permissions");
+  const roles = await all(ctx.env.DB, "SELECT id FROM roles");
+  const permissionMap = new Map(valid.map((x) => [x.code, x.id])), roleIds = new Set(roles.map((x) => x.id));
+  const statements = [ctx.env.DB.prepare("DELETE FROM category_permissions WHERE category_id=?").bind(categoryId)];
+  for (const rule of rules) {
+    const permissionId = permissionMap.get(asString(rule.permission));
+    const roleId = asString(rule.roleId);
+    if (!permissionId || !roleIds.has(roleId) || !["allow", "deny"].includes(String(rule.effect))) throw new HttpError(422, "INVALID_CATEGORY_RULE", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u043F\u0440\u0430\u0432\u0438\u043B\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0438");
+    statements.push(ctx.env.DB.prepare("INSERT INTO category_permissions (category_id,permission_id,role_id,effect) VALUES (?,?,?,?)").bind(categoryId, permissionId, roleId, rule.effect));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx, "categories.permissions.update", "category", categoryId, { rules: rules.length });
+  return json({ success: true, rules: rules.length });
+}
+async function adminInventory(ctx) {
+  await requireAdmin(ctx, "inventory.view");
+  const url = new URL(ctx.request.url), productId = url.searchParams.get("productId"), warehouseId = url.searchParams.get("warehouseId");
+  const where = [], args = [];
+  if (productId) {
+    where.push("i.product_id=?");
+    args.push(productId);
+  }
+  if (warehouseId) {
+    where.push("i.warehouse_id=?");
+    args.push(warehouseId);
+  }
+  const rows = await all(
+    ctx.env.DB,
+    `SELECT i.warehouse_id,w.name AS warehouse_name,i.product_id,NULL AS variant_id,p.sku,p.name AS product_name,i.quantity_on_hand,i.quantity_reserved,(i.quantity_on_hand-i.quantity_reserved) AS available_quantity,i.updated_at
+     FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id JOIN products p ON p.id=i.product_id
+     UNION ALL
+     SELECT vi.warehouse_id,w.name AS warehouse_name,v.product_id,v.id AS variant_id,v.sku,CASE WHEN v.name='' THEN p.name ELSE p.name||' \u2014 '||v.name END AS product_name,vi.quantity_on_hand,vi.quantity_reserved,(vi.quantity_on_hand-vi.quantity_reserved) AS available_quantity,vi.updated_at
+     FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id JOIN products p ON p.id=v.product_id
+     ORDER BY warehouse_name,product_name LIMIT 500`
+  );
+  const filtered = rows.filter((row) => (!productId || row.product_id === productId) && (!warehouseId || row.warehouse_id === warehouseId));
+  return json({ items: filtered });
+}
+async function adminInventoryMovement(ctx) {
+  await authenticate(ctx);
+  const body = await bodyJson(ctx.request), type = asString(body.type), productId = asString(body.productId), variantId = asString(body.variantId), warehouseId = asString(body.warehouseId), quantity = Number(body.quantity);
+  const permission = type === "receipt" || type === "return" ? "inventory.receive" : type === "write_off" ? "inventory.write_off" : "inventory.adjust";
+  requirePermission(ctx, permission);
+  if (!["receipt", "return", "write_off", "adjustment"].includes(type) || !productId && !variantId || productId && variantId || !warehouseId || !Number.isSafeInteger(quantity) || quantity === 0)
+    throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043E\u0434\u0438\u043D \u0442\u043E\u0432\u0430\u0440 \u0438\u043B\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 SKU, \u0441\u043A\u043B\u0430\u0434, \u0442\u0438\u043F \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u0438 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E");
+  const delta = type === "write_off" ? -Math.abs(quantity) : type === "adjustment" ? quantity : Math.abs(quantity);
+  const movementId = id(), timestamp = now(), comment = asString(body.comment).slice(0, 500);
+  const statements = variantId ? [
+    ctx.env.DB.prepare(`INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at)
+      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
+      ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
+      WHERE variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=variant_inventory.quantity_reserved AND variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=0`).bind(warehouseId, variantId, delta, timestamp, warehouseId),
+    ctx.env.DB.prepare(`INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
+      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`).bind(movementId, warehouseId, variantId, type, delta, movementId, ctx.user.id, comment, timestamp)
+  ] : [
+    ctx.env.DB.prepare(`INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at)
+      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
+      ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
+      WHERE inventory.quantity_on_hand+excluded.quantity_on_hand>=inventory.quantity_reserved AND inventory.quantity_on_hand+excluded.quantity_on_hand>=0`).bind(warehouseId, productId, delta, timestamp, warehouseId),
+    ctx.env.DB.prepare(`INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
+      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`).bind(movementId, warehouseId, productId, type, delta, movementId, ctx.user.id, comment, timestamp)
+  ];
+  const results = await ctx.env.DB.batch(statements);
+  if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) throw new HttpError(409, "INVENTORY_CONFLICT", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043E\u0441\u0442\u0430\u0442\u043E\u043A: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043B\u0430\u0434, SKU \u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E\u0435 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E");
+  await audit(ctx, "inventory.movement.create", variantId ? "variant_inventory_movement" : "inventory_movement", movementId, { warehouseId, productId: productId || null, variantId: variantId || null, type, delta });
+  return json({ id: movementId, warehouseId, productId: productId || null, variantId: variantId || null, type, quantityDelta: delta }, 201);
+}
+async function rolesList(ctx) {
+  await requireAdmin(ctx, "roles.view");
+  const rows = await all(
+    ctx.env.DB,
+    `SELECT r.id,r.code,r.name,r.is_system,COUNT(rp.permission_id) AS permission_count
+     FROM roles r LEFT JOIN role_permissions rp ON rp.role_id=r.id GROUP BY r.id ORDER BY r.is_system DESC,r.name`
+  );
+  return json({ items: rows });
+}
+async function permissionsList(ctx) {
+  await requireAdmin(ctx, "roles.view");
+  return json({ items: await all(ctx.env.DB, "SELECT id,code,description FROM permissions ORDER BY code") });
+}
+async function createRole(ctx) {
+  await requireAdmin(ctx, "roles.manage");
+  const body = await bodyJson(ctx.request), name = asString(body.name), code = asString(body.code).toLowerCase();
+  if (name.length < 2 || name.length > 100 || !/^[a-z][a-z0-9_]{1,63}$/.test(code)) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u043A\u043E\u0434 \u0440\u043E\u043B\u0438");
+  const roleId = id();
+  try {
+    await run(ctx.env.DB, "INSERT INTO roles (id,code,name,is_system,created_at) VALUES (?,?,?,0,?)", roleId, code, name, now());
+  } catch {
+    throw new HttpError(409, "ROLE_CONFLICT", "\u0420\u043E\u043B\u044C \u0441 \u0442\u0430\u043A\u0438\u043C \u043A\u043E\u0434\u043E\u043C \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+  }
+  await audit(ctx, "roles.create", "role", roleId, { code, name });
+  return json({ id: roleId, code, name, isSystem: false }, 201);
+}
+async function setRolePermissions(ctx, roleId) {
+  await requireAdmin(ctx, "roles.manage");
+  const role = await first(ctx.env.DB, "SELECT id,is_system,code FROM roles WHERE id=?", roleId);
+  if (!role) throw new HttpError(404, "ROLE_NOT_FOUND", "\u0420\u043E\u043B\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+  if (role.code === "super_admin") throw new HttpError(409, "SYSTEM_ROLE_PROTECTED", "\u041F\u0440\u0430\u0432\u0430 \u0441\u0443\u043F\u0435\u0440\u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430 \u043D\u0435\u043B\u044C\u0437\u044F \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C");
+  const body = await bodyJson(ctx.request), codes = Array.isArray(body.permissions) ? body.permissions.map(asString) : [];
+  if (codes.length > 300 || new Set(codes).size !== codes.length) throw new HttpError(422, "INVALID_PERMISSIONS", "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0441\u043F\u0438\u0441\u043E\u043A \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0439");
+  const permissionRows = await all(ctx.env.DB, "SELECT id,code FROM permissions");
+  const map = new Map(permissionRows.map((p) => [p.code, p.id]));
+  if (codes.some((code) => !map.has(code))) throw new HttpError(422, "UNKNOWN_PERMISSION", "\u0421\u043F\u0438\u0441\u043E\u043A \u0441\u043E\u0434\u0435\u0440\u0436\u0438\u0442 \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u043E\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435");
+  const statements = [ctx.env.DB.prepare("DELETE FROM role_permissions WHERE role_id=?").bind(roleId)];
+  for (const code of codes) statements.push(ctx.env.DB.prepare("INSERT INTO role_permissions (role_id,permission_id) VALUES (?,?)").bind(roleId, map.get(code)));
+  await ctx.env.DB.batch(statements);
+  await audit(ctx, "roles.permissions.update", "role", roleId, { permissions: codes });
+  return json({ success: true, permissions: codes });
+}
+async function assignUserRole(ctx, userId) {
+  await requireAdmin(ctx, "staff.manage");
+  const body = await bodyJson(ctx.request), roleId = asString(body.roleId);
+  const target = await first(ctx.env.DB, "SELECT id,status FROM users WHERE id=?", userId);
+  const role = await first(ctx.env.DB, "SELECT id,code FROM roles WHERE id=?", roleId);
+  if (!target || !role) throw new HttpError(404, "USER_OR_ROLE_NOT_FOUND", "\u041F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u0435\u043B\u044C \u0438\u043B\u0438 \u0440\u043E\u043B\u044C \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u044B");
+  if (role.code === "super_admin" && !ctx.permissions?.has("*")) throw new HttpError(403, "SUPER_ADMIN_ASSIGNMENT_FORBIDDEN", "\u041D\u0430\u0437\u043D\u0430\u0447\u0438\u0442\u044C \u0441\u0443\u043F\u0435\u0440\u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430 \u043C\u043E\u0436\u0435\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u0441\u0443\u043F\u0435\u0440\u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440");
+  await run(ctx.env.DB, "INSERT OR IGNORE INTO user_roles (user_id,role_id,granted_by,created_at) VALUES (?,?,?,?)", userId, roleId, ctx.user.id, now());
+  await audit(ctx, "staff.role.assign", "user", userId, { roleId });
+  return json({ success: true });
+}
+async function route(ctx) {
+  const { request } = ctx, method = request.method, url = new URL(request.url), path = url.pathname.slice(API_PREFIX.length) || "/";
+  if (path === "/health" && (method === "GET" || method === "HEAD")) return method === "HEAD" ? new Response(null, { status: 200, headers: JSON_HEADERS }) : json({ status: "ok", service: "binote-api", version: "v1", database: "bound" });
+  if (path === "/auth/register" && method === "POST") return register(ctx);
+  if (path === "/auth/login" && method === "POST") return login(ctx);
+  if (path === "/auth/me" && method === "GET") return me(ctx);
+  if (path === "/auth/logout" && method === "POST") return logout(ctx);
+  if (["/auth/oauth/yandex/start", "/auth/oauth/yandex/callback", "/auth/oauth/vk/start", "/auth/oauth/vk/callback"].includes(path)) throw new HttpError(503, "OAUTH_NOT_CONFIGURED", "OAuth-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u0431\u0443\u0434\u0435\u0442 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u043F\u043E\u0441\u043B\u0435 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F Client ID \u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u043E\u0432 \u0432 Cloudflare");
+  if (path === "/auth/verification/send" || path === "/auth/verification/confirm" || path === "/auth/password/forgot" || path === "/auth/password/reset") {
+    throw new HttpError(503, "AUTH_DELIVERY_NOT_CONFIGURED", "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435 email \u0438 \u0432\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0438\u0435 \u043F\u0430\u0440\u043E\u043B\u044F \u0431\u0443\u0434\u0443\u0442 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u044B \u043F\u043E\u0441\u043B\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F \u043F\u043E\u0447\u0442\u043E\u0432\u043E\u0433\u043E \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430");
+  }
+  if (path === "/catalog/categories" && method === "GET") return categories(ctx);
+  if (path === "/catalog/brands" && method === "GET") return brands(ctx);
+  if (path === "/products" && method === "GET") return products(ctx);
+  if (path === "/search" && method === "GET") return products(ctx);
+  const productMatch = /^\/products\/([^/]+)$/.exec(path);
+  if (productMatch && method === "GET") return productDetail(ctx, decodeURIComponent(productMatch[1]));
+  if (path === "/admin/products" && method === "POST") return adminCreateProduct(ctx);
+  const variantMatch = new RegExp("^/admin/products/([^/]+)/variants$").exec(path);
+  if (variantMatch && method === "POST") return adminCreateVariant(ctx, decodeURIComponent(variantMatch[1]));
+  const adminProductMatch = /^\/admin\/products\/([^/]+)$/.exec(path);
+  if (adminProductMatch && method === "PATCH") return adminUpdateProduct(ctx, decodeURIComponent(adminProductMatch[1]));
+  if (path === "/admin/categories" && method === "POST") return adminCreateCategory(ctx);
+  const categoryPermissionMatch = /^\/admin\/categories\/([^/]+)\/permissions$/.exec(path);
+  if (categoryPermissionMatch && method === "PUT") return adminSetCategoryPermissions(ctx, decodeURIComponent(categoryPermissionMatch[1]));
+  if (path === "/admin/inventory" && method === "GET") return adminInventory(ctx);
+  if (path === "/admin/inventory/movements" && method === "POST") return adminInventoryMovement(ctx);
+  if (path === "/admin/roles" && method === "GET") return rolesList(ctx);
+  if (path === "/admin/roles" && method === "POST") return createRole(ctx);
+  if (path === "/admin/permissions" && method === "GET") return permissionsList(ctx);
+  const rolePermissionsMatch = /^\/admin\/roles\/([^/]+)\/permissions$/.exec(path);
+  if (rolePermissionsMatch && method === "PUT") return setRolePermissions(ctx, decodeURIComponent(rolePermissionsMatch[1]));
+  const userRolesMatch = /^\/admin\/users\/([^/]+)\/roles$/.exec(path);
+  if (userRolesMatch && method === "POST") return assignUserRole(ctx, decodeURIComponent(userRolesMatch[1]));
+  throw new HttpError(404, "NOT_FOUND", "Endpoint not found");
+}
+async function handle(request, env) {
+  const url = new URL(request.url), origin = request.headers.get("Origin"), requestId = request.headers.get("X-Request-Id") || id();
+  const headers = { "X-Request-Id": requestId };
+  if (request.method === "OPTIONS") {
+    if (origin && !allowedOrigins(env).has(origin)) return json({ error: { code: "ORIGIN_NOT_ALLOWED", message: "Origin is not allowed" }, requestId }, 403, headers);
+    return withCors(new Response(null, { status: 204, headers }), origin, env);
+  }
+  if (!url.pathname.startsWith(API_PREFIX + "/")) return withCors(json({ error: { code: "NOT_FOUND", message: "Endpoint not found" }, requestId }, 404, headers), origin, env);
+  if (!env.DB) return withCors(json({ error: { code: "DATABASE_UNAVAILABLE", message: "Database is not configured" }, requestId }, 503, headers), origin, env);
+  const ctx = { request, env, requestId };
+  try {
+    const response = await route(ctx);
+    const responseHeaders = new Headers(response.headers);
+    responseHeaders.set("X-Request-Id", requestId);
+    return withCors(new Response(response.body, { status: response.status, statusText: response.statusText, headers: responseHeaders }), origin, env);
+  } catch (error) {
+    const http = error instanceof HttpError ? error : null;
+    if (!http) console.error(JSON.stringify({ event: "api_error", requestId, message: error instanceof Error ? error.message : "unknown" }));
+    return withCors(json({ error: { code: http?.code ?? "INTERNAL_ERROR", message: http?.message ?? "An unexpected error occurred", ...http?.fields ? { fields: http.fields } : {} }, requestId }, http?.status ?? 500, headers), origin, env);
+  }
+}
+var index_default = { fetch(request, env) {
+  return handle(request, env);
+} };
+export {
+  index_default as default
+};
