@@ -967,7 +967,7 @@ function App() {
                 setRegisterErrors(errors);
                 if (Object.values(errors).some(Boolean)) return;
                 await registerAccount();
-              }}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>>
+              }}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>
               <button className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
             </div>
           </section>
