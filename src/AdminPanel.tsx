@@ -78,7 +78,6 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   const [brandSlug,setBrandSlug]=useState('');
   const [catalogBusy,setCatalogBusy]=useState(false);
   const [catalogMessage,setCatalogMessage]=useState('');
-  const [accessKey,setAccessKey]=useState('');
   const [keyError,setKeyError]=useState('');
   const [section,setSection]=useState<Section>('home');
   const [employees,setEmployees]=useState<Employee[]>(initialEmployees);
@@ -190,12 +189,11 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   if(!authorized) {
     return <div className="admin-gate">
       <div className="admin-gate-card">
-        <h1>Вход в админ-панель</h1>
-        <p>Введите ключ доступа, выданный администратором.</p>
-        <label>Ключ доступа<input autoComplete="off" value={accessKey} onChange={e=>{setAccessKey(e.target.value);setKeyError('');}} placeholder="XXXX-XXXX-XXXX-XXXX" /></label>
+        <h1>{accessToken?'Недостаточно прав':'Вход в админ-панель'}</h1>
+        <p>Панель доступна только аккаунтам с назначенными административными разрешениями.</p>
         {keyError&&<span className="admin-error">{keyError}</span>}
-        <button className="admin-light-button" onClick={()=>setKeyError('Проверка ключа будет доступна после подключения backend. Демо-вход в защищённую панель отключён.')}>Продолжить</button>
-        <small>Нет ключа? Обратитесь к администратору магазина.</small>
+        <button className="admin-light-button" onClick={onExit}>{accessToken?'Вернуться на сайт':'Войти в аккаунт'}</button>
+        <small>Доступ назначает суперадминистратор магазина.</small>
       </div>
       <button className="admin-back" onClick={onExit}>Вернуться к сайту</button>
     </div>;
