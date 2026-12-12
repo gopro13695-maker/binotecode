@@ -1031,3 +1031,38 @@ main { min-height: calc(100vh - 100px); }
     bottom: 10px !important;
   }
 }
+
+
+/* Category artwork: size by the visible colored object, not the square export canvas. */
+.category-art {
+  top: 40% !important;
+  bottom: 12px !important;
+}
+.category-art img {
+  width: 140%;
+  height: 140%;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+}
+@media (min-width: 1900px) {
+  .category-art {
+    top: 40% !important;
+    bottom: 12px !important;
+  }
+  .category-art img {
+    width: 140%;
+    height: 140%;
+  }
+}
+@media (max-width: 700px) {
+  .category-art {
+    top: 40% !important;
+    bottom: 10px !important;
+  }
+  .category-art img {
+    width: 118%;
+    height: 118%;
+  }
+}
