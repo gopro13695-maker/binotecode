@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+@import url('/assets/fonts/stylesheet.css');
 
 :root {
   font-family: 'Mabry Pro', 'Manrope', Arial, sans-serif;
@@ -662,6 +662,22 @@ main { min-height: calc(100vh - 100px); }
 }
 
 
+/* Original exported category artwork includes its own colored shapes. */
+.category-art {
+  background: transparent;
+  border-radius: 0;
+  transform: none;
+  z-index: 1;
+}
+.category-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.cooling-art-patch { display: none; }
+
 /* Home screen — exact desktop frame geometry from Figma (1920 × 1080). */
 @media (min-width: 1900px) {
   .home-screen {
@@ -695,40 +711,43 @@ main { min-height: calc(100vh - 100px); }
     max-width: 390px;
     font-size: 48px;
     line-height: 1.08;
+    font-weight: 700;
+    z-index: 2;
   }
 
   .category-art {
     position: absolute;
-    z-index: 0;
+    z-index: 1;
     width: 485px;
     height: 485px;
     bottom: auto;
-    border-radius: 47% 53% 44% 56% / 48% 43% 57% 52%;
-    transform: none;
+    background: transparent;
   }
 
-  .category-illustration {
-    width: 100%;
-    height: 100%;
-    filter: none;
+  .boards, .keyboards, .cooling, .cables,
+  .cases, .power, .screens, .batteries {
+    background: #ebeaea;
   }
 
-  .boards { background: #ebeaea; }
-  .boards .category-art { left: -27px; top: 59px; background: #b6a0f4; }
-  .keyboards { background: #ebeaea; }
-  .keyboards .category-art { left: 0; top: 76px; background: #8ab7fa; }
-  .cooling { background: #ebeaea; }
-  .cooling .category-art { left: calc(50% - 242.5px); top: 0; background: #ff8c7c; }
-  .cables { background: #ebeaea; }
-  .cables .category-art { left: -18px; top: 24px; background: #ffc94a; }
-  .cases { background: #ebeaea; }
-  .cases .category-art { left: -18px; top: 32px; background: #75dfe2; }
-  .power { background: #ebeaea; }
-  .power .category-art { left: calc(50% - 242.5px); top: 0; background: #6ddca4; }
-  .screens { background: #ebeaea; }
-  .screens .category-art { left: calc(50% - 242.5px); top: 40px; background: #b69bf6; }
-  .batteries { background: #ebeaea; }
-  .batteries .category-art { left: calc(50% - 242.5px); top: 43px; background: #82aef4; }
+  .boards .category-art { left: -27px; top: 59px; }
+  .keyboards .category-art { left: 0; top: 76px; width: 450px; height: 450px; }
+  .cooling .category-art { left: -17.5px; top: 0; }
+  .cables .category-art { left: -18px; top: 24px; }
+  .cases .category-art { left: -18px; top: 32px; }
+  .power .category-art { left: -18px; top: 0; }
+  .screens .category-art { left: -18px; top: 40px; }
+  .batteries .category-art { left: -18px; top: 43px; }
+
+  .cooling-art-patch {
+    display: block;
+    position: absolute;
+    z-index: 0;
+    left: 51px;
+    top: 64px;
+    width: 92px;
+    height: 99px;
+    background: #e8e8ea;
+  }
 
   .bottom-actions {
     left: 30px;
@@ -743,10 +762,17 @@ main { min-height: calc(100vh - 100px); }
     border-radius: 76px;
     font-size: 32px;
     line-height: normal;
+    font-weight: 700;
   }
 
   .bottom-actions .action-button svg {
     width: 44px;
     height: 44px;
+  }
+
+  .site-header .wordmark,
+  .site-header .header-pill,
+  .site-header .search-field input {
+    font-weight: 700;
   }
 }
