@@ -465,10 +465,10 @@ async function adminImportCatalog(ctx) {
     if (seenSkus.has(sku) || seenSlugs.has(slug)) throw new HttpError(422, "IMPORT_DUPLICATE_IN_FILE", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u0442\u0441\u044F SKU \u0438\u043B\u0438 slug");
     seenSkus.add(sku);
     seenSlugs.add(slug);
-    const category = await first(ctx.env.DB, "SELECT id FROM categories WHERE slug=? AND is_active=1", categorySlug);
+    const category = await first(ctx.env.DB, "SELECT id FROM categories WHERE (slug=? OR name=? COLLATE NOCASE) AND is_active=1", categorySlug, categorySlug);
     if (!category) throw new HttpError(422, "IMPORT_CATEGORY_NOT_FOUND", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \xAB" + categorySlug + "\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
     await requireCategoryPermission(ctx, category.id, "products.create");
-    const brand = brandSlug ? await first(ctx.env.DB, "SELECT id FROM brands WHERE slug=? AND is_active=1", brandSlug) : null;
+    const brand = brandSlug ? await first(ctx.env.DB, "SELECT id FROM brands WHERE (slug=? OR name=? COLLATE NOCASE) AND is_active=1", brandSlug, brandSlug) : null;
     if (brandSlug && !brand) throw new HttpError(422, "IMPORT_BRAND_NOT_FOUND", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u0431\u0440\u0435\u043D\u0434 \xAB" + brandSlug + "\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D. \u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0435\u0433\u043E \u0432 \u0430\u0434\u043C\u0438\u043D-\u043F\u0430\u043D\u0435\u043B\u0438.");
     prepared.push({ id: id(), sku, name, slug, description: asString(row.description).trim(), categoryId: category.id, brandId: brand?.id ?? null, price, oldPrice, stock });
   }
