@@ -9,6 +9,7 @@ on:
       - "backend/tests/**"
       - "backend/migrations/**"
       - "backend/README.md"
+      - "backend/wrangler.toml"
       - "package.json"
       - ".github/workflows/backend-checks.yml"
       - ".github/workflows/backend-checks.yml"
