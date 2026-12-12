@@ -427,7 +427,7 @@ async function products(ctx) {
   const items = await all(
     ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
-      (SELECT object_key FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_key,
+      (SELECT '/api/v1/media/' || i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_url,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
         ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
@@ -450,7 +450,7 @@ async function productDetail(ctx, productKey) {
   );
   if (!product) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
   const [images, attributes, variants, legacyStock] = await Promise.all([
-    all(ctx.env.DB, "SELECT id,object_key,alt,sort_order,is_primary FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order", product.id),
+    all(ctx.env.DB, "SELECT id,alt,sort_order,is_primary,created_at FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order", product.id).then((rows) => rows.map((item) => ({ ...item, url: API_PREFIX + "/media/" + encodeURIComponent(String(item.id)) }))),
     all(ctx.env.DB, "SELECT id,name,value,unit,sort_order FROM product_attributes WHERE product_id=? ORDER BY sort_order,name", product.id),
     all(
       ctx.env.DB,
@@ -463,6 +463,67 @@ async function productDetail(ctx, productKey) {
   ]);
   const availableQuantity = variants.length ? variants.reduce((sum, v) => sum + Number(v.available_quantity ?? 0), 0) : legacyStock?.available_quantity ?? 0;
   return json({ product, images, attributes, variants, availableQuantity });
+}
+var MAX_PRODUCT_IMAGE_BYTES = 10 * 1024 * 1024;
+var PRODUCT_IMAGE_TYPES = {
+  "image/jpeg": { extension: "jpg", signature: (b) => b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255 },
+  "image/png": { extension: "png", signature: (b) => b.length >= 8 && b[0] === 137 && b[1] === 80 && b[2] === 78 && b[3] === 71 && b[4] === 13 && b[5] === 10 && b[6] === 26 && b[7] === 10 },
+  "image/webp": { extension: "webp", signature: (b) => b.length >= 12 && String.fromCharCode(...b.slice(0, 4)) === "RIFF" && String.fromCharCode(...b.slice(8, 12)) === "WEBP" }
+};
+function requireProductMedia(ctx) {
+  if (!ctx.env.PRODUCT_MEDIA) throw new HttpError(503, "MEDIA_STORAGE_NOT_CONFIGURED", "\u0425\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439 \u043F\u043E\u043A\u0430 \u043D\u0435 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u043E");
+  return ctx.env.PRODUCT_MEDIA;
+}
+async function adminProductImages(ctx, productId) {
+  await requireAdmin(ctx, "products.update");
+  if (!await first(ctx.env.DB, "SELECT id FROM products WHERE id=?", productId)) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const items = await all(ctx.env.DB, "SELECT id,alt,sort_order,is_primary,created_at FROM product_images WHERE product_id=? ORDER BY is_primary DESC,sort_order,created_at", productId);
+  return json({ items: items.map((item) => ({ ...item, url: API_PREFIX + "/media/" + encodeURIComponent(String(item.id)) })) });
+}
+async function adminUploadProductImage(ctx, productId) {
+  await requireAdmin(ctx, "products.update");
+  const bucket = requireProductMedia(ctx), product = await first(ctx.env.DB, "SELECT id,name FROM products WHERE id=?", productId);
+  if (!product) throw new HttpError(404, "PRODUCT_NOT_FOUND", "\u0422\u043E\u0432\u0430\u0440 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  const contentType = (ctx.request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase(), format = PRODUCT_IMAGE_TYPES[contentType];
+  if (!format) throw new HttpError(415, "UNSUPPORTED_IMAGE_TYPE", "\u041F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u0442\u043E\u043B\u044C\u043A\u043E JPEG, PNG \u0438 WebP");
+  const declared = Number(ctx.request.headers.get("Content-Length") || 0);
+  if (declared > MAX_PRODUCT_IMAGE_BYTES) throw new HttpError(413, "IMAGE_TOO_LARGE", "\u0420\u0430\u0437\u043C\u0435\u0440 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u0434\u043E\u043B\u0436\u0435\u043D \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0442\u044C 10 \u041C\u0411");
+  const bytes = new Uint8Array(await ctx.request.arrayBuffer());
+  if (!bytes.length || bytes.length > MAX_PRODUCT_IMAGE_BYTES) throw new HttpError(413, "IMAGE_TOO_LARGE", "\u0424\u0430\u0439\u043B \u043F\u0443\u0441\u0442\u043E\u0439 \u0438\u043B\u0438 \u043F\u0440\u0435\u0432\u044B\u0448\u0430\u0435\u0442 10 \u041C\u0411");
+  if (!format.signature(bytes)) throw new HttpError(415, "IMAGE_SIGNATURE_MISMATCH", "\u0421\u043E\u0434\u0435\u0440\u0436\u0438\u043C\u043E\u0435 \u0444\u0430\u0439\u043B\u0430 \u043D\u0435 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0435\u0442 \u0444\u043E\u0440\u043C\u0430\u0442\u0443 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F");
+  const imageId = id(), timestamp = now(), objectKey = "products/" + productId + "/" + imageId + "." + format.extension;
+  const alt = asString(ctx.request.headers.get("X-Image-Alt")).slice(0, 240) || product.name;
+  const current = await first(ctx.env.DB, "SELECT COUNT(*) AS total FROM product_images WHERE product_id=?", productId), primary = (current?.total ?? 0) === 0 ? 1 : 0;
+  await bucket.put(objectKey, bytes, { httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { productId, imageId } });
+  try {
+    await run(ctx.env.DB, "INSERT INTO product_images (id,product_id,object_key,alt,sort_order,is_primary,created_at) VALUES (?,?,?,?,?,?,?)", imageId, productId, objectKey, alt, current?.total ?? 0, primary, timestamp);
+  } catch {
+    await bucket.delete(objectKey).catch(() => void 0);
+    throw new HttpError(500, "IMAGE_METADATA_SAVE_FAILED", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0442\u043E\u0432\u0430\u0440\u0430");
+  }
+  await audit(ctx, "products.image.upload", "product_image", imageId, { productId, contentType, bytes: bytes.length, isPrimary: !!primary });
+  return json({ id: imageId, url: API_PREFIX + "/media/" + encodeURIComponent(imageId), alt, isPrimary: !!primary }, 201);
+}
+async function adminDeleteProductImage(ctx, productId, imageId) {
+  await requireAdmin(ctx, "products.update");
+  const bucket = requireProductMedia(ctx);
+  const image = await first(ctx.env.DB, "SELECT id,object_key,is_primary FROM product_images WHERE id=? AND product_id=?", imageId, productId);
+  if (!image) throw new HttpError(404, "IMAGE_NOT_FOUND", "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+  await run(ctx.env.DB, "DELETE FROM product_images WHERE id=? AND product_id=?", imageId, productId);
+  await bucket.delete(image.object_key);
+  if (image.is_primary) {
+    const next = await first(ctx.env.DB, "SELECT id FROM product_images WHERE product_id=? ORDER BY sort_order,created_at LIMIT 1", productId);
+    if (next) await run(ctx.env.DB, "UPDATE product_images SET is_primary=1 WHERE id=?", next.id);
+  }
+  await audit(ctx, "products.image.delete", "product_image", imageId, { productId });
+  return json({ success: true });
+}
+async function serveProductImage(ctx, imageId) {
+  const bucket = requireProductMedia(ctx), image = await first(ctx.env.DB, "SELECT i.object_key FROM product_images i JOIN products p ON p.id=i.product_id WHERE i.id=? AND p.status='active'", imageId);
+  if (!image) throw new HttpError(404, "IMAGE_NOT_FOUND", "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E");
+  const object = await bucket.get(image.object_key);
+  if (!object) throw new HttpError(404, "IMAGE_OBJECT_NOT_FOUND", "\u0424\u0430\u0439\u043B \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
+  return new Response(object.body, { status: 200, headers: { "Content-Type": object.httpMetadata?.contentType || "application/octet-stream", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "ETag": object.httpEtag, "Content-Disposition": 'inline; filename="product-image"' } });
 }
 async function requireAdmin(ctx, permission) {
   await authenticate(ctx);
@@ -1536,6 +1597,13 @@ async function route(ctx) {
   if (path === "/search" && method === "GET") return products(ctx);
   const productMatch = /^\/products\/([^/]+)$/.exec(path);
   if (productMatch && method === "GET") return productDetail(ctx, decodeURIComponent(productMatch[1]));
+  const mediaMatch = /^\/media\/([^/]+)$/.exec(path);
+  if (mediaMatch && method === "GET") return serveProductImage(ctx, decodeURIComponent(mediaMatch[1]));
+  const adminImagesMatch = /^\/admin\/products\/([^/]+)\/images$/.exec(path);
+  if (adminImagesMatch && method === "GET") return adminProductImages(ctx, decodeURIComponent(adminImagesMatch[1]));
+  if (adminImagesMatch && method === "POST") return adminUploadProductImage(ctx, decodeURIComponent(adminImagesMatch[1]));
+  const adminImageDeleteMatch = /^\/admin\/products\/([^/]+)\/images\/([^/]+)$/.exec(path);
+  if (adminImageDeleteMatch && method === "DELETE") return adminDeleteProductImage(ctx, decodeURIComponent(adminImageDeleteMatch[1]), decodeURIComponent(adminImageDeleteMatch[2]));
   if (path === "/admin/catalog/import" && method === "POST") return adminImportCatalog(ctx);
   if (path === "/admin/products" && method === "POST") return adminCreateProduct(ctx);
   const variantMatch = new RegExp("^/admin/products/([^/]+)/variants$").exec(path);
