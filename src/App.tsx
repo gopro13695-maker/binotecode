@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
+import { originalIcons } from './generated-icons';
 
 const categories = [
   { title: 'Материнские платы', key: 'boards', mark: 'MB', tone: 'boards' },
@@ -173,7 +174,7 @@ function Icon({ name }: { name: IconName }) {
     'sort-alphabet': true, 'sort-popular': true,
   };
   if (originalIcons[name]) {
-    return <span className="app-icon" aria-hidden="true"><img className="app-icon-image" src={`/assets/icons/${name}.svg`} alt="" /></span>;
+    return <span className="app-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: originalIcons[name] || '' }} />;
   }
   return <svg className="app-icon-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
 }
@@ -485,7 +486,6 @@ function App() {
                 <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
                   <span className="category-title">{item.title}</span>
                   <div className="category-art"><img src={homeCategoryAssets[item.key]} alt="" draggable={false} /></div>
-                  {item.key === 'cooling' && <span className="cooling-art-patch" aria-hidden="true" />}
                 </button>
               ))}
             </div>

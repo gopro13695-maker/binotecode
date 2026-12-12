@@ -85,7 +85,13 @@ for (const [target, filename] of iconSources) {
   const svg = match.content.toString('utf8')
     .replace(/^\uFEFF/, '')
     .replace(/^\s*<\?xml[^>]*\?>\s*/i, '')
-    .replace(/^\s*<!DOCTYPE[^>]*>\s*/i, '');
+    .replace(/^\s*<!DOCTYPE[^>]*>\s*/i, '')
+    .replace(/\b(fill|stroke)=(["'])(?!none\2|currentColor\2)[^"']*\2/gi, '$1="currentColor"')
+    .replace(/\bstyle=(["'])(.*?)\1/gi, (_all, quote, style) =>
+      'style=' + quote + style
+        .replace(/(fill|stroke)\s*:\s*(?!none\s*(?:;|$)|currentColor\s*(?:;|$))[^;]+/gi, '$1:currentColor')
+        + quote
+    );
   originalIcons[target] = svg;
   fs.writeFileSync(path.join(iconRoot, target + '.svg'), svg);
 }
