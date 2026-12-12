@@ -137,6 +137,15 @@ test('admin order and return endpoints require authentication', async () => {
   }
 });
 
+test('warehouse lookup and brand creation are protected by admin authentication', async () => {
+  const warehouse = await worker.fetch(new Request('https://api.example/api/v1/admin/warehouses'), env);
+  assert.equal(warehouse.status, 401);
+  const brand = await worker.fetch(new Request('https://api.example/api/v1/admin/brands', {
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Test',slug:'test'})
+  }),env);
+  assert.equal(brand.status,401);
+});
+
 test('payment webhook rejects malformed signatures when configured', async () => {
   const configured = { ...env, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: 'x'.repeat(40) };
   const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/demo', {
