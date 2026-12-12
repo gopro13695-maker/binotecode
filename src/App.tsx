@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
@@ -165,12 +166,6 @@ function Icon({ name }: { name: IconName }) {
     back: 'M19 12H5M12 19l-7-7 7-7',
     plus: 'M12 5v14M5 12h14',
     check: 'm5 12 4 4L19 6',
-  };
-  const originalIcons: Partial<Record<IconName, true>> = {
-    search: true, pin: true, phone: true, compare: true, heart: true,
-    settings: true, user: true, cart: true, menu: true, close: true,
-    external: true, trash: true, battery: true, voltage: true,
-    'sort-alphabet': true, 'sort-popular': true,
   };
   if (originalIcons[name]) {
     return <span className="app-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: originalIcons[name] || '' }} />;
