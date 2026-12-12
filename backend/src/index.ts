@@ -622,6 +622,33 @@ async function cancelOwnOrder(ctx:Context,orderId:string){
   await ctx.env.DB.batch(statements);
   return json({success:true,status:"cancelled"});
 }
+async function adminSettings(ctx:Context,write:boolean){
+  await requireAdmin(ctx,write?"settings.manage":"settings.view");
+  if(!write){
+    const rows=await all<{key:string;value_json:string;updated_at:number}>(ctx.env.DB,"SELECT key,value_json,updated_at FROM site_settings ORDER BY key");
+    return json({settings:rows.map(row=>({key:row.key,value:(()=>{try{return JSON.parse(row.value_json);}catch{return null;}})(),updatedAt:row.updated_at}))});
+  }
+  const body=await bodyJson(ctx.request),settings=body.settings;
+  if(!settings||typeof settings!=="object"||Array.isArray(settings))throw new HttpError(422,"INVALID_SETTINGS","Передайте объект settings");
+  const entries=Object.entries(settings as Record<string,unknown>);
+  if(!entries.length||entries.length>100)throw new HttpError(422,"INVALID_SETTINGS","Количество настроек должно быть от 1 до 100");
+  const allowed=/^(delivery\.(pickup\.enabled|courier\.enabled|courier\.price_kopecks|free_threshold_kopecks)|payment\.cash_on_delivery\.enabled|store\.[a-z0-9_.-]{1,80})$/;
+  const statements:D1PreparedStatement[]=[];
+  const timestamp=now();
+  for(const [key,value] of entries){
+    if(!allowed.test(key)||/secret|token|password|api[_-]?key/i.test(key))throw new HttpError(422,"SETTING_NOT_ALLOWED",`Недопустимый ключ настройки: ${key}`);
+    const serialized=JSON.stringify(value);
+    if(serialized===undefined||serialized.length>10000)throw new HttpError(422,"INVALID_SETTING_VALUE",`Некорректное значение настройки: ${key}`);
+    if(key.endsWith(".price_kopecks")||key.endsWith(".threshold_kopecks")){
+      if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)throw new HttpError(422,"INVALID_SETTING_VALUE",`Значение ${key} должно быть целым числом копеек`);
+    }
+    if(key.endsWith(".enabled")&&typeof value!=="boolean")throw new HttpError(422,"INVALID_SETTING_VALUE",`Значение ${key} должно быть boolean`);
+    statements.push(ctx.env.DB.prepare("INSERT INTO site_settings (key,value_json,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_by=excluded.updated_by,updated_at=excluded.updated_at").bind(key,serialized,ctx.user!.id,timestamp));
+  }
+  await ctx.env.DB.batch(statements);
+  await audit(ctx,"settings.update","site_settings",null,{keys:entries.map(([key])=>key)});
+  return json({success:true,updated:entries.length});
+}
 async function rolesList(ctx:Context){
   await requireAdmin(ctx,"roles.view");
   const rows=await all(ctx.env.DB,
@@ -695,6 +722,8 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/admin/categories"&&method==="POST")return adminCreateCategory(ctx);
   const categoryPermissionMatch=/^\/admin\/categories\/([^/]+)\/permissions$/.exec(path);
   if(categoryPermissionMatch&&method==="PUT")return adminSetCategoryPermissions(ctx,decodeURIComponent(categoryPermissionMatch[1]));
+  if(path==="/admin/settings"&&method==="GET")return adminSettings(ctx,false);
+  if(path==="/admin/settings"&&method==="PATCH")return adminSettings(ctx,true);
   if(path==="/admin/inventory"&&method==="GET")return adminInventory(ctx);
   if(path==="/admin/inventory/movements"&&method==="POST")return adminInventoryMovement(ctx);
   if(path==="/cart"&&method==="GET")return cartResponse(ctx);
