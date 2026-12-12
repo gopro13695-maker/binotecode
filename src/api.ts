@@ -1,4 +1,4 @@
-const API_BASE_URL = 'https://binote-api-staging.gopro13695.workers.dev/api/v1';
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '' : 'https://binote-api-staging.gopro13695.workers.dev/api/v1')).replace(/\\/+$/, '');
 const ACCESS_TOKEN_KEY = 'binote-access-token';
 
 export class ApiError extends Error {
@@ -25,6 +25,7 @@ export function clearAccessToken(): void {
   try { window.sessionStorage.removeItem(ACCESS_TOKEN_KEY); } catch { /* Memory state is also cleared. */ }
 }
 export async function apiRequest<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  if (!API_BASE_URL) throw new ApiError(503, 'API_NOT_CONFIGURED', 'Сервер магазина ещё не подключён к этой версии сайта.');
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const token = getAccessToken();
