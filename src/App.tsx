@@ -806,9 +806,21 @@ function App() {
         )}
 
         {page === 'compare' && (
-          <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">СРАВНЕНИЕ ТОВАРОВ</p><h1>Сравнение</h1>
-            {compare.length ? <div className="compact-list">{compare.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div> : <p>Добавьте товары к сравнению из каталога или карточки товара.</p>}
-          </div></section>
+          compare.length === 0 ? (
+            <section className="favorites-empty-screen">
+              <h1>Сравнение</h1>
+              <img className="favorites-empty-art" src="/assets/compare-empty.webp" alt="" aria-hidden="true" />
+              <h2>Упс, тут пусто</h2>
+              <div className="favorites-empty-actions">
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+              </div>
+            </section>
+          ) : (
+            <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">СРАВНЕНИЕ ТОВАРОВ</p><h1>Сравнение</h1>
+              <div className="compact-list">{compare.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div>
+            </div></section>
+          )
         )}
 
         {page === 'contacts' && (
