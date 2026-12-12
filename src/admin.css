@@ -181,3 +181,5 @@
 .admin-catalog-head{font-weight:700;color:#777;border-top:0}
 .admin-empty{padding:20px 0;color:#777}
 @media(max-width:850px){.admin-catalog-grid{grid-template-columns:1fr}.admin-catalog-card{padding:18px}}
+
+.admin-variant-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;margin:12px 0 20px;border:1px solid #e6e6e6;border-radius:14px;background:#fafafa}.admin-variant-form label{margin:0}.admin-variant-form button{align-self:end}@media(max-width:650px){.admin-variant-form{grid-template-columns:1fr}}
