@@ -345,7 +345,7 @@ function App() {
       });
       setCatalogProducts(mapped);
       setCatalogError('');
-      const requestedProductId=window.location.pathname.match(/^\\/product\\/([^/]+)$/)?.[1] || '';
+            const requestedProductId=window.location.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '';
       if(requestedProductId){
         const requestedProduct=mapped.find(item=>String(item.id)===requestedProductId);
         if(requestedProduct)setSelectedProduct(requestedProduct);
