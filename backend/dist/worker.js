@@ -435,6 +435,65 @@ async function requireAdmin(ctx, permission) {
   await authenticate(ctx);
   requirePermission(ctx, permission);
 }
+function rubToKopecks(value, field, row) {
+  const raw = String(value ?? "").trim().replace(/\s/g, "").replace(",", ".");
+  if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) throw new HttpError(422, "IMPORT_VALIDATION_ERROR", "\u0421\u0442\u0440\u043E\u043A\u0430 " + row + ": \u043D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \xAB" + field + "\xBB");
+  const amount = Math.round(Number(raw) * 100);
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new HttpError(422, "IMPORT_VALIDATION_ERROR", "\u0421\u0442\u0440\u043E\u043A\u0430 " + row + ": \u043D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0446\u0435\u043D\u0430");
+  return amount;
+}
+async function adminImportCatalog(ctx) {
+  await requireAdmin(ctx, "products.create");
+  requirePermission(ctx, "inventory.receive");
+  const body = await bodyJson(ctx.request);
+  const rows = Array.isArray(body.rows) ? body.rows : [];
+  const warehouseId = asString(body.warehouseId);
+  if (!warehouseId || !await first(ctx.env.DB, "SELECT id FROM warehouses WHERE id=? AND is_active=1", warehouseId))
+    throw new HttpError(422, "IMPORT_WAREHOUSE_REQUIRED", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0430\u043A\u0442\u0438\u0432\u043D\u044B\u0439 \u0441\u043A\u043B\u0430\u0434 \u0434\u043B\u044F \u043D\u0430\u0447\u0430\u043B\u044C\u043D\u044B\u0445 \u043E\u0441\u0442\u0430\u0442\u043A\u043E\u0432");
+  if (!rows.length || rows.length > 100) throw new HttpError(422, "IMPORT_ROW_COUNT", "\u0418\u043C\u043F\u043E\u0440\u0442 \u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043E\u0442 1 \u0434\u043E 100 \u0441\u0442\u0440\u043E\u043A");
+  const seenSkus = /* @__PURE__ */ new Set(), seenSlugs = /* @__PURE__ */ new Set(), prepared = [];
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index], line = index + 2;
+    const name = asString(row.name).trim(), sku = asString(row.sku).trim().toUpperCase();
+    const categorySlug = asString(row.categorySlug).trim().toLowerCase(), brandSlug = asString(row.brandSlug).trim().toLowerCase();
+    const stock = Number(row.stock), price = rubToKopecks(row.priceRub, "\u0426\u0435\u043D\u0430", line);
+    const oldPriceRaw = String(row.oldPriceRub ?? "").trim();
+    const oldPrice = oldPriceRaw ? rubToKopecks(oldPriceRaw, "\u0421\u0442\u0430\u0440\u0430\u044F \u0446\u0435\u043D\u0430", line) : null;
+    const slug = sku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (name.length < 2 || name.length > 240 || !/^[A-Z0-9._-]{2,64}$/.test(sku) || !slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug) || !Number.isSafeInteger(stock) || stock < 0 || stock > 1e6 || asString(row.description).length > 1e4)
+      throw new HttpError(422, "IMPORT_VALIDATION_ERROR", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, SKU, \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044E \u0438 \u043E\u0441\u0442\u0430\u0442\u043E\u043A");
+    if (seenSkus.has(sku) || seenSlugs.has(slug)) throw new HttpError(422, "IMPORT_DUPLICATE_IN_FILE", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u0442\u0441\u044F SKU \u0438\u043B\u0438 slug");
+    seenSkus.add(sku);
+    seenSlugs.add(slug);
+    const category = await first(ctx.env.DB, "SELECT id FROM categories WHERE slug=? AND is_active=1", categorySlug);
+    if (!category) throw new HttpError(422, "IMPORT_CATEGORY_NOT_FOUND", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F \xAB" + categorySlug + "\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+    await requireCategoryPermission(ctx, category.id, "products.create");
+    const brand = brandSlug ? await first(ctx.env.DB, "SELECT id FROM brands WHERE slug=? AND is_active=1", brandSlug) : null;
+    if (brandSlug && !brand) throw new HttpError(422, "IMPORT_BRAND_NOT_FOUND", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u0431\u0440\u0435\u043D\u0434 \xAB" + brandSlug + "\xBB \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D. \u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0435\u0433\u043E \u0432 \u0430\u0434\u043C\u0438\u043D-\u043F\u0430\u043D\u0435\u043B\u0438.");
+    prepared.push({ id: id(), sku, name, slug, description: asString(row.description).trim(), categoryId: category.id, brandId: brand?.id ?? null, price, oldPrice, stock });
+  }
+  const placeholders = prepared.map(() => "?").join(",");
+  const existing = await all(ctx.env.DB, "SELECT sku FROM products WHERE sku IN (" + placeholders + ")", ...prepared.map((x) => x.sku));
+  if (existing.length) throw new HttpError(409, "IMPORT_EXISTING_SKU", "\u0412 \u0431\u0430\u0437\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C SKU: " + existing.map((x) => x.sku).join(", ") + ". \u0418\u043C\u043F\u043E\u0440\u0442 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B.");
+  const slugExisting = await all(ctx.env.DB, "SELECT slug FROM products WHERE slug IN (" + placeholders + ")", ...prepared.map((x) => x.slug));
+  if (slugExisting.length) throw new HttpError(409, "IMPORT_EXISTING_SLUG", "\u0412 \u0431\u0430\u0437\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C slug: " + slugExisting.map((x) => x.slug).join(", ") + ". \u0418\u043C\u043F\u043E\u0440\u0442 \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B.");
+  const timestamp = now(), statements = [];
+  for (const item of prepared) {
+    statements.push(ctx.env.DB.prepare("INSERT INTO products (id,sku,name,slug,description,brand_id,category_id,price_kopecks,old_price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,'active',?,?)").bind(item.id, item.sku, item.name, item.slug, item.description, item.brandId, item.categoryId, item.price, item.oldPrice, timestamp, timestamp));
+    if (item.stock > 0) {
+      const movementId = id();
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,0,?)").bind(warehouseId, item.id, item.stock, timestamp));
+      statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at) VALUES (?,?,?,'receipt',?,'catalog_import',?,?,?,?)").bind(movementId, warehouseId, item.id, item.stock, movementId, ctx.user.id, "\u041D\u0430\u0447\u0430\u043B\u044C\u043D\u0430\u044F \u043F\u0440\u0438\u0451\u043C\u043A\u0430 \u043F\u0440\u0438 \u0438\u043C\u043F\u043E\u0440\u0442\u0435 \u043A\u0430\u0442\u0430\u043B\u043E\u0433\u0430", timestamp));
+    }
+  }
+  try {
+    await ctx.env.DB.batch(statements);
+  } catch {
+    throw new HttpError(409, "IMPORT_BATCH_CONFLICT", "\u0418\u043C\u043F\u043E\u0440\u0442 \u043E\u0442\u043C\u0435\u043D\u0451\u043D \u0446\u0435\u043B\u0438\u043A\u043E\u043C: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0443\u043D\u0438\u043A\u0430\u043B\u044C\u043D\u043E\u0441\u0442\u044C SKU, slug \u0438 \u043E\u0441\u0442\u0430\u0442\u043A\u0438. \u041D\u0438 \u043E\u0434\u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0435 \u0431\u044B\u043B\u0430 \u043F\u0440\u0438\u043C\u0435\u043D\u0435\u043D\u0430.");
+  }
+  for (const item of prepared) await audit(ctx, "catalog.import.create", "product", item.id, { sku: item.sku, name: item.name, price_kopecks: item.price, initial_stock: item.stock, warehouse_id: warehouseId });
+  return json({ imported: prepared.length, stocked: prepared.filter((x) => x.stock > 0).length, warehouseId, items: prepared.map((x) => ({ id: x.id, sku: x.sku, name: x.name })) }, 201);
+}
 async function adminCreateProduct(ctx) {
   await requireAdmin(ctx, "products.create");
   const body = await bodyJson(ctx.request);
@@ -1443,6 +1502,7 @@ async function route(ctx) {
   if (path === "/search" && method === "GET") return products(ctx);
   const productMatch = /^\/products\/([^/]+)$/.exec(path);
   if (productMatch && method === "GET") return productDetail(ctx, decodeURIComponent(productMatch[1]));
+  if (path === "/admin/catalog/import" && method === "POST") return adminImportCatalog(ctx);
   if (path === "/admin/products" && method === "POST") return adminCreateProduct(ctx);
   const variantMatch = new RegExp("^/admin/products/([^/]+)/variants$").exec(path);
   if (variantMatch && method === "POST") return adminCreateVariant(ctx, decodeURIComponent(variantMatch[1]));
