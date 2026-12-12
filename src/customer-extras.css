@@ -664,8 +664,9 @@
 .favorites-product-image .category-illustration { width: 100%; height: 100%; }
 .favorites-product-price {
   position: absolute;
-  top: 205px;
+  top: 229px;
   left: 18px;
+  transform: translateY(-50%);
   color: #1e1e1e;
   font-size: 48px;
   line-height: 1.15;
@@ -674,7 +675,8 @@
 .favorites-product-name {
   position: absolute;
   left: 17.5px;
-  bottom: 25px;
+  bottom: 49.5px;
+  transform: translateY(50%);
   display: -webkit-box;
   width: 315px;
   overflow: hidden;
