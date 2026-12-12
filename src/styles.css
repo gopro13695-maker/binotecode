@@ -1309,13 +1309,8 @@ body:has(.auth-page) main {
     grid-row: 2;
   }
 
-  .site-header .header-controls > button[aria-label="Административная панель"] {
-    grid-column: 3;
-    grid-row: 2;
-  }
-
   .site-header .header-controls > .login-pill {
-    grid-column: 4;
+    grid-column: 3;
     grid-row: 2;
     width: 42px;
     height: 42px;
