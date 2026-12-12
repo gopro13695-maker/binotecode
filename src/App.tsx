@@ -26,11 +26,6 @@ const catalogCategories = [
   'Разъёмы питания',
 ];
 
-const brands = [
-  'Acer', 'Samsung', 'Apple', 'LG', 'Dell', 'Xiaomi', 'Honor',
-  'Fujitsu Siemens', 'Lenovo', 'Clevo', 'Toshiba', 'Panasonic', 'Sony', 'MSI', 'DNS',
-];
-
 type ProductSpec = { label: string; value: string };
 type CatalogProduct = {
   id: number;
