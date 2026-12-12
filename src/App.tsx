@@ -317,6 +317,58 @@ function App() {
   const [showAddressForm, setShowAddressForm] = useState(false);
 
   useEffect(() => {
+    if (!authToken) return;
+    let active = true;
+    apiRequest<{user:{id:string;email:string;fullName:string}}>('/auth/me')
+      .then(({user}) => {
+        if (!active) return;
+        const names = user.fullName.trim().split(/\\s+/);
+        setProfileData(current => ({...current, firstName:names[0] || '', lastName:names.slice(1).join(' '), email:user.email || ''}));
+        setSignedIn(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        clearAccessToken();
+        setAuthToken(null);
+        setSignedIn(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (page !== 'order-detail' || !activeOrderId || !authToken) return;
+    let active = true;
+    let attempts = 0;
+    let timer: number | undefined;
+    const loadOrder = async () => {
+      try {
+        const result = await apiRequest<{order:Record<string,unknown>;items:Array<Record<string,unknown>>;history:Array<Record<string,unknown>>}>('/account/orders/' + encodeURIComponent(activeOrderId));
+        if (!active) return;
+        setOrderDetails(result);
+        setOrderLoading(false);
+        if (result.order.payment_status !== 'pending') {
+          setPaymentReturn(false);
+          if (timer) window.clearInterval(timer);
+        }
+      } catch (error) {
+        if (!active) return;
+        setOrderLoading(false);
+        if (attempts === 0) toast(error instanceof Error ? error.message : 'Не удалось загрузить заказ');
+      }
+    };
+    setOrderLoading(true);
+    void loadOrder();
+    if (paymentReturn) {
+      timer = window.setInterval(() => {
+        attempts += 1;
+        if (attempts >= 24) { if (timer) window.clearInterval(timer); return; }
+        void loadOrder();
+      }, 5000);
+    }
+    return () => { active = false; if (timer) window.clearInterval(timer); };
+  }, [page, activeOrderId, authToken, paymentReturn]);
+
+  useEffect(() => {
     const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab, query, activeOrderId, paymentReturn);
     const currentUrl = window.location.pathname + window.location.search;
     if (currentUrl !== nextUrl) {
@@ -330,7 +382,7 @@ function App() {
     const pageTitles: Record<Page, string> = {
       home: 'Запчасти и комплектующие для ноутбуков — Бинот', catalog: 'Каталог запчастей — Бинот',
       products: category + ' ' + brand + ' — Бинот', product: selectedProduct.title + ' — Бинот',
-      cart: 'Корзина — Бинот', checkout: 'Оформление заказа — Бинот', 'order-success': 'Заказ принят — Бинот',
+      cart: 'Корзина — Бинот', checkout: 'Оформление заказа — Бинот', 'order-success': 'Заказ принят — Бинот', 'order-detail': 'Заказ — Бинот',
       auth: 'Вход в аккаунт — Бинот', login: 'Вход в аккаунт — Бинот', 'login-email': 'Вход по электронной почте — Бинот',
       'login-code': 'Подтверждение входа — Бинот', register: 'Регистрация — Бинот', 'recover-password': 'Восстановление пароля — Бинот',
       favorites: 'Избранное — Бинот', compare: 'Сравнение товаров — Бинот', account: 'Личный кабинет — Бинот',
