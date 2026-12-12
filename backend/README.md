@@ -1,33 +1,82 @@
-# Binote API (bootstrap)
+# Binote API
 
-This directory is an isolated Cloudflare Worker API scaffold. It does not change or replace the Vite frontend.
+Cloudflare Worker API for Binote. The implementation is a modular monolith with versioned routes under `/api/v1`.
 
-## Current scope
+## Implemented
 
-- `GET /api/v1/health` — liveness endpoint.
-- `HEAD /api/v1/health` — lightweight liveness check.
-- Exact-origin CORS allowlist through `CORS_ORIGINS` (comma-separated); no wildcard or credentials support.
-- Consistent JSON errors, request IDs, and basic response security headers.
-- Node.js smoke tests for health, CORS, preflight rejection, and 404 handling.
-- Initial D1 schema migration in `backend/migrations/0001_initial_schema.sql`.
+### Authentication
+- Email/password registration and login.
+- Password hashing with PBKDF2-HMAC-SHA-256 (310,000 iterations, random per-user salt).
+- Opaque bearer sessions; only SHA-256 token hashes are stored in D1.
+- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.
+- Generic credential failure responses; passwords are never returned or logged.
 
-## Staging database
+### Catalog
+- Public active categories and brands.
+- Public product listing with text query, category/brand, price range, sorting and pagination.
+- Public product detail with images, attributes and calculated available stock.
+- Admin product create/update and custom category creation.
+- Category-scoped allow/deny rules; explicit deny wins, explicit allow grants the category permission, otherwise global RBAC applies.
 
-A dedicated Cloudflare D1 database named `binote-staging` has been created in the EU jurisdiction, with primary region hint EEUR and read replication disabled. Database UUID: `b9181a78-fe5d-4363-b8ef-3239cda9f2b3`.
+### Staff access
+- Server-side permission checks on protected routes.
+- System roles: customer, admin, super_admin.
+- Permission catalogue seeded by migration.
+- Admin role creation, permission assignment, staff role assignment.
+- The super_admin system role is protected from permission edits.
+- Audit entries for implemented administrative mutations.
 
-The initial schema migration has been applied to this empty staging database through the D1 API and recorded in the standard `d1_migrations` bookkeeping table as `0001_initial_schema.sql`. The Worker has not been deployed or bound to this database. Do not put real customer data in staging. Production resources are not modified.
+### Inventory
+- Admin stock view.
+- Receipt, return, write-off and adjustment movements.
+- Atomic D1 batch update + movement record; negative available stock is rejected.
+- Monetary values are integer kopecks.
 
-## Schema notes
+## API routes
 
-- The migration is derived from the reviewed initial schema draft.
-- D1 manages foreign-key enforcement; the migration intentionally omits connection-level `PRAGMA foreign_keys`.
-- `stock_reservations.order_id` remains an opaque reference in v1, matching the design draft.
-- Category-specific permissions are stored as role/permission allow-or-deny rules. Authorization precedence still needs to be defined in the application layer before admin APIs are implemented.
-- No seed admin, customer, product, or warehouse records are inserted.
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me`
+- `GET /api/v1/catalog/categories`
+- `GET /api/v1/catalog/brands`
+- `GET /api/v1/products`, `GET /api/v1/search`
+- `GET /api/v1/products/:idOrSlug`
+- `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`
+- `POST /api/v1/admin/categories`
+- `PUT /api/v1/admin/categories/:id/permissions`
+- `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
+- `GET/POST /api/v1/admin/roles`
+- `GET /api/v1/admin/permissions`
+- `PUT /api/v1/admin/roles/:id/permissions`
+- `POST /api/v1/admin/users/:id/roles`
 
-## Not enabled yet
+Authenticated requests use `Authorization: Bearer <accessToken>`. The token should be kept in application memory, not localStorage.
 
-Authentication, customer/admin routes, D1 Worker binding, R2 uploads, payment and delivery integrations are intentionally not exposed until their implementation and provider decisions are confirmed. The health endpoint is not a database-readiness check.
+## Explicitly not enabled
+
+- Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
+- Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
+- Google OAuth is not part of the currently confirmed launch scope.
+- Product variants/SKU-level inventory, cart/checkout/orders, payment, delivery, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented.
+- No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
+
+## Staging resources
+
+- Worker: `binote-api-staging`
+- URL: https://binote-api-staging.gopro13695.workers.dev
+- D1: `binote-staging`, UUID `b9181a78-fe5d-4363-b8ef-3239cda9f2b3`, EU jurisdiction, EEUR primary region.
+- D1 binding name: `DB`
+- Production Worker `binote`, production frontend, and `main` are not modified.
+
+The staging Worker must be deployed from the compiled JavaScript entrypoint corresponding to `backend/src/index.ts`. Set `CORS_ORIGINS` to the exact staging frontend origin only after that origin is known. Do not use wildcard origins.
+
+## Migrations
+
+- `0001_initial_schema.sql`: initial relational schema.
+- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.
+
+The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
 ## Local checks
 
@@ -38,10 +87,4 @@ npm run backend:typecheck
 npm run backend:test
 ```
 
-The smoke-test command uses Node.js built-in TypeScript stripping and therefore requires a recent Node 22 release (22.6+). The type-check uses the repository's existing TypeScript dependency.
-
-A Cloudflare development/deployment configuration is intentionally not committed in this bootstrap. The project currently has no Cloudflare Worker configuration, so the Cloudflare `cf` CLI workflow should be used when staging Worker bindings and deployments are configured. Do not deploy this Worker to production as part of bootstrap.
-
-## Environment
-
-Set `CORS_ORIGINS` only in the Worker environment, for example to the exact staging frontend origin. Never use `*` for the production allowlist. No credentials or API keys belong in this repository.
+Node 22.6+ is required for the built-in TypeScript stripping used by tests.
