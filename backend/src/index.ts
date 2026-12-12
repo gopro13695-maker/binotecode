@@ -542,9 +542,12 @@ async function checkoutCreateOrder(ctx:Context){
   const key=ctx.request.headers.get("Idempotency-Key")||"";
   if(key.length<16||key.length>128)throw new HttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Передайте Idempotency-Key длиной от 16 до 128 символов");
   const routeKey="POST:/api/v1/checkout/orders",keyHash=await sha256(ctx.user!.id+":"+routeKey+":"+key);
-  const existing=await first<{response_json:string|null;response_code:number|null}>(ctx.env.DB,"SELECT response_json,response_code FROM idempotency_keys WHERE key_hash=? AND expires_at>?",keyHash,now());
-  if(existing?.response_json)return new Response(existing.response_json,{status:existing.response_code??201,headers:JSON_HEADERS});
-  if(existing)throw new HttpError(409,"REQUEST_IN_PROGRESS","Запрос с таким ключом уже выполняется");
+  const existing=await first<{response_json:string|null;response_code:number|null;expires_at:number}>(ctx.env.DB,"SELECT response_json,response_code,expires_at FROM idempotency_keys WHERE key_hash=?",keyHash);
+  if(existing&&existing.expires_at>now()){
+    if(existing.response_json)return new Response(existing.response_json,{status:existing.response_code??201,headers:JSON_HEADERS});
+    throw new HttpError(409,"REQUEST_IN_PROGRESS","Запрос с таким ключом уже выполняется");
+  }
+  if(existing)await run(ctx.env.DB,"DELETE FROM idempotency_keys WHERE key_hash=? AND expires_at<=?",keyHash,now());
   const body=await bodyJson(ctx.request),quote=await buildCheckoutQuote(ctx,body);
   const phone=asString(body.phone);
   if(phone.length<7||phone.length>32)throw new HttpError(422,"VALIDATION_ERROR","Укажите контактный телефон",{phone:"Некорректный телефон"});
