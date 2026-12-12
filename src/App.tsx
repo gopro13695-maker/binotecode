@@ -385,7 +385,6 @@ function App() {
     return brands.sort((a, b) => a.localeCompare(b, 'ru'));
   }, [category]);
 
-  const favoriteProducts = favorites.map(id => products.find(item => item.id === id)).filter((item): item is CatalogProduct => Boolean(item));
   const comparedProducts = compare.map(id => products.find(item => item.id === id)).filter((item): item is CatalogProduct => Boolean(item));
   const comparisonRows = Array.from(new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Артикул'))));
   const comparisonRowsWithPrice = ['Цена', ...comparisonRows];
