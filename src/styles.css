@@ -1207,3 +1207,37 @@ main { min-height: calc(100vh - 100px); }
     padding: 7px 12px;
   }
 }
+
+
+/* The account-entry screen must fit the viewport without page scrolling. */
+html:has(.auth-page),
+body:has(.auth-page) {
+  height: 100%;
+  overflow: hidden;
+}
+body:has(.auth-page) #root,
+body:has(.auth-page) .app-shell,
+body:has(.auth-page) main {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+.auth-page {
+  height: calc(100svh - 100px);
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+@media (max-height: 900px) {
+  .auth-page {
+    height: calc(100svh - 100px);
+    min-height: 0;
+  }
+}
+@media (max-width: 680px) {
+  .auth-page {
+    height: calc(100svh - 126px);
+    min-height: 0;
+    overflow: hidden;
+  }
+}
