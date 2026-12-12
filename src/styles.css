@@ -224,6 +224,15 @@ main { min-height: calc(100vh - 100px); }
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+  /* Figma main header: default glyphs #1e1e1e. */
+  filter: brightness(0) saturate(100%) opacity(.88);
+}
+/* Figma filled action buttons use white glyphs. */
+.blue-button .app-icon-image,
+.dark-button .app-icon-image { filter: brightness(0) invert(1); }
+/* Selected header actions use the Binote accent. */
+.header-icon.is-active .app-icon-image {
+  filter: brightness(0) saturate(100%) invert(31%) sepia(96%) saturate(3240%) hue-rotate(204deg) brightness(101%) contrast(106%);
 }
 .app-icon-fallback {
   display: block;
