@@ -334,6 +334,25 @@ async function brands(ctx) {
   const rows = await all(ctx.env.DB, "SELECT id,name,slug,logo_key FROM brands WHERE is_active=1 ORDER BY name");
   return json({ items: rows });
 }
+async function adminCreateBrand(ctx) {
+  await requireAdmin(ctx, "brands.manage");
+  const body = await bodyJson(ctx.request);
+  const name = asString(body.name), slug = asString(body.slug).toLowerCase();
+  if (name.length < 2 || name.length > 120 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+    throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 slug \u0431\u0440\u0435\u043D\u0434\u0430");
+  const brandId = id(), timestamp = now();
+  try {
+    await run(ctx.env.DB, "INSERT INTO brands (id,name,slug,is_active,created_at,updated_at) VALUES (?,?,?,1,?,?)", brandId, name, slug, timestamp, timestamp);
+  } catch {
+    throw new HttpError(409, "BRAND_CONFLICT", "\u0411\u0440\u0435\u043D\u0434 \u0441 \u0442\u0430\u043A\u0438\u043C \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435\u043C \u0438\u043B\u0438 slug \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+  }
+  await audit(ctx, "brands.create", "brand", brandId, { name, slug });
+  return json({ id: brandId, name, slug }, 201);
+}
+async function adminWarehouses(ctx) {
+  await requireAdmin(ctx, "inventory.view");
+  return json({ items: await all(ctx.env.DB, "SELECT id,name,code,address FROM warehouses WHERE is_active=1 ORDER BY name") });
+}
 function intParam(value, fallback, min, max) {
   const parsed = value === null ? fallback : Number(value);
   return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
@@ -1412,6 +1431,8 @@ async function route(ctx) {
   }
   if (path === "/catalog/categories" && method === "GET") return categories(ctx);
   if (path === "/catalog/brands" && method === "GET") return brands(ctx);
+  if (path === "/admin/brands" && method === "POST") return adminCreateBrand(ctx);
+  if (path === "/admin/warehouses" && method === "GET") return adminWarehouses(ctx);
   if (path === "/products" && method === "GET") return products(ctx);
   if (path === "/search" && method === "GET") return products(ctx);
   const productMatch = /^\/products\/([^/]+)$/.exec(path);
