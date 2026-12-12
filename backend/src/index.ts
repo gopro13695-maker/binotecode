@@ -854,7 +854,7 @@ async function applyYooKassaRefundEvent(ctx:Context,providerRefundId:string){
   const payment=await first<{order_id:string;amount_kopecks:number;currency:string}>(ctx.env.DB,"SELECT order_id,amount_kopecks,currency FROM payments WHERE id=? AND provider='yookassa'",refund.payment_id);
   if(!payment||verified.id!==providerRefundId||paymentId!==asString((await first<{provider_payment_id:string}>(ctx.env.DB,"SELECT provider_payment_id FROM payments WHERE id=?",refund.payment_id))?.provider_payment_id)||
     metadata?.binote_refund_id!==refund.id||metadata?.binote_payment_id!==refund.payment_id||metadata?.order_id!==payment.order_id||
-    !amount||!/^[0-9]+\\.[0-9]{2}$/.test(String(amount.value))||amount.currency!==refund.currency||
+    !amount||!/^[0-9]+\.[0-9]{2}$/.test(String(amount.value))||amount.currency!==refund.currency||
     Math.round(Number(amount.value)*100)!==refund.amount_kopecks)
     throw new HttpError(409,"REFUND_PROVIDER_MISMATCH","Данные возврата в ЮKassa не совпадают с Binote");
   if(!["succeeded","canceled"].includes(providerStatus))return json({success:true,ignored:true,status:providerStatus});
