@@ -75,6 +75,11 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   const [productStock,setProductStock]=useState('0');
   const [brandName,setBrandName]=useState('');
   const [brandSlug,setBrandSlug]=useState('');
+  const [variantProductId,setVariantProductId]=useState('');
+  const [variantName,setVariantName]=useState('');
+  const [variantSku,setVariantSku]=useState('');
+  const [variantPrice,setVariantPrice]=useState('');
+  const [variantStock,setVariantStock]=useState('0');
   const [catalogBusy,setCatalogBusy]=useState(false);
   const [catalogMessage,setCatalogMessage]=useState('');
   const [keyError,setKeyError]=useState('');
@@ -160,6 +165,22 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать товар.');}
     finally{setCatalogBusy(false);}
   }
+  async function createProductVariant(){
+    if(catalogBusy||!variantProductId)return;
+    const price=Number(variantPrice.replace(',','.')),stock=Number(variantStock);
+    if(!variantName.trim()||!/^[A-Za-z0-9._-]{2,64}$/.test(variantSku.trim())||!Number.isFinite(price)||price<0||!Number.isInteger(stock)||stock<0){
+      setCatalogMessage('Проверьте название варианта, SKU, цену и остаток.');return;
+    }
+    if(!warehouses[0]?.id){setCatalogMessage('Не найден активный склад.');return;}
+    setCatalogBusy(true);setCatalogMessage('');
+    try{
+      const created=await apiRequest<{id:string}>('/admin/products/'+encodeURIComponent(variantProductId)+'/variants',{method:'POST',body:JSON.stringify({name:variantName.trim(),sku:variantSku.trim().toUpperCase(),priceKopecks:Math.round(price*100),status:'active'})});
+      if(stock>0)await apiRequest('/admin/inventory/movements',{method:'POST',body:JSON.stringify({type:'receipt',variantId:created.id,warehouseId:String(warehouses[0].id),quantity:stock,comment:'Первичная приёмка варианта SKU'})});
+      setVariantProductId('');setVariantName('');setVariantSku('');setVariantPrice('');setVariantStock('0');setCatalogMessage('Вариант SKU создан'+(stock>0?' и принят на склад.':'.'));
+      await reloadAdminCatalog();
+    }catch(error){setCatalogMessage(error instanceof Error?error.message:'Не удалось создать вариант SKU.');}
+    finally{setCatalogBusy(false);}
+  }
   async function createCatalogBrand(){
     if(catalogBusy)return;
     const name=brandName.trim(),slug=brandSlug.trim().toLowerCase();
@@ -238,6 +259,14 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
           </div>
           <div className="admin-catalog-card admin-catalog-list">
             <h2>Опубликованные товары</h2>
+            <label>Товар для добавления варианта<select value={variantProductId} onChange={e=>setVariantProductId(e.target.value)}><option value="">Выберите товар</option>{catalogRows.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)} · {String(item.sku)}</option>)}</select></label>
+            {variantProductId&&<div className="admin-variant-form">
+              <label>Название варианта<input value={variantName} onChange={e=>setVariantName(e.target.value)} placeholder="Например, 4-cell 4400 mAh"/></label>
+              <label>SKU варианта<input value={variantSku} onChange={e=>setVariantSku(e.target.value.toUpperCase())} placeholder="BT-AC-052-4C"/></label>
+              <label>Цена, ₽<input inputMode="decimal" value={variantPrice} onChange={e=>setVariantPrice(e.target.value)} placeholder="5990"/></label>
+              <label>Начальный остаток, шт.<input type="number" min="0" step="1" value={variantStock} onChange={e=>setVariantStock(e.target.value)}/></label>
+              <button className="admin-outline-button" disabled={catalogBusy} onClick={()=>void createProductVariant()}>{catalogBusy?'Сохраняем…':'Создать вариант и принять на склад'}</button>
+            </div>}
             <div className="admin-catalog-table">
               <div className="admin-catalog-row admin-catalog-head"><span>Товар</span><span>SKU</span><span>Категория</span><span>Цена</span><span>Остаток</span></div>
               {catalogRows.map(item=><div className="admin-catalog-row" key={String(item.id)}><span><b>{String(item.name)}</b><small>{String(item.brand_name||'Без бренда')}</small></span><span>{String(item.sku)}</span><span>{String(item.category_name||'—')}</span><span>{(Number(item.price_kopecks||0)/100).toLocaleString('ru-RU')} ₽</span><span>{Number(item.available_quantity||0)} шт.</span></div>)}
