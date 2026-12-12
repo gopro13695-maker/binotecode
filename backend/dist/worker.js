@@ -454,6 +454,7 @@ async function adminImportCatalog(ctx) {
   const seenSkus = /* @__PURE__ */ new Set(), seenSlugs = /* @__PURE__ */ new Set(), prepared = [];
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index], line = index + 2;
+    if (!row || typeof row !== "object") throw new HttpError(422, "IMPORT_VALIDATION_ERROR", "\u0421\u0442\u0440\u043E\u043A\u0430 " + line + ": \u043D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0437\u0430\u043F\u0438\u0441\u044C \u0442\u043E\u0432\u0430\u0440\u0430");
     const name = asString(row.name).trim(), sku = asString(row.sku).trim().toUpperCase();
     const categorySlug = asString(row.categorySlug).trim().toLowerCase(), brandSlug = asString(row.brandSlug).trim().toLowerCase();
     const stock = Number(row.stock), price = rubToKopecks(row.priceRub, "\u0426\u0435\u043D\u0430", line);
