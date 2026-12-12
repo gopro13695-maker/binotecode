@@ -9,10 +9,25 @@ This directory is an isolated Cloudflare Worker API scaffold. It does not change
 - Exact-origin CORS allowlist through `CORS_ORIGINS` (comma-separated); no wildcard or credentials support.
 - Consistent JSON errors, request IDs, and basic response security headers.
 - Node.js smoke tests for health, CORS, preflight rejection, and 404 handling.
+- Initial D1 schema migration in `backend/migrations/0001_initial_schema.sql`.
+
+## Staging database
+
+A dedicated empty Cloudflare D1 database named `binote-staging` has been created in the EU jurisdiction, with primary region hint EEUR and read replication disabled. Its database UUID is `b9181a78-fe5d-4363-b8ef-3239cda9f2b3`.
+
+This database is staging-only. Do not put real customer data in it. The Worker has not been deployed or bound to this database. Production resources are not modified.
+
+## Schema notes
+
+- The migration is derived from the reviewed initial schema draft.
+- D1 manages foreign-key enforcement; the migration intentionally omits connection-level `PRAGMA foreign_keys`.
+- `stock_reservations.order_id` remains an opaque reference in v1, matching the design draft.
+- Category-specific permissions are stored as role/permission allow-or-deny rules. Authorization precedence still needs to be defined in the application layer before admin APIs are implemented.
+- No seed admin, customer, product, or warehouse records are inserted.
 
 ## Not enabled yet
 
-Authentication, customer/admin routes, D1 bindings, R2 uploads, payment and delivery integrations are intentionally not exposed until staging resources and provider decisions are confirmed. The health endpoint is not a database-readiness check. The initial D1 schema remains a separate reviewed draft and has not been applied.
+Authentication, customer/admin routes, D1 Worker binding, R2 uploads, payment and delivery integrations are intentionally not exposed until their implementation and provider decisions are confirmed. The health endpoint is not a database-readiness check.
 
 ## Local checks
 
@@ -25,7 +40,7 @@ npm run backend:test
 
 The smoke-test command uses Node.js built-in TypeScript stripping and therefore requires a recent Node 22 release (22.6+). The type-check uses the repository's existing TypeScript dependency.
 
-A Cloudflare development/deployment configuration is intentionally not committed in this bootstrap. The project currently has no Cloudflare Worker configuration, so the Cloudflare `cf` CLI workflow should be used when staging resources are provisioned. Do not deploy this Worker to production as part of bootstrap.
+A Cloudflare development/deployment configuration is intentionally not committed in this bootstrap. The project currently has no Cloudflare Worker configuration, so the Cloudflare `cf` CLI workflow should be used when staging Worker bindings and deployments are configured. Do not deploy this Worker to production as part of bootstrap.
 
 ## Environment
 
