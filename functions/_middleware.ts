@@ -13,7 +13,7 @@ export async function onRequest(context: {
     '/contacts', '/warranty', '/privacy', '/admin', '/admin-preview',
   ]);
   const isKnownRoute = knownRoutes.has(path)
-    || /^\/product\/\d+$/.test(path)
+    || /^\/product\/(?:[1-9]|[12]\d|30)$/.test(path)
     || path.startsWith('/admin/')
     || path.startsWith('/admin-preview/');
   const isHtmlNavigation = request.method === 'GET'
