@@ -583,50 +583,60 @@ function App() {
         )}
 
         {page === 'cart' && (
-          <section className="cart-screen">
-            <h1>Корзина</h1>
-            <div className="cart-layout">
-              <div className="cart-products">
-                {cart.length === 0 ? <p className="empty-cart">В корзине пока нет товаров.</p> : cart.map((id, index) => {
-                  const item = products.find(product => product.id === id) || products[0];
-                  return (
-                    <article className="cart-product" key={index}>
-                      <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
-                        <div className="cart-product-image"><ProductArt product={item} compact /></div>
-                        <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
-                      </button>
-                      <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
-                    </article>
-                  );
-                })}
+          cart.length === 0 ? (
+            <section className="cart-empty-screen">
+              <h1>Корзина</h1>
+              <div className="cart-empty-art">
+                <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" aria-hidden="true" />
               </div>
-              <aside className="cart-summary">
-                <div className="summary-head"><h2>Ваша корзина</h2><span>{cart.length} {cart.length === 1 ? 'товар' : 'товаров'} · {formatPrice(cartTotal)}</span></div>
-                <div className="summary-row"><span>Товары ({cart.length})</span><b>{formatPrice(cartTotal)}</b></div>
-                <div className="summary-row"><span>Скидка</span><b>0₽</b></div>
-                <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
-                <h3>Способ доставки</h3>
-                <button className={'delivery-option ' + (delivery === 'pickup' ? 'chosen' : '')} onClick={() => setDelivery('pickup')}>
-                  <strong>Самовывоз</strong>
-                  <span>г. Москва, Пятницкое шоссе, д.18, пав.525, 2-й этаж, линия "Ж".</span>
-                  <small>Бесплатно <em>с 10:00 до 18:00</em></small>
-                </button>
-                <button type="button" className={'delivery-option unavailable ' + (delivery === 'courier' ? 'chosen' : '')} disabled aria-disabled="true">
-                  <strong>Доставка и ПВЗ</strong><span>Временно недоступно</span>
-                </button>
-                <div className="checkout-actions">
-                  <button className="promo-button" onClick={() => toast('Поле промокода появится после подключения оформления')}>Промокод</button>
-                  <button className="action-button dark-button" disabled={!cart.length} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
+              <h2>Упс, тут пусто</h2>
+              <button className="action-button blue-button cart-empty-catalog" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+            </section>
+          ) : (
+            <section className="cart-screen">
+              <h1>Корзина</h1>
+              <div className="cart-layout">
+                <div className="cart-products">
+                  {cart.map((id, index) => {
+                    const item = products.find(product => product.id === id) || products[0];
+                    return (
+                      <article className="cart-product" key={index}>
+                        <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
+                          <div className="cart-product-image"><ProductArt product={item} compact /></div>
+                          <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
+                        </button>
+                        <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
+                      </article>
+                    );
+                  })}
                 </div>
-              </aside>
-            </div>
-            <div className="cart-bottom">
-              <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-              <button className="clear-button" onClick={() => setCart([])}><Icon name="trash" />Очистить</button>
-            </div>
-          </section>
+                <aside className="cart-summary">
+                  <div className="summary-head"><h2>Ваша корзина</h2><span>{cart.length} {cart.length === 1 ? 'товар' : 'товаров'} · {formatPrice(cartTotal)}</span></div>
+                  <div className="summary-row"><span>Товары ({cart.length})</span><b>{formatPrice(cartTotal)}</b></div>
+                  <div className="summary-row"><span>Скидка</span><b>0₽</b></div>
+                  <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
+                  <h3>Способ доставки</h3>
+                  <button className={'delivery-option ' + (delivery === 'pickup' ? 'chosen' : '')} onClick={() => setDelivery('pickup')}>
+                    <strong>Самовывоз</strong>
+                    <span>г. Москва, Пятницкое шоссе, д.18, пав.525, 2-й этаж, линия "Ж".</span>
+                    <small>Бесплатно <em>с 10:00 до 18:00</em></small>
+                  </button>
+                  <button type="button" className={'delivery-option unavailable ' + (delivery === 'courier' ? 'chosen' : '')} disabled aria-disabled="true">
+                    <strong>Доставка и ПВЗ</strong><span>Временно недоступно</span>
+                  </button>
+                  <div className="checkout-actions">
+                    <button className="promo-button" onClick={() => toast('Поле промокода появится после подключения оформления')}>Промокод</button>
+                    <button className="action-button dark-button" disabled={!cart.length} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
+                  </div>
+                </aside>
+              </div>
+              <div className="cart-bottom">
+                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+                <button className="clear-button" onClick={() => setCart([])}><Icon name="trash" />Очистить</button>
+              </div>
+            </section>
+          )
         )}
-
 
         {page === 'checkout' && (
           <section className="checkout-screen">
