@@ -16,6 +16,7 @@ interface D1Database {
 interface Env {
   DB: D1Database;
   CORS_ORIGINS?: string;
+  BOOTSTRAP_ADMIN_SECRET?: string;
 }
 interface AuthUser {
   id: string;
@@ -213,6 +214,31 @@ async function login(ctx: Context) {
 async function me(ctx: Context) {
   if (!ctx.user) await authenticate(ctx);
   return json({user:{id:ctx.user!.id,email:ctx.user!.email,fullName:ctx.user!.full_name},permissions:Array.from(ctx.permissions ?? [])});
+}
+async function bootstrapSuperAdmin(ctx:Context){
+  const secret=ctx.env.BOOTSTRAP_ADMIN_SECRET??"";
+  if(secret.length<32)throw new HttpError(503,"BOOTSTRAP_NOT_CONFIGURED","Первичная настройка администратора не включена");
+  const supplied=ctx.request.headers.get("X-Bootstrap-Secret")??"";
+  const expectedHash=await sha256(secret),suppliedHash=await sha256(supplied);
+  let mismatch=0;
+  for(let i=0;i<expectedHash.length;i++)mismatch|=expectedHash.charCodeAt(i)^suppliedHash.charCodeAt(i);
+  if(mismatch!==0)throw new HttpError(403,"INVALID_BOOTSTRAP_SECRET","Неверный ключ первичной настройки");
+  const count=await first<{total:number}>(ctx.env.DB,
+    "SELECT COUNT(*) AS total FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.code='super_admin' AND r.is_system=1");
+  if((count?.total??0)>0)throw new HttpError(409,"BOOTSTRAP_ALREADY_COMPLETED","Суперадминистратор уже создан");
+  const body=await bodyJson(ctx.request),email=asString(body.email).toLowerCase();
+  if(!isEmail(email))throw new HttpError(422,"VALIDATION_ERROR","Укажите email зарегистрированного аккаунта",{email:"Некорректный email"});
+  const user=await first<{id:string;status:string}>(ctx.env.DB,"SELECT id,status FROM users WHERE email_normalized=?",email);
+  if(!user||user.status!=="active")throw new HttpError(404,"USER_NOT_FOUND","Сначала зарегистрируйте аккаунт с этим email");
+  const timestamp=now();
+  try{
+    await ctx.env.DB.batch([
+      ctx.env.DB.prepare("INSERT INTO site_settings (key,value_json,updated_by,updated_at) VALUES ('system.bootstrap.completed','true',?,?)").bind(user.id,timestamp),
+      ctx.env.DB.prepare("INSERT INTO user_roles (user_id,role_id,granted_by,created_at) SELECT ?,id,?,? FROM roles WHERE code='super_admin' AND is_system=1").bind(user.id,user.id,timestamp),
+      ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,after_json,created_at) VALUES (?,?,'system.bootstrap','user',?,'{\"role\":\"super_admin\"}',?)").bind(id(),user.id,user.id,timestamp),
+    ]);
+  }catch{throw new HttpError(409,"BOOTSTRAP_ALREADY_COMPLETED","Первичная настройка уже выполнена или конфликтует с другим запросом");}
+  return json({success:true,userId:user.id,role:"super_admin"});
 }
 async function logout(ctx: Context) {
   await authenticate(ctx);
@@ -705,6 +731,7 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/health"&&(method==="GET"||method==="HEAD")){const dbCheck=await first<{ok:number}>(ctx.env.DB,"SELECT 1 AS ok");if(dbCheck?.ok!==1)throw new HttpError(503,"DATABASE_UNAVAILABLE","Database health check failed");return method==="HEAD"?new Response(null,{status:200,headers:JSON_HEADERS}):json({status:"ok",service:"binote-api",version:"v1",database:"ok"});}
   if(path==="/auth/register"&&method==="POST")return register(ctx);
   if(path==="/auth/login"&&method==="POST")return login(ctx);
+  if(path==="/auth/bootstrap/super-admin"&&method==="POST")return bootstrapSuperAdmin(ctx);
   if(path==="/auth/me"&&method==="GET")return me(ctx);
   if(path==="/auth/logout"&&method==="POST")return logout(ctx);
   if(["/auth/oauth/yandex/start","/auth/oauth/yandex/callback","/auth/oauth/vk/start","/auth/oauth/vk/callback"].includes(path))throw new HttpError(503,"OAUTH_NOT_CONFIGURED","OAuth-провайдер будет включён после добавления Client ID и секретов в Cloudflare");
