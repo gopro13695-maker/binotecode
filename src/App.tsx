@@ -594,6 +594,13 @@ function App() {
   }
 
   const totalUnits = cart.length;
+  const customerOrders = placedOrders.map(order => ({
+    id: String(order.id),
+    name: order.productIds.map(id => products.find(product => product.id === id)?.title).filter(Boolean).join(' · ') || 'Товары из заказа',
+    date: order.date,
+    status: order.status === 'Новый' ? 'В обработке' : order.status === 'Завершён' ? 'Получен' : order.status,
+    price: order.amount
+  }));
 
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
@@ -1155,14 +1162,14 @@ function App() {
                 {accountTab==='overview'&&<>
                   <div className="account-welcome"><b>Здравствуйте, {profileData.firstName}!</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
                   <div className="account-stats"><div><span>Активных заказов</span><b>1</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div><div><span>Адресов доставки</span><b>{savedAddresses.length}</b></div></div>
-                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={()=>setAccountTab('orders')}>Все заказы →</button></div>{[{id:'10482',name:'Аккумулятор для Acer Aspire 5',date:'11 декабря 2026',status:'В пути',price:'5490₽'},{id:'10473',name:'Материнская плата MSI B550',date:'8 декабря 2026',status:'Получен',price:'8990₽'},{id:'10398',name:'Блок питания 650 W',date:'2 декабря 2026',status:'Получен',price:'3490₽'}].map(o=><div className="account-order-row" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.name}</small></div><span>{o.date}</span><StatusChip status={o.status}/><strong>{o.price}</strong></div>)}</div>
+                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={()=>setAccountTab('orders')}>Все заказы →</button></div>{(customerOrders.length ? customerOrders : [{id:'10482',name:'Аккумулятор для Acer Aspire 5',date:'11 декабря 2026',status:'В пути',price:'5490₽'},{id:'10473',name:'Материнская плата MSI B550',date:'8 декабря 2026',status:'Получен',price:'8990₽'},{id:'10398',name:'Блок питания 650 W',date:'2 декабря 2026',status:'Получен',price:'3490₽'}]).map(o=><div className="account-order-row" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.name}</small></div><span>{o.date}</span><StatusChip status={o.status}/><strong>{o.price}</strong></div>)}</div>
                 </>}
                 {accountTab==='orders'&&<>
                   <div className="account-welcome"><b>История заказов</b><span>Все покупки и их статусы в одном месте.</span></div>
                   <div className="account-order-filters" role="group" aria-label="Фильтры заказов">
                     {([{id:'all',label:'Все'},{id:'processing',label:'В обработке'},{id:'transit',label:'В пути'},{id:'received',label:'Получены'}] as {id:'all'|'processing'|'transit'|'received';label:string}[]).map(filter=><button key={filter.id} className={orderStatusFilter===filter.id?'active':''} onClick={()=>setOrderStatusFilter(filter.id)}>{filter.label}</button>)}
                   </div>
-                  {[{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5490₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8990₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3490₽'}].filter(o=>orderStatusFilter==='all'||(orderStatusFilter==='processing'&&o.status==='В обработке')||(orderStatusFilter==='transit'&&o.status==='В пути')||(orderStatusFilter==='received'&&o.status==='Получен')).map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
+                  {(customerOrders.length ? customerOrders : [{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5490₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8990₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3490₽'}]).filter(o=>orderStatusFilter==='all'||(orderStatusFilter==='processing'&&o.status==='В обработке')||(orderStatusFilter==='transit'&&o.status==='В пути')||(orderStatusFilter==='received'&&o.status==='Получен')).map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
                   {orderStatusFilter==='processing'&&<p className="account-empty">Заказов в обработке пока нет.</p>}
                 </>}
                 {accountTab==='tracking'&&<>
