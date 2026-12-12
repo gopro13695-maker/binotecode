@@ -29,7 +29,7 @@ jobs:
       - run: npm run backend:test
       - run: npm run backend:build
       - name: Smoke test deployed staging API
-        run: curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health
+        run: curl --fail --silent --show-error --retry 5 --retry-delay 2 --retry-connrefused https://binote-api-staging.gopro13695.workers.dev/api/v1/health | grep -q '\"database\":\"ok\"'
       - name: Commit compiled Worker bundle
         run: |
           git config user.name "github-actions[bot]"
