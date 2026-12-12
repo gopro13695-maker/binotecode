@@ -427,6 +427,199 @@ async function adminInventoryMovement(ctx:Context){
   await audit(ctx,"inventory.movement.create",variantId?"variant_inventory_movement":"inventory_movement",movementId,{warehouseId,productId:productId||null,variantId:variantId||null,type,delta});
   return json({id:movementId,warehouseId,productId:productId||null,variantId:variantId||null,type,quantityDelta:delta},201);
 }
+type CartLineRow = {
+  cart_line_id:string; product_id:string; variant_id:string|null; quantity:number;
+  product_name:string; sku:string; price_kopecks:number; old_price_kopecks:number|null;
+  available_quantity:number; category_id:string|null;
+};
+async function ensureActiveCart(ctx:Context):Promise<string>{
+  const found=await first<{id:string}>(ctx.env.DB,"SELECT id FROM carts WHERE user_id=? AND status='active'",ctx.user!.id);
+  if(found)return found.id;
+  const cartId=id(),timestamp=now();
+  try{await run(ctx.env.DB,"INSERT INTO carts (id,user_id,status,created_at,updated_at) VALUES (?,?,'active',?,?)",cartId,ctx.user!.id,timestamp,timestamp);return cartId;}
+  catch{const raced=await first<{id:string}>(ctx.env.DB,"SELECT id FROM carts WHERE user_id=? AND status='active'",ctx.user!.id);if(raced)return raced.id;throw new HttpError(500,"CART_CREATE_FAILED","Не удалось создать корзину");}
+}
+async function cartLines(ctx:Context,cartId:string):Promise<CartLineRow[]>{
+  return all<CartLineRow>(ctx.env.DB,
+    `SELECT cl.id AS cart_line_id,cl.product_id,cl.variant_id,cl.quantity,p.name AS product_name,
+      CASE WHEN cl.variant_id IS NULL THEN p.sku ELSE v.sku END AS sku,
+      CASE WHEN cl.variant_id IS NULL THEN p.price_kopecks ELSE v.price_kopecks END AS price_kopecks,
+      CASE WHEN cl.variant_id IS NULL THEN p.old_price_kopecks ELSE v.old_price_kopecks END AS old_price_kopecks,
+      p.category_id,
+      CASE WHEN cl.variant_id IS NULL
+        THEN COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0)
+        ELSE COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0)
+      END AS available_quantity
+     FROM cart_lines cl JOIN products p ON p.id=cl.product_id
+     LEFT JOIN product_variants v ON v.id=cl.variant_id
+     WHERE cl.cart_id=? AND p.status='active' AND (cl.variant_id IS NULL OR v.status='active')
+     ORDER BY cl.created_at`,cartId);
+}
+async function cartResponse(ctx:Context){
+  await authenticate(ctx);
+  const cartId=await ensureActiveCart(ctx),items=await cartLines(ctx,cartId);
+  const subtotal=items.reduce((sum,item)=>sum+Number(item.price_kopecks)*Number(item.quantity),0);
+  return json({cartId,items,subtotalKopecks:subtotal,currency:"RUB"});
+}
+async function cartAddItem(ctx:Context){
+  await authenticate(ctx);
+  const body=await bodyJson(ctx.request),productId=asString(body.productId),variantId=asString(body.variantId)||null;
+  const quantity=body.quantity===undefined?1:Number(body.quantity);
+  if(!productId||!Number.isInteger(quantity)||quantity<1||quantity>99)throw new HttpError(422,"VALIDATION_ERROR","Укажите товар и количество от 1 до 99");
+  const product=await first<{id:string;status:string}>(ctx.env.DB,"SELECT id,status FROM products WHERE id=?",productId);
+  if(!product||product.status!=="active")throw new HttpError(404,"PRODUCT_NOT_AVAILABLE","Товар недоступен");
+  if(variantId&&!await first(ctx.env.DB,"SELECT id FROM product_variants WHERE id=? AND product_id=? AND status='active'",variantId,productId))
+    throw new HttpError(422,"INVALID_VARIANT","Вариант товара не найден");
+  const cartId=await ensureActiveCart(ctx),timestamp=now();
+  const sql=variantId
+    ? "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(cart_id,variant_id) WHERE variant_id IS NOT NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at"
+    : "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,NULL,?,?,?) ON CONFLICT(cart_id,product_id) WHERE variant_id IS NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at";
+  await run(ctx.env.DB,sql,...(variantId?[id(),cartId,productId,variantId,quantity,timestamp,timestamp]:[id(),cartId,productId,quantity,timestamp,timestamp]));
+  return cartResponse(ctx);
+}
+async function cartUpdateItem(ctx:Context,lineId:string){
+  await authenticate(ctx);
+  const body=await bodyJson(ctx.request),quantity=Number(body.quantity);
+  if(!Number.isInteger(quantity)||quantity<1||quantity>99)throw new HttpError(422,"VALIDATION_ERROR","Количество должно быть от 1 до 99");
+  const cart=await first<{id:string}>(ctx.env.DB,"SELECT id FROM carts WHERE user_id=? AND status='active'",ctx.user!.id);
+  if(!cart)throw new HttpError(404,"CART_NOT_FOUND","Корзина не найдена");
+  const result=await run(ctx.env.DB,"UPDATE cart_lines SET quantity=?,updated_at=? WHERE id=? AND cart_id=?",quantity,now(),lineId,cart.id);
+  if((result.meta?.changes??0)!==1)throw new HttpError(404,"CART_LINE_NOT_FOUND","Позиция корзины не найдена");
+  return cartResponse(ctx);
+}
+async function cartDeleteItem(ctx:Context,lineId:string){
+  await authenticate(ctx);
+  const cart=await first<{id:string}>(ctx.env.DB,"SELECT id FROM carts WHERE user_id=? AND status='active'",ctx.user!.id);
+  if(!cart)throw new HttpError(404,"CART_NOT_FOUND","Корзина не найдена");
+  await run(ctx.env.DB,"DELETE FROM cart_lines WHERE id=? AND cart_id=?",lineId,cart.id);
+  return cartResponse(ctx);
+}
+async function settingValue(ctx:Context,key:string):Promise<unknown>{
+  const row=await first<{value_json:string}>(ctx.env.DB,"SELECT value_json FROM site_settings WHERE key=?",key);
+  if(!row)return null;
+  try{return JSON.parse(row.value_json);}catch{return null;}
+}
+async function buildCheckoutQuote(ctx:Context,body:Record<string,unknown>){
+  const cart=await first<{id:string}>(ctx.env.DB,"SELECT id FROM carts WHERE user_id=? AND status='active'",ctx.user!.id);
+  if(!cart)throw new HttpError(409,"CART_EMPTY","Корзина пуста");
+  const items=await cartLines(ctx,cart.id);
+  if(!items.length)throw new HttpError(409,"CART_EMPTY","Корзина пуста");
+  for(const item of items){
+    if(Number(item.available_quantity)<Number(item.quantity))throw new HttpError(409,"INSUFFICIENT_STOCK",`Недостаточно остатка товара «${item.product_name}»`);
+  }
+  const subtotal=items.reduce((sum,item)=>sum+Number(item.price_kopecks)*Number(item.quantity),0);
+  const method=asString(body.deliveryMethod)||"pickup";
+  let delivery=0,deliverySnapshot:Record<string,unknown>;
+  if(method==="pickup"){
+    const enabled=await settingValue(ctx,"delivery.pickup.enabled");
+    if(enabled===false)throw new HttpError(422,"DELIVERY_METHOD_DISABLED","Самовывоз временно недоступен");
+    deliverySnapshot={method:"pickup",city:"Москва"};
+  }else if(method==="courier"){
+    const enabled=await settingValue(ctx,"delivery.courier.enabled");
+    const configuredPrice=await settingValue(ctx,"delivery.courier.price_kopecks");
+    if(enabled!==true||typeof configuredPrice!=="number"||!Number.isSafeInteger(configuredPrice)||configuredPrice<0)
+      throw new HttpError(503,"DELIVERY_NOT_CONFIGURED","Тариф курьерской доставки ещё не настроен администратором");
+    const address=body.address&&typeof body.address==="object"&&!Array.isArray(body.address)?body.address as Record<string,unknown>:{};
+    const city=asString(address.city)||"Москва";
+    if(city.toLowerCase()!=="москва")throw new HttpError(422,"DELIVERY_OUTSIDE_MOSCOW","Доставка доступна только по Москве");
+    const street=asString(address.street),building=asString(address.building),recipient=asString(address.recipient),phone=asString(address.phone);
+    if(!street||!building||!recipient||!phone)throw new HttpError(422,"INVALID_DELIVERY_ADDRESS","Укажите улицу, дом, получателя и телефон");
+    const freeThreshold=await settingValue(ctx,"delivery.free_threshold_kopecks");
+    delivery=typeof freeThreshold==="number"&&subtotal>=freeThreshold?0:configuredPrice;
+    deliverySnapshot={method:"courier",city:"Москва",street,building,apartment:asString(address.apartment),entrance:asString(address.entrance),comment:asString(address.comment),recipient,phone};
+  }else throw new HttpError(422,"INVALID_DELIVERY_METHOD","Выберите доступный способ доставки");
+  return {cartId:cart.id,items,subtotal,delivery,total:subtotal+delivery,deliverySnapshot};
+}
+async function checkoutQuote(ctx:Context){
+  await authenticate(ctx);
+  const body=await bodyJson(ctx.request),quote=await buildCheckoutQuote(ctx,body);
+  return json({items:quote.items,subtotalKopecks:quote.subtotal,deliveryKopecks:quote.delivery,totalKopecks:quote.total,currency:"RUB",delivery:quote.deliverySnapshot});
+}
+async function checkoutCreateOrder(ctx:Context){
+  await authenticate(ctx);
+  const key=ctx.request.headers.get("Idempotency-Key")||"";
+  if(key.length<16||key.length>128)throw new HttpError(400,"IDEMPOTENCY_KEY_REQUIRED","Передайте Idempotency-Key длиной от 16 до 128 символов");
+  const routeKey="POST:/api/v1/checkout/orders",keyHash=await sha256(ctx.user!.id+":"+routeKey+":"+key);
+  const existing=await first<{response_json:string|null;response_code:number|null}>(ctx.env.DB,"SELECT response_json,response_code FROM idempotency_keys WHERE key_hash=? AND expires_at>?",keyHash,now());
+  if(existing?.response_json)return new Response(existing.response_json,{status:existing.response_code??201,headers:JSON_HEADERS});
+  if(existing)throw new HttpError(409,"REQUEST_IN_PROGRESS","Запрос с таким ключом уже выполняется");
+  const body=await bodyJson(ctx.request),quote=await buildCheckoutQuote(ctx,body);
+  const phone=asString(body.phone);
+  if(phone.length<7||phone.length>32)throw new HttpError(422,"VALIDATION_ERROR","Укажите контактный телефон",{phone:"Некорректный телефон"});
+  const orderId=id(),timestamp=now(),orderNumber=`BN-${timestamp}-${randomToken(4).toUpperCase()}`;
+  const customerSnapshot={userId:ctx.user!.id,email:ctx.user!.email,fullName:ctx.user!.full_name,phone};
+  const deliverySnapshot={...quote.deliverySnapshot,deliveryKopecks:quote.delivery};
+  const responseBody={orderId,orderNumber,status:"pending_payment",paymentStatus:"pending",subtotalKopecks:quote.subtotal,deliveryKopecks:quote.delivery,totalKopecks:quote.total,currency:"RUB"};
+  const responseJson=JSON.stringify(responseBody);
+  const statements:D1PreparedStatement[]=[
+    ctx.env.DB.prepare("INSERT INTO idempotency_keys (key_hash,user_id,route,response_code,response_json,expires_at,created_at) VALUES (?,?,?,?,?,?,?)").bind(keyHash,ctx.user!.id,routeKey,201,responseJson,timestamp+24*60*60*1000,timestamp),
+    ctx.env.DB.prepare("INSERT INTO orders (id,order_number,user_id,status,payment_status,delivery_status,subtotal_kopecks,discount_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,created_at,updated_at) VALUES (?,?,?,'pending_payment','pending','pending',?,0,?,?,'RUB',?,?,?,?)").bind(orderId,orderNumber,ctx.user!.id,quote.subtotal,quote.delivery,quote.total,JSON.stringify(customerSnapshot),JSON.stringify(deliverySnapshot),timestamp,timestamp),
+  ];
+  for(const item of quote.items){
+    const warehouse=item.variant_id
+      ? await first<{warehouse_id:string}>(ctx.env.DB,"SELECT vi.warehouse_id FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=? AND w.is_active=1 AND vi.quantity_on_hand-vi.quantity_reserved>=? ORDER BY vi.warehouse_id LIMIT 1",item.variant_id,item.quantity)
+      : await first<{warehouse_id:string}>(ctx.env.DB,"SELECT i.warehouse_id FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1 AND i.quantity_on_hand-i.quantity_reserved>=? ORDER BY i.warehouse_id LIMIT 1",item.product_id,item.quantity);
+    if(!warehouse)throw new HttpError(409,"INSUFFICIENT_STOCK",`Недостаточно остатка товара «${item.product_name}»`);
+    const reservationId=id();
+    if(item.variant_id){
+      statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_reserved=quantity_reserved+?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand-quantity_reserved>=?").bind(item.quantity,timestamp,warehouse.warehouse_id,item.variant_id,item.quantity));
+      statements.push(ctx.env.DB.prepare("INSERT INTO variant_stock_reservations (id,warehouse_id,variant_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',NULL,?)").bind(reservationId,warehouse.warehouse_id,item.variant_id,orderId,item.quantity,timestamp));
+    }else{
+      statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_reserved=quantity_reserved+?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand-quantity_reserved>=?").bind(item.quantity,timestamp,warehouse.warehouse_id,item.product_id,item.quantity));
+      statements.push(ctx.env.DB.prepare("INSERT INTO stock_reservations (id,warehouse_id,product_id,order_id,quantity,status,expires_at,created_at) VALUES (?,?,?,?,CASE WHEN changes()=1 THEN ? ELSE 0 END,'active',NULL,?)").bind(reservationId,warehouse.warehouse_id,item.product_id,orderId,item.quantity,timestamp));
+    }
+    const snapshot={productId:item.product_id,variantId:item.variant_id,sku:item.sku,name:item.product_name,priceKopecks:item.price_kopecks,quantity:item.quantity};
+    statements.push(ctx.env.DB.prepare("INSERT INTO order_items (id,order_id,product_id,variant_id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id(),orderId,item.product_id,item.variant_id,item.sku,item.product_name,item.price_kopecks,item.quantity,item.price_kopecks*item.quantity,JSON.stringify(snapshot)));
+  }
+  statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?, ?, NULL, 'pending_payment', ?, 'Заказ создан', ?)").bind(id(),orderId,ctx.user!.id,timestamp));
+  statements.push(ctx.env.DB.prepare("UPDATE carts SET status='converted',updated_at=? WHERE id=? AND status='active'").bind(timestamp,quote.cartId));
+  statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,after_json,created_at) VALUES (?,?,?,'order',?,?,?)").bind(id(),ctx.user!.id,"orders.create",orderId,JSON.stringify(responseBody),timestamp));
+  try{await ctx.env.DB.batch(statements);}
+  catch{
+    const raced=await first<{response_json:string|null;response_code:number|null}>(ctx.env.DB,"SELECT response_json,response_code FROM idempotency_keys WHERE key_hash=? AND expires_at>?",keyHash,now());
+    if(raced?.response_json)return new Response(raced.response_json,{status:raced.response_code??201,headers:JSON_HEADERS});
+    throw new HttpError(409,"CHECKOUT_CONFLICT","Не удалось оформить заказ: проверьте остатки и повторите попытку с новым Idempotency-Key");
+  }
+  return json(responseBody,201);
+}
+async function accountOrders(ctx:Context){
+  await authenticate(ctx);
+  const rows=await all(ctx.env.DB,"SELECT id,order_number,status,payment_status,delivery_status,total_kopecks,currency,created_at,updated_at FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100",ctx.user!.id);
+  return json({items:rows});
+}
+async function accountOrderDetail(ctx:Context,orderId:string){
+  await authenticate(ctx);
+  const order=await first<Record<string,unknown>>(ctx.env.DB,"SELECT id,order_number,status,payment_status,delivery_status,subtotal_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,created_at,updated_at FROM orders WHERE id=? AND user_id=?",orderId,ctx.user!.id);
+  if(!order)throw new HttpError(404,"ORDER_NOT_FOUND","Заказ не найден");
+  const [items,history]=await Promise.all([
+    all(ctx.env.DB,"SELECT id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json FROM order_items WHERE order_id=?",orderId),
+    all(ctx.env.DB,"SELECT old_status,new_status,comment,created_at FROM order_status_history WHERE order_id=? ORDER BY created_at",orderId),
+  ]);
+  return json({order,items,history});
+}
+async function cancelOwnOrder(ctx:Context,orderId:string){
+  await authenticate(ctx);
+  const order=await first<{id:string;status:string}>(ctx.env.DB,"SELECT id,status FROM orders WHERE id=? AND user_id=?",orderId,ctx.user!.id);
+  if(!order)throw new HttpError(404,"ORDER_NOT_FOUND","Заказ не найден");
+  if(order.status!=="pending_payment")throw new HttpError(409,"ORDER_CANNOT_BE_CANCELLED","Этот заказ уже нельзя отменить через личный кабинет");
+  const reservations=await all<{id:string;warehouse_id:string;product_id:string;variant_id:string|null;quantity:number}>(ctx.env.DB,
+    "SELECT id,warehouse_id,product_id,NULL AS variant_id,quantity FROM stock_reservations WHERE order_id=? AND status='active' UNION ALL SELECT id,warehouse_id,NULL AS product_id,variant_id,quantity FROM variant_stock_reservations WHERE order_id=? AND status='active'",orderId,orderId);
+  const timestamp=now(),statements:D1PreparedStatement[]=[];
+  for(const reservation of reservations){
+    if(reservation.variant_id){
+      statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_reserved>=?").bind(reservation.quantity,timestamp,reservation.warehouse_id,reservation.variant_id,reservation.quantity));
+      statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status='released',released_at=? WHERE id=? AND status='active'").bind(timestamp,reservation.id));
+    }else{
+      statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_reserved>=?").bind(reservation.quantity,timestamp,reservation.warehouse_id,reservation.product_id,reservation.quantity));
+      statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status='released',released_at=? WHERE id=? AND status='active'").bind(timestamp,reservation.id));
+    }
+  }
+  statements.push(ctx.env.DB.prepare("UPDATE orders SET status='cancelled',updated_at=? WHERE id=? AND status='pending_payment'").bind(timestamp,orderId));
+  statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?,?,?,'cancelled',?,'Отменён покупателем',?)").bind(id(),orderId,"pending_payment",ctx.user!.id,timestamp));
+  statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,created_at) VALUES (?,?,?,'order',?,?)").bind(id(),ctx.user!.id,"orders.cancel",orderId,timestamp));
+  await ctx.env.DB.batch(statements);
+  return json({success:true,status:"cancelled"});
+}
 async function rolesList(ctx:Context){
   await requireAdmin(ctx,"roles.view");
   const rows=await all(ctx.env.DB,
@@ -502,6 +695,18 @@ async function route(ctx:Context):Promise<Response>{
   if(categoryPermissionMatch&&method==="PUT")return adminSetCategoryPermissions(ctx,decodeURIComponent(categoryPermissionMatch[1]));
   if(path==="/admin/inventory"&&method==="GET")return adminInventory(ctx);
   if(path==="/admin/inventory/movements"&&method==="POST")return adminInventoryMovement(ctx);
+  if(path==="/cart"&&method==="GET")return cartResponse(ctx);
+  if(path==="/cart/items"&&method==="POST")return cartAddItem(ctx);
+  const cartItemMatch=new RegExp("^/cart/items/([^/]+)$").exec(path);
+  if(cartItemMatch&&method==="PATCH")return cartUpdateItem(ctx,decodeURIComponent(cartItemMatch[1]));
+  if(cartItemMatch&&method==="DELETE")return cartDeleteItem(ctx,decodeURIComponent(cartItemMatch[1]));
+  if(path==="/checkout/quote"&&method==="POST")return checkoutQuote(ctx);
+  if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
+  if(path==="/account/orders"&&method==="GET")return accountOrders(ctx);
+  const accountOrderMatch=new RegExp("^/(?:account/)?orders/([^/]+)$").exec(path);
+  if(accountOrderMatch&&method==="GET")return accountOrderDetail(ctx,decodeURIComponent(accountOrderMatch[1]));
+  const cancelOrderMatch=new RegExp("^/orders/([^/]+)/cancel$").exec(path);
+  if(cancelOrderMatch&&method==="POST")return cancelOwnOrder(ctx,decodeURIComponent(cancelOrderMatch[1]));
   if(path==="/admin/roles"&&method==="GET")return rolesList(ctx);
   if(path==="/admin/roles"&&method==="POST")return createRole(ctx);
   if(path==="/admin/permissions"&&method==="GET")return permissionsList(ctx);
