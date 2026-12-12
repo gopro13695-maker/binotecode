@@ -63,6 +63,7 @@ function Status({value}:{value:string}) {
 
 export default function AdminPanel({onExit, previewMode = false, accessToken = null}:{onExit:()=>void; previewMode?:boolean; accessToken?:string|null}) {
   const [authorized,setAuthorized]=useState(previewMode);
+  const [adminPermissions,setAdminPermissions]=useState<string[]>([]);
   const [catalogRows,setCatalogRows]=useState<Array<Record<string,any>>>([]);
   const [catalogCategories,setCatalogCategories]=useState<Array<Record<string,any>>>([]);
   const [catalogBrands,setCatalogBrands]=useState<Array<Record<string,any>>>([]);
@@ -123,6 +124,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     let active=true;
     apiRequest<{permissions:string[]}>('/auth/me').then(result=>{
       if(!active)return;
+      setAdminPermissions(result.permissions||[]);
       const allowed=(result.permissions||[]).some(code=>['products.create','products.update','inventory.view','inventory.receive'].includes(code));
       setAuthorized(allowed);
       if(!allowed)setKeyError('У этой учётной записи нет прав на управление каталогом и складом.');
@@ -154,13 +156,13 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   },[authorized,previewMode]);
 
   useEffect(()=>{
-    if(!authorized||previewMode||!selectedCategoryForRules)return;
+    if(!authorized||previewMode||!selectedCategoryForRules||!adminPermissions.includes('categories.permissions.manage'))return;
     let active=true;
     apiRequest<{items:Array<Record<string,any>>}>('/admin/categories/'+encodeURIComponent(selectedCategoryForRules)+'/permissions')
       .then(result=>{if(active)setCategoryRules((result.items||[]).map(item=>({permission:String(item.permission),roleId:String(item.role_id),effect:item.effect==='deny'?'deny':'allow'})));})
       .catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить права категории.');});
     return ()=>{active=false;};
-  },[authorized,previewMode,selectedCategoryForRules]);
+  },[authorized,previewMode,selectedCategoryForRules,adminPermissions]);
 
   async function reloadAdminCatalog(){
     const [cats,brands,products,stockrooms]=await Promise.all([
@@ -295,7 +297,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
               <button className="admin-outline-button" type="submit" disabled={catalogBusy}>Создать категорию</button>
               <small>Новая категория сразу появится в публичном каталоге после публикации первого товара.</small>
             </form>
-            <div className="admin-catalog-card">
+            {adminPermissions.includes('categories.permissions.manage')?<div className="admin-catalog-card">
               <h2>Права доступа категории</h2>
               <label>Категория<select value={selectedCategoryForRules} onChange={e=>setSelectedCategoryForRules(e.target.value)}>{catalogCategories.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
               <div className="admin-category-rule-editor">
@@ -307,7 +309,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
               <div className="admin-category-rule-list">{categoryRules.map((rule,index)=><div key={rule.permission+'-'+rule.roleId}><span>{roleOptions.find(role=>String(role.id)===rule.roleId)?.name||rule.roleId}</span><b>{rule.permission}</b><Status value={rule.effect==='allow'?'Разрешено':'Запрещено'}/><button type="button" onClick={()=>setCategoryRules(old=>old.filter((_,i)=>i!==index))}>Убрать</button></div>)}</div>
               <button className="admin-light-button" disabled={catalogBusy||!selectedCategoryForRules} onClick={()=>void saveCategoryPermissions()}>Сохранить права категории</button>
               <small>Правила применяются сервером при создании и изменении товаров. Запрет имеет приоритет над разрешением.</small>
-            </div>
+            </div>:<div className="admin-catalog-card"><h2>Права доступа категории</h2><p>Настройка правил доступна суперадминистратору.</p></div>}
           </div>
           <div className="admin-catalog-grid">
             <form className="admin-catalog-card" onSubmit={event=>{event.preventDefault();void createCatalogProduct();}}>
