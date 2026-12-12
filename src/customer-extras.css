@@ -927,9 +927,12 @@
 .site-menu-modal .staff-menu-link{background:#eaf3ff!important;color:#0375ff}
 .toast{top:max(16px,env(safe-area-inset-top));bottom:auto;max-width:min(440px,calc(100vw - 32px))}
 @media(max-width:850px){
- .site-header{height:auto;min-height:112px;display:grid;grid-template-columns:minmax(0,1fr) 48px;grid-template-rows:48px 48px;align-items:center;gap:10px 12px;padding:10px 16px}
+ .site-header{height:auto;min-height:112px;display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;grid-template-rows:48px 48px;align-items:center;gap:10px 10px;padding:10px 16px}
  .site-header .wordmark{grid-column:1;grid-row:1;min-width:0;width:max-content;max-width:100%;font-size:42px;line-height:.9}
- .mobile-menu-button{grid-column:2;grid-row:1;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1.5px solid #1e1e1e;border-radius:50%;background:#fff}
+ .mobile-account-button,.mobile-menu-button{display:grid;place-items:center;width:48px;height:48px;padding:0;border:1.5px solid #1e1e1e;border-radius:50%;background:#fff}
+ .mobile-account-button{grid-column:2;grid-row:1}
+ .mobile-account-button .app-icon{width:23px;height:23px}
+ .mobile-menu-button{grid-column:3;grid-row:1}
  .mobile-menu-button .app-icon{width:25px;height:25px}
  .site-header .header-controls{display:contents}
  .site-header .search-field{grid-column:1/-1;grid-row:2;width:100%;min-width:0;height:48px;padding:0 14px;gap:10px;border-width:1.5px;border-radius:28px}
@@ -1017,3 +1020,13 @@
 .register-auth-card .auth-consent.has-error .consent-link {
   color: #0375ff;
 }
+
+
+/* Make the catalog category/brand boundary clearly visible. */
+@media(min-width:851px){
+ .catalog-sidebar{border-right:2px solid #d8d8d8;padding-right:30px}
+}
+@media(max-width:850px){
+ .catalog-sidebar{border-right:2px solid #d8d8d8;padding-right:16px}
+}
+@media(min-width:851px){.mobile-account-button{display:none}}
