@@ -616,7 +616,7 @@ function App() {
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
-          <button className="header-icon" aria-label="Настройки" title="Настройки" onClick={() => setSiteMenuOpen(true)}><Icon name="settings" /></button>
+          <button className="header-icon" aria-label="Административная панель" title="Административная панель" onClick={() => setPage('admin')}><Icon name="settings" /></button>
           <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
         </div>
       </header>}
