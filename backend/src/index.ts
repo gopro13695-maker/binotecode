@@ -897,14 +897,16 @@ async function createAdminYooKassaRefund(ctx:Context,paymentId:string){
   if(existing&&(existing.payment_id!==paymentId||existing.amount_kopecks!==amountKopecks))throw new HttpError(409,"IDEMPOTENCY_KEY_REUSED","Этот Idempotency-Key уже использован для другой операции");
   if(existing?.provider_refund_id)return json({refundId:existing.id,status:existing.status,providerRefundId:existing.provider_refund_id,amountKopecks:existing.amount_kopecks});
   if(["failed","cancelled","succeeded"].includes(existing?.status??""))throw new HttpError(409,"REFUND_FINAL","Операция возврата уже завершена");
-  const totals=await first<{reserved:number}>(ctx.env.DB,
-    "SELECT COALESCE(SUM(amount_kopecks),0) AS reserved FROM payment_refunds WHERE payment_id=? AND status IN ('created','pending','succeeded')",paymentId);
-  if(Number(totals?.reserved??0)+Number(amountKopecks)>payment.amount_kopecks)throw new HttpError(409,"REFUND_EXCEEDS_PAYMENT","Сумма возврата превышает ещё не возвращённую сумму платежа");
   const refundId=existing?.id??id(),timestamp=now();
   if(!existing){
-    try{await run(ctx.env.DB,"INSERT INTO payment_refunds (id,payment_id,provider,status,amount_kopecks,currency,reason,idempotency_key,created_by,created_at,updated_at) VALUES (?,?,'yookassa','created',?,'RUB',?,?,?,?,?)",
-      refundId,paymentId,Number(amountKopecks),reason,keyHash,ctx.user!.id,timestamp,timestamp);}
-    catch{throw new HttpError(409,"REFUND_CONFLICT","Возврат с такими параметрами уже создаётся; повторите запрос с тем же Idempotency-Key");}
+    try{
+      const inserted=await run(ctx.env.DB,`INSERT INTO payment_refunds (id,payment_id,provider,status,amount_kopecks,currency,reason,idempotency_key,created_by,created_at,updated_at)
+        SELECT ?,?,'yookassa','created',?,'RUB',?,?,?,?,?
+        WHERE (SELECT COALESCE(SUM(amount_kopecks),0) FROM payment_refunds WHERE payment_id=? AND status IN ('created','pending','succeeded')) + ?
+          <= (SELECT amount_kopecks FROM payments WHERE id=? AND status='succeeded')`,
+        refundId,paymentId,Number(amountKopecks),reason,keyHash,ctx.user!.id,timestamp,timestamp,paymentId,Number(amountKopecks),paymentId);
+      if((inserted.meta?.changes??0)!==1)throw new HttpError(409,"REFUND_EXCEEDS_PAYMENT","Сумма возврата превышает ещё не возвращённую сумму платежа");
+    }catch(error){if(error instanceof HttpError)throw error;throw new HttpError(409,"REFUND_CONFLICT","Возврат с такими параметрами уже создаётся; повторите запрос с тем же Idempotency-Key");}
   }
   const providerRefund=await yookassaRequest(ctx,"/refunds",{method:"POST",idempotenceKey:keyHash,body:{
     payment_id:payment.provider_payment_id,
@@ -1219,7 +1221,7 @@ async function route(ctx:Context):Promise<Response>{
   if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
   const paymentStartMatch=/^\/orders\/([^/]+)\/payment$/.exec(path);
   if(paymentStartMatch&&method==="POST")return createOrderPayment(ctx,decodeURIComponent(paymentStartMatch[1]));
-  const refundMatch=/^\\/admin\\/payments\\/([^/]+)\\/refunds$/.exec(path);
+  const refundMatch=/^\/admin\/payments\/([^/]+)\/refunds$/.exec(path);
   if(refundMatch&&method==="POST")return createAdminYooKassaRefund(ctx,decodeURIComponent(refundMatch[1]));
   if(path==="/payments/webhook/yookassa"&&method==="POST")return yookassaWebhook(ctx);
   const webhookMatch=/^\/payments\/webhook\/([a-z0-9_-]+)$/.exec(path);
