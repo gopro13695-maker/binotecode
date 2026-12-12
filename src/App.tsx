@@ -134,15 +134,6 @@ function readStoredIds(key: string): number[] {
   }
 }
 
-function readStoredCity(): string {
-  try {
-    const value = window.localStorage.getItem('binote-city');
-    return value || 'Москва';
-  } catch {
-    return 'Москва';
-  }
-}
-
 function Icon({ name }: { name: IconName }) {
   const paths: Record<IconName, string> = {
     search: 'M20 20l-4.5-4.5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
@@ -282,8 +273,7 @@ function App() {
   const [favorites, setFavorites] = useState<number[]>(() => readStoredIds('binote-favorites-v1'));
   const [compare, setCompare] = useState<number[]>(() => readStoredIds('binote-compare-v1'));
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
-  const [city, setCity] = useState(readStoredCity());
-  const [cityModal, setCityModal] = useState(false);
+  const city = 'Москва';
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [showCookieConsent, setShowCookieConsent] = useState(() => {
@@ -402,9 +392,6 @@ function App() {
   useEffect(() => {
     try { window.localStorage.setItem('binote-compare-v1', JSON.stringify(compare)); } catch { /* Storage is optional. */ }
   }, [compare]);
-  useEffect(() => {
-    try { window.localStorage.setItem('binote-city', city); } catch { /* Storage is optional. */ }
-  }, [city]);
 
   const visibleProducts = useMemo(() => {
     let list = products.filter(item =>
@@ -512,7 +499,7 @@ function App() {
             <Icon name="search" />
             <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
           </label>
-          <button className="header-pill city-pill" type="button" onClick={() => setCityModal(true)}><Icon name="pin" /><span>{city}</span></button>
+          <div className="header-pill city-pill" aria-label="Город доставки: Москва"><Icon name="pin" /><span>Москва</span></div>
           <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
@@ -1129,8 +1116,7 @@ function App() {
           <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
             <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
             <p className="eyebrow">НАВИГАЦИЯ</p><h2>Разделы сайта</h2>
-            <button onClick={() => { setSiteMenuOpen(false); setCityModal(true); }}>Город: {city}<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
+                        <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage(signedIn ? 'account' : 'auth'); }}>{signedIn ? 'Личный кабинет' : 'Войти'}<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage('favorites'); }}>Избранное<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage('compare'); }}>Сравнение<span>→</span></button>
@@ -1153,16 +1139,6 @@ function App() {
             <label>Электронная почта<input type="email" placeholder="example@mail.com"/></label>
             <label>Сообщение<textarea value={feedbackMessage} onChange={event=>setFeedbackMessage(event.target.value)} placeholder="Напишите ваш вопрос"/></label>
             <button className="action-button dark-button" onClick={()=>{if(!feedbackMessage.trim()){toast('Напишите сообщение');return;}setFeedbackOpen(false);setFeedbackMessage('');toast('Форма будет отправляться после подключения backend');}}>Отправить</button>
-          </div>
-        </div>
-      )}
-
-      {cityModal && (
-        <div className="modal-backdrop" onClick={() => setCityModal(false)}>
-          <div className="city-modal" onClick={event => event.stopPropagation()}>
-            <button className="popover-close" onClick={() => setCityModal(false)} aria-label="Закрыть"><Icon name="close" /></button>
-            <p className="eyebrow">ВАШ ГОРОД</p><h2>Выберите город</h2>
-            {['Москва', 'Санкт-Петербург', 'Казань', 'Екатеринбург'].map(item => <button key={item} onClick={item === 'Москва' ? undefined : () => { setCity(item); setCityModal(false); }}>{item}{city === item && <Icon name="check" />}</button>)}
           </div>
         </div>
       )}
