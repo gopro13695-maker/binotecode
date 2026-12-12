@@ -183,3 +183,11 @@
 @media(max-width:850px){.admin-catalog-grid{grid-template-columns:1fr}.admin-catalog-card{padding:18px}}
 
 .admin-variant-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px;margin:12px 0 20px;border:1px solid #e6e6e6;border-radius:14px;background:#fafafa}.admin-variant-form label{margin:0}.admin-variant-form button{align-self:end}@media(max-width:650px){.admin-variant-form{grid-template-columns:1fr}}
+
+.admin-category-admin-grid{margin:18px 0}
+.admin-category-rule-editor{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 0}
+.admin-category-rule-editor label{margin:0}
+.admin-category-rule-list{display:grid;gap:8px;margin:12px 0 18px}
+.admin-category-rule-list>div{display:grid;grid-template-columns:minmax(90px,.7fr) minmax(120px,1.3fr) auto auto;gap:10px;align-items:center;padding:10px;border:1px solid #e8e8e8;border-radius:10px;font-size:12px}
+.admin-category-rule-list button{border:0;background:transparent;color:#9b3939;cursor:pointer}
+@media(max-width:650px){.admin-category-rule-editor{grid-template-columns:1fr}.admin-category-rule-list>div{grid-template-columns:1fr auto}}
