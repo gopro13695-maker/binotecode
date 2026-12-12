@@ -10,6 +10,10 @@ on:
       - "backend/migrations/**"
       - "backend/README.md"
       - "backend/wrangler.toml"
+      - "src/**"
+      - "tsconfig.app.json"
+      - "index.html"
+      - "vercel.json"
       - "package.json"
       - ".github/workflows/backend-checks.yml"
 
@@ -28,6 +32,7 @@ jobs:
       - run: npm run backend:typecheck
       - run: npm run backend:test
       - run: npm run backend:build
+      - run: npm run build
       - name: Smoke test deployed staging API
         shell: bash
         run: |
