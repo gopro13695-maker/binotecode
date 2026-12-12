@@ -479,12 +479,7 @@ async function adminCreateCategory(ctx:Context){
 async function adminGetCategoryPermissions(ctx:Context,categoryId:string){
   await requireAdmin(ctx,"categories.permissions.manage");
   if(!await first(ctx.env.DB,"SELECT id FROM categories WHERE id=?",categoryId))throw new HttpError(404,"CATEGORY_NOT_FOUND","Категория не найдена");
-  const items=await all(ctx.env.DB,
-    \`SELECT cp.permission_id, p.code AS permission, cp.role_id, r.name AS role_name, cp.effect
-     FROM category_permissions cp
-     JOIN permissions p ON p.id=cp.permission_id
-     JOIN roles r ON r.id=cp.role_id
-     WHERE cp.category_id=? ORDER BY r.name,p.code\`,categoryId);
+  const items=await all(ctx.env.DB,"SELECT cp.permission_id,p.code AS permission,cp.role_id,r.name AS role_name,cp.effect FROM category_permissions cp JOIN permissions p ON p.id=cp.permission_id JOIN roles r ON r.id=cp.role_id WHERE cp.category_id=? ORDER BY r.name,p.code",categoryId);
   return json({items});
 }
 async function adminSetCategoryPermissions(ctx:Context,categoryId:string){
