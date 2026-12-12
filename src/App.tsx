@@ -385,6 +385,11 @@ function App() {
     return brands.sort((a, b) => a.localeCompare(b, 'ru'));
   }, [category]);
 
+  const favoriteProducts = favorites.map(id => products.find(item => item.id === id)).filter((item): item is CatalogProduct => Boolean(item));
+  const comparedProducts = compare.map(id => products.find(item => item.id === id)).filter((item): item is CatalogProduct => Boolean(item));
+  const comparisonRows = Array.from(new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Артикул'))));
+  const comparisonRowsWithPrice = ['Цена', ...comparisonRows];
+  const comparisonRowsData = comparisonRowsWithPrice.map(label => ({ label }));
   const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
 
@@ -799,9 +804,22 @@ function App() {
               </div>
             </section>
           ) : (
-            <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">ВАШИ ТОВАРЫ</p><h1>Избранное</h1>
-              <div className="compact-list">{favorites.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div>
-            </div></section>
+            <section className="favorites-products-page">
+              <h1>Избранные</h1>
+              <div className="favorites-products-grid">
+                {favorites.map(id => {
+                  const item = products.find(product => product.id === id);
+                  if (!item) return null;
+                  return (
+                    <button className="favorites-product-card" key={id} onClick={() => chooseProduct(id)} aria-label={`Открыть товар: ${item.title}`}>
+                      <span className="favorites-product-image"><ProductArt product={item} /></span>
+                      <strong className="favorites-product-price">{formatPrice(item.price)}</strong>
+                      <span className="favorites-product-name">{item.title}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           )
         )}
 
@@ -817,9 +835,47 @@ function App() {
               </div>
             </section>
           ) : (
-            <section className="simple-screen"><div className="simple-card wide-card"><p className="eyebrow">СРАВНЕНИЕ ТОВАРОВ</p><h1>Сравнение</h1>
-              <div className="compact-list">{compare.map(id => { const item = products.find(product => product.id === id); return item ? <button key={id} onClick={() => chooseProduct(id)}>{item.title} <span>{formatPrice(item.price)}</span></button> : null; })}</div>
-            </div></section>
+            <section className="comparison-page">
+              <h1>Сравнение товаров</h1>
+              <p className="comparison-subtitle">Сравните характеристики выбранных товаров.</p>
+              <div className="comparison-content">
+                <div className="comparison-toolbar">
+                  <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
+                  <button className="comparison-clear" onClick={() => setCompare([])}>Очистить сравнение</button>
+                </div>
+                <div className="comparison-scroll">
+                  <div className="comparison-table" style={{width: `${300 + 24 + comparedProducts.length * 496 + Math.max(0, comparedProducts.length - 1) * 24}px`}}>
+                    <div className="comparison-products-row">
+                      <div className="comparison-label-spacer" />
+                      {comparedProducts.map(item => (
+                        <article className="comparison-product" key={item.id}>
+                          <div className="comparison-product-main">
+                            <div className="comparison-product-art"><ProductArt product={item} compact /></div>
+                            <div className="comparison-product-description">
+                              <span>{item.category.toUpperCase()} · {item.brand.toUpperCase()}</span>
+                              <strong>{item.title}</strong>
+                            </div>
+                          </div>
+                          <div className="comparison-product-actions">
+                            <button className="comparison-add-cart" onClick={() => addToCart(item.id)}>В корзину</button>
+                            <button className="comparison-remove" onClick={() => toggleCompare(item.id)}>Убрать</button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                    {comparisonRowsData.map((row, index) => (
+                      <div className={`comparison-data-row ${index % 2 === 0 ? 'is-gray' : ''}`} key={row.label}>
+                        <strong className="comparison-row-label">{row.label}</strong>
+                        {comparedProducts.map(item => (
+                          <span className="comparison-cell" key={item.id}>{row.label === 'Цена' ? formatPrice(item.price) : item.specs.find(spec => spec.label === row.label)?.value || '—'}</span>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="comparison-note">Перед покупкой проверьте, что характеристики выбранных товаров соответствуют требованиям вашего ноутбука.</div>
+              </div>
+            </section>
           )
         )}
 
