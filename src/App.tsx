@@ -969,7 +969,6 @@ function App() {
       )}
 
       {notice && <div className="toast" role="status">{notice}</div>}
-      <footer className="site-footer"><span>бинот</span><span>Запчасти и комплектующие</span><span>© 2026</span></footer>
     </div>
   );
 }
