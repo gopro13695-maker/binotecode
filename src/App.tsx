@@ -185,6 +185,7 @@ function App() {
     {id:2,title:'Работа',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Ленинградская, д. 9, офис 14',postal:'125040',primary:false}
   ]);
   const [addressDraft, setAddressDraft] = useState('');
+  const [showAddressForm, setShowAddressForm] = useState(false);
 
 
   const visibleProducts = useMemo(() => {
