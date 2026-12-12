@@ -7,6 +7,26 @@
     {
       "source": "/admin-preview",
       "destination": "/"
+    },
+    {
+      "source": "/contacts",
+      "destination": "/"
+    },
+    {
+      "source": "/warranty",
+      "destination": "/"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/"
+    },
+    {
+      "source": "/recover-password",
+      "destination": "/"
+    },
+    {
+      "source": "/404",
+      "destination": "/"
     }
   ]
 }
