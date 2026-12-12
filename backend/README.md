@@ -14,8 +14,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 ### Catalog
 - Public active categories and brands.
 - Public product listing with text query, category/brand, price range, sorting and pagination.
-- Public product detail with images, attributes and calculated available stock.
-- Admin product create/update and custom category creation.
+- Public product detail with images, attributes, SKU variants and calculated available stock.
+- Admin product create/update, variant/SKU creation and custom category creation.
 - Category-scoped allow/deny rules; explicit deny wins, explicit allow grants the category permission, otherwise global RBAC applies.
 
 ### Staff access
@@ -28,7 +28,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 
 ### Inventory
 - Admin stock view.
-- Receipt, return, write-off and adjustment movements.
+- Receipt, return, write-off and adjustment movements for both legacy single-SKU products and SKU variants.
 - Atomic D1 batch update + movement record; negative available stock is rejected.
 - Monetary values are integer kopecks.
 
@@ -42,7 +42,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `GET /api/v1/catalog/brands`
 - `GET /api/v1/products`, `GET /api/v1/search`
 - `GET /api/v1/products/:idOrSlug`
-- `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`
+- `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`, `POST /api/v1/admin/products/:id/variants`
 - `POST /api/v1/admin/categories`
 - `PUT /api/v1/admin/categories/:id/permissions`
 - `GET /api/v1/admin/inventory`, `POST /api/v1/admin/inventory/movements`
@@ -58,7 +58,7 @@ Authenticated requests use `Authorization: Bearer <accessToken>`. The token shou
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
-- Product variants/SKU-level inventory, cart/checkout/orders, payment, delivery, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented.
+- Cart/checkout/orders, payment, delivery, returns, R2 media upload, email notifications, import/export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
 
 ## Staging resources
@@ -74,7 +74,7 @@ The staging Worker must be deployed from the compiled JavaScript entrypoint corr
 ## Migrations
 
 - `0001_initial_schema.sql`: initial relational schema.
-- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.
+- `0002_auth_catalog_permissions.sql`: baseline roles, permission catalogue and indexes.\n- `0003_product_variants.sql`: SKU variants, per-variant balances, movements and reservations.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
