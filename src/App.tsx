@@ -292,6 +292,8 @@ function App() {
   const [voltageFilter, setVoltageFilter] = useState('Любое напряжение');
   const [delivery, setDelivery] = useState<'pickup' | 'courier'>('pickup');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [serverCartCount, setServerCartCount] = useState<number|null>(null);
+  const [serverCartLoading, setServerCartLoading] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
   const [orderNumber, setOrderNumber] = useState('');
@@ -334,6 +336,17 @@ function App() {
       });
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (page !== 'checkout' || !authToken) { setServerCartCount(null); return; }
+    let active = true;
+    setServerCartLoading(true);
+    apiRequest<{items:Array<unknown>}>('/cart')
+      .then(result => { if (active) setServerCartCount(result.items.length); })
+      .catch(error => { if (active) { setServerCartCount(0); toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); } })
+      .finally(() => { if (active) setServerCartLoading(false); });
+    return () => { active = false; };
+  }, [page, authToken]);
 
   useEffect(() => {
     if (page !== 'order-detail' || !activeOrderId || !authToken) return;
@@ -805,6 +818,8 @@ function App() {
                 event.preventDefault();
                 if (!signedIn || !authToken) { setPage('auth'); toast('Войдите в аккаунт для оформления заказа'); return; }
                 if (checkoutBusy) return;
+                if (serverCartLoading || serverCartCount === null) { toast('Загружаем корзину…'); return; }
+                if (serverCartCount === 0) { toast('Корзина магазина пока пуста. Каталог и складские остатки ещё не загружены на сервер.'); return; }
                 setCheckoutBusy(true);
                 try {
                   const checkoutBody = {deliveryMethod:'pickup',phone:checkoutData.phone,comment:checkoutData.comment};
@@ -851,6 +866,7 @@ function App() {
                       <span>Банковская карта и СБП — доступные способы будут показаны на защищённой странице оплаты.</span>
                     </div>
                   </div>
+                  {serverCartCount === 0 && <p className="checkout-backend-notice">Товары из демонстрационного каталога пока не связаны с серверным складом. Заказ станет доступен после загрузки реальных товаров и остатков.</p>}
                   <h2 className="checkout-products-title">Товары:</h2>
                   <div className="checkout-products">
                     {cart.map((id, index) => {
@@ -864,7 +880,7 @@ function App() {
                   <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
                   <div className="checkout-buttons">
                     <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')}><Icon name="close" />Отмена</button>
-                    <button type="submit" disabled={checkoutBusy} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? "Оформляем…" : "Перейти к оплате"}</button>
+                    <button type="submit" disabled={checkoutBusy || serverCartLoading || serverCartCount === 0 || serverCartCount === null} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? "Оформляем…" : "Перейти к оплате"}</button>
                   </div>
                 </aside>
               </form>
