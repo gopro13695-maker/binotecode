@@ -765,7 +765,7 @@ main { min-height: calc(100vh - 100px); }
   .category-title {
     max-width: 390px;
     font-size: 48px;
-    line-height: 1.08;
+    line-height: normal;
     font-weight: 700;
     z-index: 2;
   }
