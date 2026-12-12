@@ -1078,3 +1078,5 @@
 .cart-product-info small{color:#777;font-size:13px}
 .cart-product .remove-button:disabled{opacity:.5;cursor:wait}
 @media(max-width:700px){.product-variant-select select{min-height:46px}}
+
+.listing-stock,.product-stock-status{display:block;color:#69756b;font-size:13px;margin-top:7px}.product-stock-status{font-size:14px;margin:12px 0 18px}
