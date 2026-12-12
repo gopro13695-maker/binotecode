@@ -861,45 +861,64 @@ async function paymentWebhook(ctx, provider) {
   if (!payment) throw new HttpError(404, "PAYMENT_NOT_FOUND", "\u041F\u043B\u0430\u0442\u0451\u0436 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
   if (body.amountKopecks !== payment.amount_kopecks || body.currency !== payment.currency)
     throw new HttpError(409, "PAYMENT_AMOUNT_MISMATCH", "\u0421\u0443\u043C\u043C\u0430 \u0438\u043B\u0438 \u0432\u0430\u043B\u044E\u0442\u0430 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0437\u0430\u043A\u0430\u0437\u043E\u043C");
-  const timestamp = now(), eventRecord = id();
-  const statements = [
-    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)").bind(eventRecord, provider, eventId, JSON.stringify({ eventId, paymentId, status, amountKopecks: body.amountKopecks, currency: body.currency }), timestamp)
-  ];
   if (payment.status === "succeeded") return json({ success: true, duplicateOrFinal: true });
+  const seen = await first(
+    ctx.env.DB,
+    "SELECT event_id FROM payment_events WHERE provider=? AND event_id=?",
+    provider,
+    eventId
+  );
+  if (seen) return json({ success: true, duplicate: true });
+  const timestamp = now();
+  const statements = [
+    ctx.env.DB.prepare("INSERT OR IGNORE INTO payment_events (id,provider,event_id,payload_json,created_at) VALUES (?,?,?,?,?)").bind(id(), provider, eventId, JSON.stringify({ eventId, paymentId, status, amountKopecks: body.amountKopecks, currency: body.currency }), timestamp),
+    ctx.env.DB.prepare("UPDATE payments SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending') AND changes()=1").bind(status, timestamp, paymentId),
+    // A failing assertion aborts the D1 batch, rolling back the event and every state change.
+    ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0")
+  ];
   if (status === "succeeded") {
-    const order = await first(ctx.env.DB, "SELECT id,status,payment_status FROM orders WHERE id=?", payment.order_id);
-    if (!order || order.payment_status === "refunded" || order.payment_status === "partially_refunded")
+    const order = await first(
+      ctx.env.DB,
+      "SELECT id,status,payment_status FROM orders WHERE id=?",
+      payment.order_id
+    );
+    if (!order || order.payment_status !== "pending")
       throw new HttpError(409, "ORDER_PAYMENT_STATE_CONFLICT", "\u041D\u0435\u0432\u043E\u0437\u043C\u043E\u0436\u043D\u043E \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0434\u0438\u0442\u044C \u043E\u043F\u043B\u0430\u0442\u0443 \u0432 \u0442\u0435\u043A\u0443\u0449\u0435\u043C \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0438 \u0437\u0430\u043A\u0430\u0437\u0430");
-    statements.push(ctx.env.DB.prepare("UPDATE payments SET status='succeeded',updated_at=? WHERE id=? AND status IN ('created','pending')").bind(timestamp, paymentId));
-    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='paid',status=CASE WHEN status='pending_payment' THEN 'confirmed' ELSE status END,updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp, payment.order_id));
     const reservations = await all(
       ctx.env.DB,
       "SELECT id,warehouse_id,product_id,NULL AS variant_id,quantity FROM stock_reservations WHERE order_id=? AND status='active' UNION ALL SELECT id,warehouse_id,NULL AS product_id,variant_id,quantity FROM variant_stock_reservations WHERE order_id=? AND status='active'",
       payment.order_id,
       payment.order_id
     );
+    if (reservations.length === 0) throw new HttpError(409, "ORDER_RESERVATION_MISSING", "\u0423 \u0437\u0430\u043A\u0430\u0437\u0430 \u043D\u0435\u0442 \u0430\u043A\u0442\u0438\u0432\u043D\u043E\u0433\u043E \u0440\u0435\u0437\u0435\u0440\u0432\u0430 \u0442\u043E\u0432\u0430\u0440\u0430");
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='paid',status=CASE WHEN status='pending_payment' THEN 'confirmed' ELSE status END,updated_at=? WHERE id=? AND payment_status='pending' AND changes()=1").bind(timestamp, payment.order_id));
+    statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
     for (const reservation of reservations) {
       if (reservation.variant_id) {
-        statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.variant_id, reservation.quantity, reservation.quantity));
-        statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("UPDATE variant_inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND variant_id=? AND quantity_on_hand>=? AND quantity_reserved>=? AND changes()=1").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.variant_id, reservation.quantity, reservation.quantity));
+        statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
+        statements.push(ctx.env.DB.prepare("UPDATE variant_stock_reservations SET status='consumed',released_at=? WHERE id=? AND status='active' AND changes()=1").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
         statements.push(ctx.env.DB.prepare("INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430',? WHERE changes()=1").bind(id(), reservation.warehouse_id, reservation.variant_id, -reservation.quantity, payment.order_id, timestamp));
       } else {
-        statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand>=? AND quantity_reserved>=?").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.product_id, reservation.quantity, reservation.quantity));
-        statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status=CASE WHEN changes()=1 THEN 'consumed' ELSE status END,released_at=? WHERE id=? AND status='active'").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("UPDATE inventory SET quantity_on_hand=quantity_on_hand-?,quantity_reserved=quantity_reserved-?,updated_at=? WHERE warehouse_id=? AND product_id=? AND quantity_on_hand>=? AND quantity_reserved>=? AND changes()=1").bind(reservation.quantity, reservation.quantity, timestamp, reservation.warehouse_id, reservation.product_id, reservation.quantity, reservation.quantity));
+        statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
+        statements.push(ctx.env.DB.prepare("UPDATE stock_reservations SET status='consumed',released_at=? WHERE id=? AND status='active' AND changes()=1").bind(timestamp, reservation.id));
+        statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
         statements.push(ctx.env.DB.prepare("INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,comment,created_at) SELECT ?,?,?,'sale',?,'order',?,'\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430',? WHERE changes()=1").bind(id(), reservation.warehouse_id, reservation.product_id, -reservation.quantity, payment.order_id, timestamp));
       }
     }
-    statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at) SELECT ?,?,'pending_payment','confirmed','\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430',? WHERE changes()>=0").bind(id(), payment.order_id, timestamp));
+    statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,comment,created_at) VALUES (?,?,'pending_payment','confirmed','\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0430',?)").bind(id(), payment.order_id, timestamp));
     statements.push(ctx.env.DB.prepare("INSERT INTO notifications (id,user_id,type,title,body,entity_type,entity_id,created_at) SELECT ?,user_id,'order.paid','\u041E\u043F\u043B\u0430\u0442\u0430 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430','\u041E\u043F\u043B\u0430\u0442\u0430 \u0437\u0430\u043A\u0430\u0437\u0430 \u0443\u0441\u043F\u0435\u0448\u043D\u043E \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430','order',id,? FROM orders WHERE id=?").bind(id(), timestamp, payment.order_id));
   } else {
-    statements.push(ctx.env.DB.prepare("UPDATE payments SET status=?,updated_at=? WHERE id=? AND status IN ('created','pending')").bind(status, timestamp, paymentId));
-    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='failed',updated_at=? WHERE id=? AND payment_status='pending'").bind(timestamp, payment.order_id));
+    statements.push(ctx.env.DB.prepare("UPDATE orders SET payment_status='failed',updated_at=? WHERE id=? AND payment_status='pending' AND changes()=1").bind(timestamp, payment.order_id));
+    statements.push(ctx.env.DB.prepare("SELECT json('!') WHERE changes()=0"));
   }
   statements.push(ctx.env.DB.prepare("UPDATE payment_events SET processed_at=? WHERE provider=? AND event_id=?").bind(timestamp, provider, eventId));
   try {
     await ctx.env.DB.batch(statements);
   } catch {
-    throw new HttpError(409, "PAYMENT_PROCESSING_CONFLICT", "\u0421\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C; \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C webhook");
+    throw new HttpError(409, "PAYMENT_PROCESSING_CONFLICT", "\u0421\u043E\u0431\u044B\u0442\u0438\u0435 \u043F\u043B\u0430\u0442\u0435\u0436\u0430 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u0446\u0435\u043B\u0438\u043A\u043E\u043C; \u043E\u0442\u043F\u0440\u0430\u0432\u0438\u0442\u0435\u043B\u044C \u043C\u043E\u0436\u0435\u0442 \u0431\u0435\u0437\u043E\u043F\u0430\u0441\u043D\u043E \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u044C webhook");
   }
   return json({ success: true, processed: true });
 }
