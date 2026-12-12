@@ -96,11 +96,12 @@ function pageFromPath(pathname: string): Page {
   return routes[path] || 'not-found';
 }
 
-function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab): string {
+function routeForPage(page: Page, category: string, brand: string, productId: number, accountTab: AccountTab, query: string): string {
   if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
   if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
   if (page === 'product') return '/product/' + productId;
   if (page === 'account') return '/account?tab=' + accountTab;
+  if (page === 'search') return '/search' + (query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '');
   const routes: Partial<Record<Page, string>> = {
     home:'/', cart:'/cart', checkout:'/checkout', 'order-success':'/order-success',
     auth:'/login', login:'/login/password', 'login-email':'/login/email',
@@ -297,14 +298,14 @@ function App() {
   const [showAddressForm, setShowAddressForm] = useState(false);
 
   useEffect(() => {
-    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab);
+    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab, query);
     const currentUrl = window.location.pathname + window.location.search;
     if (currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
       if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
-  }, [page, category, brand, selectedProduct.id, accountTab]);
+  }, [page, category, brand, selectedProduct.id, accountTab, query]);
 
   useEffect(() => {
     const syncFromHistory = () => {
