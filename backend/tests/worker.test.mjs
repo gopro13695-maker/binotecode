@@ -182,3 +182,77 @@ test('scheduled reservation expiry releases expired stock and cancels unpaid ord
   assert.match(statements[7].sql, /DELETE FROM idempotency_keys/);
   assert.equal(statements[0].args.length, 3);
 });
+
+
+async function signedWebhookRequest(secret, payload) {
+  const raw = JSON.stringify(payload);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const signature = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw))), byte => byte.toString(16).padStart(2, '0')).join('');
+  return new Request('https://api.example/api/v1/payments/webhook/demo', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Binote-Signature': `sha256=${signature}` },
+    body: raw,
+  });
+}
+
+function paymentWebhookDb({ reservations = [{ id: 'reservation_1', warehouse_id: 'warehouse_1', product_id: 'product_1', variant_id: null, quantity: 2 }], failBatch = false } = {}) {
+  const batches = [];
+  return {
+    batches,
+    prepare(sql) {
+      return {
+        sql,
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes('FROM payments WHERE id=?')) return { id: 'payment_1', order_id: 'order_1', status: 'pending', amount_kopecks: 25000, currency: 'RUB' };
+          if (sql.includes('FROM payment_events WHERE provider=?')) return null;
+          if (sql.includes('FROM orders WHERE id=?')) return { id: 'order_1', status: 'pending_payment', payment_status: 'pending' };
+          return null;
+        },
+        async all() { return { success: true, results: reservations }; },
+        async run() { return { success: true, meta: { changes: 1 } }; },
+      };
+    },
+    async batch(statements) {
+      batches.push(statements);
+      if (failBatch) throw new Error('simulated D1 constraint failure');
+      return statements.map(() => ({ success: true, meta: { changes: 1 } }));
+    },
+  };
+}
+
+test('successful payment webhook gates every stock movement behind successful reservation consumption', async () => {
+  const secret = 's'.repeat(40);
+  const webhookDb = paymentWebhookDb();
+  const response = await worker.fetch(await signedWebhookRequest(secret, {
+    eventId: 'evt_success_1', paymentId: 'payment_1', status: 'succeeded', amountKopecks: 25000, currency: 'RUB',
+  }), { DB: webhookDb, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: secret });
+  assert.equal(response.status, 200);
+  const sql = webhookDb.batches[0].map(statement => statement.sql);
+  assert.ok(sql.some(statement => statement.includes("UPDATE inventory SET quantity_on_hand=quantity_on_hand-?")));
+  assert.ok(sql.some(statement => statement.includes("UPDATE stock_reservations SET status='consumed'")));
+  assert.ok(sql.some(statement => statement.includes("INSERT INTO inventory_movements") && statement.includes("SELECT")));
+  assert.ok(sql.filter(statement => statement.includes("SELECT json('!') WHERE changes()=0")).length >= 4);
+});
+
+test('payment webhook rolls back the complete event when a guarded D1 batch fails', async () => {
+  const secret = 's'.repeat(40);
+  const webhookDb = paymentWebhookDb({ failBatch: true });
+  const response = await worker.fetch(await signedWebhookRequest(secret, {
+    eventId: 'evt_failure_1', paymentId: 'payment_1', status: 'succeeded', amountKopecks: 25000, currency: 'RUB',
+  }), { DB: webhookDb, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: secret });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, 'PAYMENT_PROCESSING_CONFLICT');
+  assert.equal(webhookDb.batches.length, 1);
+});
+
+test('payment webhook refuses to confirm an order without active stock reservations', async () => {
+  const secret = 's'.repeat(40);
+  const webhookDb = paymentWebhookDb({ reservations: [] });
+  const response = await worker.fetch(await signedWebhookRequest(secret, {
+    eventId: 'evt_no_reservation', paymentId: 'payment_1', status: 'succeeded', amountKopecks: 25000, currency: 'RUB',
+  }), { DB: webhookDb, PAYMENT_WEBHOOK_PROVIDER: 'demo', PAYMENT_WEBHOOK_SECRET: secret });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, 'ORDER_RESERVATION_MISSING');
+  assert.equal(webhookDb.batches.length, 0);
+});
