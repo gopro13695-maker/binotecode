@@ -352,3 +352,18 @@ test('login is throttled by hashed identity bucket before credential lookup', as
   assert.equal(calls[0].args[0].length, 64);
   assert.equal(calls[0].args[0].includes('buyer@example.com'), false);
 });
+
+test('product image administration endpoints require authentication', async () => {
+  const cases = [
+    ['GET', '/api/v1/admin/products/product-1/images'],
+    ['POST', '/api/v1/admin/products/product-1/images'],
+    ['DELETE', '/api/v1/admin/products/product-1/images/image-1'],
+  ];
+  for (const [method, path] of cases) {
+    const response = await worker.fetch(new Request('https://api.example' + path, {
+      method,
+      ...(method === 'POST' ? { headers: { 'Content-Type': 'image/png' }, body: new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]) } : {}),
+    }), env);
+    assert.equal(response.status, 401, path);
+  }
+});
