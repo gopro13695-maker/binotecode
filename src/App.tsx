@@ -326,6 +326,7 @@ function App() {
         if (!active) return;
         const names = user.fullName.trim().split(/\\s+/);
         setProfileData(current => ({...current, firstName:names[0] || '', lastName:names.slice(1).join(' '), email:user.email || ''}));
+        setCheckoutData(current => ({...current,fullName:user.fullName,email:user.email || ''}));
         setSignedIn(true);
       })
       .catch(() => {
@@ -554,6 +555,7 @@ function App() {
       setSignedIn(true);
       const names = result.user.fullName.trim().split(/\\s+/);
       setProfileData(current => ({...current,firstName:names[0] || '',lastName:names.slice(1).join(' '),email:result.user.email || ''}));
+      setCheckoutData(current => ({...current,fullName:result.user.fullName,email:result.user.email || ''}));
       setAccountTab('overview');
       setPage('account');
       toast('Вы вошли в аккаунт');
@@ -1020,7 +1022,7 @@ function App() {
               <label>Электронная почта<input type="email" autoComplete="email" value={authLogin} onChange={e=>setAuthLogin(e.target.value)} placeholder="example@mail.com"/></label>
               <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Пароль"/></label>
               <button className="account-auth-forgot" onClick={()=>setPage('login-email')}>Забыли пароль?</button>
-              <button className="account-auth-submit" onClick={()=>{if(!authLogin.trim()||!authPassword){toast('Введите логин и пароль');return;}finishSignIn();}}>Войти</button>
+              <button className="account-auth-submit" disabled={authBusy} onClick={()=>{if(!authLogin.trim()||!authPassword){toast('Введите почту и пароль');return;}void finishSignIn();}}>{authBusy ? 'Входим…' : 'Войти'}</button>
               <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
               <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
             </div>
