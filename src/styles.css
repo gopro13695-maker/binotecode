@@ -1245,3 +1245,211 @@ body:has(.auth-page) main {
   margin: 0;
   z-index: 20;
 }
+
+
+/* P1 audit fixes: keep the header search usable at tablet and phone widths. */
+@media (max-width: 850px) {
+  .site-header {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    min-height: 0;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .site-header .wordmark {
+    width: max-content;
+    min-width: 0;
+    height: auto;
+    font-size: 42px;
+  }
+
+  .site-header .header-controls {
+    display: grid;
+    grid-template-columns: repeat(4, 42px);
+    grid-template-rows: auto auto;
+    justify-content: end;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    flex: none;
+    gap: 8px;
+  }
+
+  .site-header .search-field {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    min-width: 0;
+    height: 50px;
+    flex: none;
+    padding: 0 12px;
+  }
+
+  .site-header .search-field input {
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .site-header .city-pill,
+  .site-header .header-controls > button[aria-label="Контакты"] {
+    display: none;
+  }
+
+  .site-header .header-controls > button[aria-label="Сравнение"] {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .site-header .header-controls > button[aria-label="Избранное"] {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .site-header .header-controls > button[aria-label="Административная панель"] {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .site-header .header-controls > .login-pill {
+    grid-column: 4;
+    grid-row: 2;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+  }
+
+  .site-header .header-controls > .login-pill span {
+    display: none;
+  }
+
+  .site-header .header-icon {
+    width: 42px;
+    height: 42px;
+  }
+
+  .site-header .header-icon svg,
+  .site-header .header-pill svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* P1 audit fix: on a 320px screen, category tiles use one column instead of colliding. */
+@media (max-width: 360px) {
+  .home-screen {
+    width: 100%;
+    padding: 14px 14px 100px;
+    overflow-x: clip;
+  }
+
+  .home-screen .category-grid {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .home-screen .category-card {
+    width: 100%;
+    min-width: 0;
+    height: 220px;
+    min-height: 0;
+    aspect-ratio: auto;
+    padding: 16px;
+  }
+
+  .home-screen .category-title {
+    max-width: 100%;
+    font-size: clamp(18px, 6vw, 22px);
+  }
+
+  .home-screen .category-art {
+    width: 82%;
+    height: 82%;
+    left: 9%;
+    top: 10%;
+  }
+}
+
+/* P1 audit fix: the search heading occupies its own row, like the Figma screen. */
+.search-results-page {
+  height: calc(100vh - 100px);
+  min-height: calc(100vh - 100px);
+  padding: 30px 30px 125px;
+}
+
+.search-results-page .search-results-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 48px;
+  margin: 0 0 40px;
+}
+
+.search-results-page .search-results-heading h1 {
+  position: static;
+  left: auto;
+  top: auto;
+  z-index: auto;
+  margin: 0;
+  color: #1e1e1e;
+  font-size: 48px;
+  line-height: 48px;
+  font-weight: 700;
+  letter-spacing: -.05em;
+}
+
+.search-results-page .search-results-heading > span {
+  position: static;
+  top: auto;
+  right: auto;
+  z-index: auto;
+  display: block;
+  margin: 0;
+  transform: none;
+  color: #707070;
+  font-size: 30px;
+  line-height: 48px;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .search-results-page {
+    height: auto;
+    min-height: calc(100vh - 72px);
+    padding: 28px 18px 150px;
+  }
+
+  .search-results-page .search-results-heading {
+    position: relative;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    margin: 0 0 18px;
+  }
+
+  .search-results-page .search-results-heading h1 {
+    position: static;
+    left: auto;
+    top: auto;
+    font-size: 32px;
+    line-height: 1.15;
+  }
+
+  .search-results-page .search-results-heading > span {
+    position: static;
+    top: auto;
+    right: auto;
+    display: block;
+    margin: 0;
+    font-size: 20px;
+    line-height: 1.3;
+  }
+}
