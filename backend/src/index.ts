@@ -639,7 +639,7 @@ async function adminSettings(ctx:Context,write:boolean){
     if(!allowed.test(key)||/secret|token|password|api[_-]?key/i.test(key))throw new HttpError(422,"SETTING_NOT_ALLOWED",`Недопустимый ключ настройки: ${key}`);
     const serialized=JSON.stringify(value);
     if(serialized===undefined||serialized.length>10000)throw new HttpError(422,"INVALID_SETTING_VALUE",`Некорректное значение настройки: ${key}`);
-    if(key.endsWith(".price_kopecks")||key.endsWith(".threshold_kopecks")){
+    if(key.endsWith("price_kopecks")||key.endsWith("threshold_kopecks")){
       if(typeof value!=="number"||!Number.isSafeInteger(value)||value<0)throw new HttpError(422,"INVALID_SETTING_VALUE",`Значение ${key} должно быть целым числом копеек`);
     }
     if(key.endsWith(".enabled")&&typeof value!=="boolean")throw new HttpError(422,"INVALID_SETTING_VALUE",`Значение ${key} должно быть boolean`);
