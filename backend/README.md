@@ -8,7 +8,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Email/password registration and login.
 - Password hashing with PBKDF2-HMAC-SHA-256 (310,000 iterations, random per-user salt).
 - Opaque bearer sessions; only SHA-256 token hashes are stored in D1.
-- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.
+- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.\n- One-time super-admin bootstrap protected by the Worker secret `BOOTSTRAP_ADMIN_SECRET`; it fails closed until configured and cannot run after the first super-admin is assigned.
 - Generic credential failure responses; passwords are never returned or logged.
 
 ### Catalog
@@ -22,7 +22,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Server-side permission checks on protected routes.
 - System roles: customer, admin, super_admin.
 - Permission catalogue seeded by migration.
-- Admin role creation, permission assignment, staff role assignment.
+- Admin role creation, permission assignment, staff role assignment.\n- Permission-protected store/delivery settings API; secrets are rejected from D1 settings.
 - The super_admin system role is protected from permission edits.
 - Audit entries for implemented administrative mutations.
 
@@ -34,7 +34,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 
 ## API routes
 
-- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/register`\n- `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/me`
