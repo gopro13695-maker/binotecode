@@ -5,16 +5,15 @@ on:
     branches:
       - backend/bootstrap
     paths:
-      - "backend/**"
+      - "backend/src/**"
+      - "backend/tests/**"
+      - "backend/migrations/**"
+      - "backend/README.md"
       - "package.json"
       - ".github/workflows/backend-checks.yml"
-  pull_request:
-    paths:
-      - "backend/**"
-      - "package.json"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   backend:
@@ -27,3 +26,15 @@ jobs:
       - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run backend:typecheck
       - run: npm run backend:test
+      - run: npm run backend:build
+      - name: Commit compiled Worker bundle
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backend/dist/worker.js
+          if git diff --cached --quiet; then
+            echo "Worker bundle is unchanged"
+            exit 0
+          fi
+          git commit -m "build: refresh compiled staging Worker"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
