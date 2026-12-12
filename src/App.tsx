@@ -931,7 +931,7 @@ function App() {
           <section className="auth-page">
             <h1 className="visually-hidden">Вход в аккаунт</h1>
             <div className="auth-card">
-              <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по логину и паролю</button>
+              <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по почте и паролю</button>
               <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
               <button className="auth-choice" onClick={() => toast('Вход через VK ID подключим после настройки OAuth на backend')}>Войти с VK ID</button>
               <button className="auth-choice" onClick={() => toast('Вход через Yandex ID подключим после настройки OAuth на backend')}>Войти с Yandex ID</button>
