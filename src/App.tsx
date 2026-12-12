@@ -273,7 +273,6 @@ function App() {
   const [favorites, setFavorites] = useState<number[]>(() => readStoredIds('binote-favorites-v1'));
   const [compare, setCompare] = useState<number[]>(() => readStoredIds('binote-compare-v1'));
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
-  const city = 'Москва';
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [showCookieConsent, setShowCookieConsent] = useState(() => {
