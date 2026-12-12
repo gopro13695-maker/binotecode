@@ -989,7 +989,7 @@ function App() {
           <div className="city-modal" onClick={event => event.stopPropagation()}>
             <button className="popover-close" onClick={() => setCityModal(false)} aria-label="Закрыть"><Icon name="close" /></button>
             <p className="eyebrow">ВАШ ГОРОД</p><h2>Выберите город</h2>
-            {['Москва', 'Санкт-Петербург', 'Казань', 'Екатеринбург'].map(item => <button key={item} onClick={() => { setCity(item); setCityModal(false); }}>{item}{city === item && <Icon name="check" />}</button>)}
+            {['Москва', 'Санкт-Петербург', 'Казань', 'Екатеринбург'].map(item => <button key={item} onClick={item === 'Москва' ? undefined : () => { setCity(item); setCityModal(false); }}>{item}{city === item && <Icon name="check" />}</button>)}
           </div>
         </div>
       )}
