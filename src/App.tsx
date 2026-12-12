@@ -432,6 +432,11 @@ function App() {
   const comparisonRows = Array.from(new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Артикул'))));
   const comparisonRowsWithPrice = ['Цена', ...comparisonRows];
   const comparisonRowsData = comparisonRowsWithPrice.map(label => ({ label }));
+  const cartItems = Array.from(new Set(cart)).map(id => ({
+    id,
+    quantity: cart.filter(cartId => cartId === id).length,
+    item: products.find(product => product.id === id) || products[0],
+  }));
   const cartTotal = cart.reduce((sum, id) => sum + (products.find(item => item.id === id)?.price || 0), 0);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
 
@@ -645,18 +650,24 @@ function App() {
               <h1>Корзина</h1>
               <div className="cart-layout">
                 <div className="cart-products">
-                  {cart.map((id, index) => {
-                    const item = products.find(product => product.id === id) || products[0];
-                    return (
-                      <article className="cart-product" key={index}>
-                        <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
-                          <div className="cart-product-image"><ProductArt product={item} compact /></div>
-                          <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
-                        </button>
-                        <button className="remove-button" aria-label="Удалить товар" onClick={() => setCart(current => current.filter((_, n) => n !== index))}><Icon name="close" /></button>
-                      </article>
-                    );
-                  })}
+                  {cartItems.map(({ id, quantity, item }) => (
+                    <article className="cart-product" key={id}>
+                      <button className="cart-product-main" onClick={() => chooseProduct(id)} aria-label={'Открыть товар: ' + item.title}>
+                        <div className="cart-product-image"><ProductArt product={item} compact /></div>
+                        <div className="cart-product-info"><strong>{item.title}</strong><b>{formatPrice(item.price)}</b></div>
+                      </button>
+                      <div className="cart-quantity-control" role="group" aria-label={'Количество товара: ' + item.title}>
+                        <button type="button" aria-label={'Уменьшить количество: ' + item.title} disabled={quantity <= 1} onClick={() => setCart(current => {
+                          const index = current.findIndex(cartId => cartId === id);
+                          if (index < 0 || current.filter(cartId => cartId === id).length <= 1) return current;
+                          return current.filter((_, itemIndex) => itemIndex !== index);
+                        })}>−</button>
+                        <output aria-live="polite">{quantity}</output>
+                        <button type="button" aria-label={'Увеличить количество: ' + item.title} onClick={() => setCart(current => [...current, id])}>+</button>
+                      </div>
+                      <button className="remove-button" aria-label={'Удалить товар: ' + item.title} onClick={() => setCart(current => current.filter(cartId => cartId !== id))}><Icon name="close" /></button>
+                    </article>
+                  ))}
                 </div>
                 <aside className="cart-summary">
                   <div className="summary-head"><h2>Ваша корзина</h2><span>{cart.length} {cart.length === 1 ? 'товар' : 'товаров'} · {formatPrice(cartTotal)}</span></div>
