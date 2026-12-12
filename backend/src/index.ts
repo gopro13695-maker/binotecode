@@ -331,6 +331,23 @@ async function brands(ctx: Context) {
   const rows = await all(ctx.env.DB,"SELECT id,name,slug,logo_key FROM brands WHERE is_active=1 ORDER BY name");
   return json({items:rows});
 }
+
+async function adminCreateBrand(ctx:Context){
+  await requireAdmin(ctx,"brands.manage");
+  const body=await bodyJson(ctx.request);
+  const name=asString(body.name),slug=asString(body.slug).toLowerCase();
+  if(name.length<2||name.length>120||! /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))
+    throw new HttpError(422,"VALIDATION_ERROR","Укажите корректные название и slug бренда");
+  const brandId=id(),timestamp=now();
+  try{await run(ctx.env.DB,"INSERT INTO brands (id,name,slug,is_active,created_at,updated_at) VALUES (?,?,?,1,?,?)",brandId,name,slug,timestamp,timestamp);}
+  catch{throw new HttpError(409,"BRAND_CONFLICT","Бренд с таким названием или slug уже существует");}
+  await audit(ctx,"brands.create","brand",brandId,{name,slug});
+  return json({id:brandId,name,slug},201);
+}
+async function adminWarehouses(ctx:Context){
+  await requireAdmin(ctx,"inventory.view");
+  return json({items:await all(ctx.env.DB,"SELECT id,name,code,address FROM warehouses WHERE is_active=1 ORDER BY name")});
+}
 function intParam(value: string | null, fallback: number, min: number, max: number) {
   const parsed = value === null ? fallback : Number(value);
   return Number.isInteger(parsed) ? Math.min(max,Math.max(min,parsed)) : fallback;
@@ -1196,6 +1213,8 @@ async function route(ctx:Context):Promise<Response>{
   }
   if(path==="/catalog/categories"&&method==="GET")return categories(ctx);
   if(path==="/catalog/brands"&&method==="GET")return brands(ctx);
+  if(path==="/admin/brands"&&method==="POST")return adminCreateBrand(ctx);
+  if(path==="/admin/warehouses"&&method==="GET")return adminWarehouses(ctx);
   if(path==="/products"&&method==="GET")return products(ctx);
   if(path==="/search"&&method==="GET")return products(ctx);
   const productMatch=/^\/products\/([^/]+)$/.exec(path);
