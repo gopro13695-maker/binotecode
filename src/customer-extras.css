@@ -1067,3 +1067,5 @@
  .order-detail-footer{flex-direction:column}
  .order-detail-footer .action-button{width:100%}
 }
+
+.checkout-backend-notice{margin:14px 0;padding:14px 16px;border:1px solid #e6c98a;border-radius:12px;background:#fff9eb;color:#76551c;font-size:14px;line-height:1.45}
