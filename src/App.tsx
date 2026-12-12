@@ -605,7 +605,7 @@ function App() {
   return (
     <div className="app-shell">
       {!accountEntryPage && <header className="site-header">
-        <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
+        <button className="wordmark" onClick={() => setPage('home')} aria-label="Бинот — на главную">бинот</button>
         <div className="header-controls">
           <label className="search-field">
             <Icon name="search" />
