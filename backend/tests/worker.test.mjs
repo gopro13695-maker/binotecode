@@ -256,3 +256,21 @@ test('payment webhook refuses to confirm an order without active stock reservati
   assert.equal((await response.json()).error.code, 'ORDER_RESERVATION_MISSING');
   assert.equal(webhookDb.batches.length, 0);
 });
+
+
+test('YooKassa notification endpoint fails closed until merchant credentials are configured', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/payments/webhook/yookassa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'notification', event: 'payment.succeeded', object: { id: 'provider_payment_1' } }),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.code, 'PAYMENT_PROVIDER_NOT_CONFIGURED');
+});
+
+test('order payment creation requires an authenticated customer', async () => {
+  const response = await worker.fetch(new Request('https://api.example/api/v1/orders/order_1/payment', {
+    method: 'POST',
+  }), env);
+  assert.equal(response.status, 401);
+});
