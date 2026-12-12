@@ -47,7 +47,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Payment webhook contract is provider-neutral and fails closed unless PAYMENT_WEBHOOK_PROVIDER and a 32+ character PAYMENT_WEBHOOK_SECRET are configured. It verifies HMAC-SHA-256 over the exact raw request body (X-Binote-Signature: sha256=<hex>), checks amount/currency, deduplicates provider event IDs, and applies idempotent payment state changes.
 - Order-status changes and return review/receipt use compare-and-set state transitions; history, notifications, shipments and inventory ledger rows are gated on the successful transition in the same D1 batch. A repeated return-receipt request cannot increase stock twice.
 - A successful payment event consumes reserved stock and records sale movements in one guarded D1 batch. Every inventory decrement, reservation transition and ledger write is chained to the preceding successful write; a failed guard deliberately aborts the batch so payment state, event deduplication and stock changes roll back together. Duplicate provider event IDs are acknowledged without reprocessing.
-- YooKassa hosted checkout adapter is implemented but not enabled until the merchant account is approved and its Worker secrets are configured. SBP availability depends on the merchant contract and payment methods enabled in the YooKassa cabinet. Provider refunds, fiscal receipt/54-ФЗ integration and reconciliation remain unimplemented.
+- YooKassa hosted checkout and administrator-initiated refunds are implemented but remain disabled until merchant credentials are configured. Refund creation requires `orders.refund`, an `Idempotency-Key`, and a positive amount in kopecks; active and completed refunds are reserved against the captured payment total. `refund.succeeded` and `refund.canceled` notifications are verified against the authoritative YooKassa Refund API before updating order payment state. Partial and full refunds update `partially_refunded`/`refunded`; warehouse restocking remains a separate approved-return receipt action. SBP availability depends on the merchant contract and payment methods enabled in the YooKassa cabinet. Fiscal receipt/54-ФЗ integration and reconciliation remain unimplemented.
 - Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Review and receipt transitions use conditional state updates inside the same D1 batch; repeated or concurrent receipt requests cannot add the same returned quantity twice. Refunds are deliberately not automatic and are not implemented.
 - In-app notifications are available to customers for payment, order and return events.
 
@@ -55,7 +55,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 
 - `POST /api/v1/auth/register`
 - `POST /api/v1/orders/:id/payment` (YooKassa hosted checkout; disabled until provider secrets are configured)
-- `POST /api/v1/payments/webhook/yookassa` (authoritative provider API verification)
+- `POST /api/v1/payments/webhook/yookassa` (authoritative payment and refund API verification)
+- `POST /api/v1/admin/payments/:paymentId/refunds` (permission `orders.refund`; requires `Idempotency-Key`, body `{ amountKopecks, reason? }`)
 - `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
