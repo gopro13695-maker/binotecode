@@ -402,7 +402,7 @@ async function products(ctx: Context) {
   const order=sort==="price_asc"?effectivePrice+" ASC":sort==="price_desc"?effectivePrice+" DESC":sort==="name"?"p.name COLLATE NOCASE ASC":"p.created_at DESC";
   const where=clauses.join(" AND ");
   const count=await first<{total:number}>(ctx.env.DB,`SELECT COUNT(*) AS total FROM products p WHERE ${where}`,...args);
-  const items=await all(ctx.env.DB,
+  const items=await all<Record<string,unknown>>(ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
       (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_id,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
