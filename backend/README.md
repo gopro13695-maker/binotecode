@@ -54,7 +54,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Order-status changes and return review/receipt use compare-and-set state transitions; history, notifications, shipments and inventory ledger rows are gated on the successful transition in the same D1 batch. A repeated return-receipt request cannot increase stock twice.
 - A successful payment event consumes reserved stock and records sale movements in one guarded D1 batch. Every inventory decrement, reservation transition and ledger write is chained to the preceding successful write; a failed guard deliberately aborts the batch so payment state, event deduplication and stock changes roll back together. Duplicate provider event IDs are acknowledged without reprocessing.
 - YooKassa hosted checkout and administrator-initiated refunds are implemented but remain disabled until merchant credentials are configured. Refund creation requires `orders.refund`, an `Idempotency-Key`, and a positive amount in kopecks; active and completed refunds are reserved against the captured payment total. `refund.succeeded` and `refund.canceled` notifications are verified against the authoritative YooKassa Refund API before updating order payment state. Partial and full refunds update `partially_refunded`/`refunded`; warehouse restocking remains a separate approved-return receipt action. SBP availability depends on the merchant contract and payment methods enabled in the YooKassa cabinet. Fiscal receipt/54-ФЗ integration and reconciliation remain unimplemented.
-- Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Review and receipt transitions use conditional state updates inside the same D1 batch; repeated or concurrent receipt requests cannot add the same returned quantity twice. Refunds are deliberately not automatic and are not implemented.
+- Customers can request returns for delivered order items; staff can approve/reject and separately receive approved goods back into warehouse inventory. Review and receipt transitions use conditional state updates inside the same D1 batch; repeated or concurrent receipt requests cannot add the same returned quantity twice. Refunds are not triggered automatically by a return: an administrator must separately initiate a provider refund through the guarded YooKassa refund endpoint.
 - In-app notifications are available to customers for payment, order and return events.
 
 ## API routes
@@ -72,6 +72,8 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `GET /api/v1/products`, `GET /api/v1/search`
 - `GET /api/v1/products/:idOrSlug`
 - `POST /api/v1/admin/products`, `PATCH /api/v1/admin/products/:id`, `POST /api/v1/admin/products/:id/variants`
+- `GET/POST /api/v1/admin/products/:id/images`, `DELETE /api/v1/admin/products/:id/images/:imageId` (R2-backed; requires `products.update`)
+- `GET /api/v1/media/:imageId` (public immutable image delivery)
 - `POST /api/v1/admin/brands`, `GET /api/v1/admin/warehouses`
 - `POST /api/v1/admin/categories`
 - `GET/PUT /api/v1/admin/categories/:id/permissions`
@@ -123,7 +125,9 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 - `0005_payments_returns_notifications.sql`: return requests/items and in-app notifications.
 - `0006_backfill_reservation_expiry.sql`: assigns expiry timestamps to legacy active reservations.
 - `0007_yookassa_payment_sessions.sql`: payment redirect metadata, one active payment per order, and provider refund ledger.
+- `0008_yookassa_refunds_indexes.sql`: indexes supporting provider refund lookup and idempotent refund accounting.
 - `0009_auth_rate_limits.sql`: hashed login rate-limit buckets and cleanup index.
+- `0009_initial_catalog_and_warehouse.sql`: baseline Moscow catalog taxonomy and initial warehouse.
 - Product image metadata reuses the `product_images` table from the initial schema; no additional D1 migration is required.
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
