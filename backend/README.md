@@ -129,6 +129,11 @@ A clearly labelled test-only warehouse record (`STAGING_MOSCOW`) exists in this 
 
 The staging D1 migration records are maintained in `d1_migrations`. No real customer data is stored there.
 
+## Product media
+
+- Product media uses the `PRODUCT_MEDIA` R2 binding and the EU bucket `binote-product-media`.
+- Uploads are restricted to JPEG, PNG and WebP, with a 10 MiB limit and server-side file signature checks. Public image URLs resolve through the API Worker; raw R2 object keys are not exposed.
+
 ## Local checks
 
 `backend/wrangler.toml` points Wrangler at the isolated staging Worker and D1 database. It must not be copied to production unchanged.
