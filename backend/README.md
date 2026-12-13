@@ -98,8 +98,7 @@ The adapter does not trust browser return redirects as proof of payment. Only a 
 - Email verification and password recovery return `503 AUTH_DELIVERY_NOT_CONFIGURED` until a mail delivery provider is connected.
 - Yandex ID and VK ID OAuth routes fail closed with `503 OAUTH_NOT_CONFIGURED` until provider applications, callback URLs and Cloudflare secrets are configured.
 - Google OAuth is not part of the currently confirmed launch scope.
-- YooKassa hosted payment session creation is implemented but disabled until credentials are configured. Provider refunds, fiscal receipts/54-ФЗ, reconciliation, courier integrations and email delivery are not implemented. The generic webhook contract is only a secure integration boundary; it does not create payments or make orders payable by itself.
-- Returns intake and warehouse receipt are implemented separately from any financial refund. No automatic or manual provider refund endpoint is exposed.
+- YooKassa hosted checkout and administrator-initiated partial/full refunds are implemented but disabled until merchant credentials are configured. Refund state is verified against the authoritative YooKassa API; returns intake and warehouse receipt remain separate from financial refunds. Fiscal receipts/54-ФЗ, payment reconciliation, courier integrations and email delivery are not implemented.
 - R2 media upload and delivery are implemented in code but require the account's R2 service to be enabled and the `binote-product-media` bucket to exist before the Worker binding can be deployed. CSV/XLSX export and analytics are not yet implemented.
 - No seed super-admin user is created. Bootstrap the first staff account only through a controlled, one-time administrative procedure; never expose an unauthenticated public super-admin creation endpoint.
 
