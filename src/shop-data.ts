@@ -28,7 +28,7 @@ export type ProductSummary = {
   description?: string | null;
 };
 
-export type Variant = { id: string; sku: string; name: string; price_kopecks: number; available_quantity: number };
+export type Variant = { id: string; sku: string; name: string; price_kopecks: number; available_quantity: number; attributes_json?: string | null };
 export type ProductDetail = {
   product: Omit<ProductSummary, 'available_quantity'>;
   attributes: { id: string; name: string; value: string; unit: string | null }[];
@@ -67,6 +67,27 @@ export function mapProduct(row: ProductSummary): CatalogProduct {
     specs: [{ label: 'Артикул', value: row.sku }], availableQuantity: row.available_quantity,
     images: row.image_url ? [{ url: row.image_url }] : [],
   };
+}
+
+export function specKey(label: string) {
+  return label.trim().normalize('NFKC').toLocaleLowerCase('ru').replace(/ё/g, 'е');
+}
+
+export function variantSpecifications(variant?: Variant): ProductSpec[] {
+  if (!variant?.attributes_json) return [];
+  let decoded: unknown;
+  try { decoded = JSON.parse(variant.attributes_json); } catch { return []; }
+  if (!decoded || typeof decoded !== 'object' || Array.isArray(decoded)) return [];
+  const scalar = (value: unknown) => typeof value === 'string' ? value.trim() : typeof value === 'number' && Number.isFinite(value) ? String(value) : '';
+  const specs = new Map<string, ProductSpec>();
+  for (const [key, entry] of Object.entries(decoded)) {
+    const label = key.trim();
+    const structured = entry && typeof entry === 'object' && !Array.isArray(entry);
+    const value = scalar(structured ? entry.value : entry);
+    const unit = structured && typeof entry.unit === 'string' ? entry.unit.trim() : '';
+    if (label && value) specs.set(specKey(label), { label, value: unit ? value + ' ' + unit : value });
+  }
+  return [...specs.values()];
 }
 
 export function mapProductDetail(detail: ProductDetail): CatalogProduct {

@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
 import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
 import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
-import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderStatus, paymentStatus } from './shop-data';
-import type { Cart, CatalogProduct, Category, Order, OrderDetails, ProductDetail, ProductSummary, User, Variant } from './shop-data';
+import './storefront.css';
+import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
+import type { Cart, CatalogProduct, Category, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, User, Variant } from './shop-data';
 
 
 
@@ -113,6 +114,23 @@ function Icon({ name }: { name: IconName }) {
   return <span className="app-icon" aria-hidden="true"><svg className="app-icon-fallback" viewBox="0 0 24 24"><path d={paths[name]} /></svg></span>;
 }
 
+type StoreButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
+  icon?: IconName;
+  badge?: ReactNode;
+};
+
+function StoreButton({ tone = 'secondary', icon, badge, children, className = '', type = 'button', ...props }: StoreButtonProps) {
+  return <button {...props} type={type} className={'store-button ' + className} data-tone={tone} data-icon-only={children == null || undefined}>
+    <span className="control-group">
+      {icon && <span className="control-icon"><Icon name={icon} /></span>}
+      {children != null && <span className="control-label">{children}</span>}
+      {badge && <span className="control-badge" aria-hidden="true">{badge}</span>}
+    </span>
+  </button>;
+}
+
+
 function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
   return (
     <div className={compact ? 'battery-product battery-product-compact' : 'battery-product'} aria-hidden="true">
@@ -201,6 +219,12 @@ function CategoryIllustration({ type }: { type: string }) {
       </g>}
     </svg>
   );
+}
+
+function SpecRows({ specs }: { specs: ProductSpec[] }) {
+  return <div className="spec-list">
+    {specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
+  </div>;
 }
 
 function StatusChip({status}:{status:string}) {
@@ -411,6 +435,14 @@ function App() {
   const activeProductError = productError?.routeId === productRouteId ? productError : null;
   const productVariants = activeProduct?.variants ?? [];
   const selectedVariant = productVariants.find(variant => variant.id === selectedVariantId);
+  const variantLabel = (variant: Variant) => {
+    const name = variant.name?.trim();
+    if (!name) return variant.sku;
+    return productVariants.some(other => other.id !== variant.id && other.name?.trim() === name) ? name + ' · ' + variant.sku : name;
+  };
+  const activeVariantSpecs = variantSpecifications(selectedVariant);
+  const activeSpecKeys = new Set(activeVariantSpecs.map(spec => specKey(spec.label)));
+  const baseOnlySpecs = (selectedProduct?.specs ?? []).slice(1).filter(spec => !activeSpecKeys.has(specKey(spec.label)));
   const orderDetails = signedIn && orderResult?.order.id === activeOrderId ? orderResult : null;
   const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
@@ -705,7 +737,7 @@ function App() {
         <div><b>Заказ № {order.order_number}</b><small>{formatDate(order.created_at)}</small></div>
         <strong>{formatPrice(order.total_kopecks / 100)}</strong>
         <StatusChip status={orderStatus(order.status)} />
-        <button onClick={() => openOrder(order.id)}>Подробнее →</button>
+        <StoreButton tone="quiet" onClick={() => openOrder(order.id)}>Подробнее →</StoreButton>
       </article>
     );
   }
@@ -721,30 +753,32 @@ function App() {
   const accountEntryPage = ['auth', 'login', 'login-email', 'login-code', 'register', 'recover-password'].includes(page);
 
   return (
-    <div className="app-shell">
-      {!accountEntryPage && <header className="site-header">
+    <div className="app-shell storefront">
+      {!accountEntryPage && <header className="site-header store-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
-        <button className="mobile-account-button" type="button" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} title={signedIn ? 'Личный кабинет' : 'Войти'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /></button>
-        <button className="mobile-menu-button" type="button" aria-label="Открыть меню" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(true)}><Icon name="menu" /></button>
-        <div className="header-controls">
-          <label className="search-field">
-            <Icon name="search" />
-            <input value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setPage('search'); }} placeholder="Поиск" aria-label="Поиск товаров" />
-          </label>
-          <div className="header-pill city-pill" aria-label="Город доставки: Москва"><Icon name="pin" /><span>Москва</span></div>
-          <button className="header-icon" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')}><Icon name="phone" /></button>
-          <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
-          <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
-          <button className="header-icon" aria-label="Административная панель" title="Административная панель" onClick={() => setPage('admin')}><Icon name="settings" /></button>
-          <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? (user?.fullName.split(/\s+/)[0] || 'Аккаунт') : 'Войти'}</span></button>
+        <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
+          <Icon name="search" />
+          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по каталогу" aria-label="Поиск товаров" />
+        </form>
+        <div className="store-header-tools">
+          <span className="store-city" aria-label="Город доставки: Москва"><Icon name="pin" />Москва</span>
+          <StoreButton className="desktop-tool" icon="phone" tone="quiet" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')} />
+          <StoreButton className="desktop-tool" icon="compare" tone="quiet" aria-label="Сравнение" title="Сравнение" data-selected={compare.length > 0 || undefined} onClick={() => setPage('compare')} />
+          <StoreButton className="desktop-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
+          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={totalUnits > 0 ? totalUnits : undefined} aria-label={'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '')} title="Корзина" onClick={() => setPage('cart')} />
+          <StoreButton className="store-account-button" icon="user" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
+          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(true)} />
         </div>
       </header>}
-      {accountEntryPage && <header className="auth-header"><button onClick={() => setPage('home')}>бинот аккаунт</button></header>}
+      {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
 
       <main>
         {page === 'home' && (
-          <section className="home-screen">
-            <h1 className="visually-hidden">Запчасти и комплектующие для ноутбуков</h1>
+          <section className="home-screen shop-width">
+            <div className="home-intro">
+              <div><p className="store-kicker">Запчасти для ноутбуков</p><h1>Комплектующие</h1><p>Выберите раздел каталога, чтобы найти нужную деталь.</p></div>
+              <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+            </div>
             {catalogLoading && !homeCategories.length && <p className="shop-state" role="status">Загружаем категории…</p>}
             {catalogError && !homeCategories.length && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
             <div className="category-grid" aria-label="Категории товаров">
@@ -755,20 +789,19 @@ function App() {
                 </button>
               ))}
             </div>
-            <div className="bottom-actions">
-              <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-              <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина{totalUnits > 0 && <b className="counter">{totalUnits}</b>}</button>
-            </div>
           </section>
         )}
 
         {page === 'catalog' && (
-          <section className="catalog-screen">
-            <h1 className="visually-hidden">Каталог запчастей — {category}</h1>
+          <section className="catalog-screen shop-width">
+            <div className="store-page-heading">
+              <div><p className="store-kicker">Комплектующие</p><h1>Каталог</h1></div>
+              <label className="store-field catalog-order">Сортировка<select value={sort === 'alphabet' ? 'alphabet' : 'recent'} onChange={event => setSort(event.target.value as 'alphabet' | 'recent')}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option></select></label>
+            </div>
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {serverCategories.filter(item => !item.parent_id).map(item => (
-                  <button key={item.id} className={category === item.name ? 'selected' : ''} onClick={() => openCategory(item.name)}>{item.name}</button>
+                  <StoreButton key={item.id} tone="quiet" aria-pressed={category === item.name} onClick={() => openCategory(item.name)}>{item.name}</StoreButton>
                 ))}
               </nav>
               <div className="catalog-brands">
@@ -777,25 +810,26 @@ function App() {
                 {!catalogLoading && !catalogError && categoryProducts.length === 0 && <p className="catalog-error">В этой категории пока нет товаров.</p>}
                 <div className="brand-list">
                   {categoryBrands.map(item => (
-                    <button key={item} onClick={() => openProducts(item)}>{category} {item}</button>
+                    <StoreButton key={item} onClick={() => openProducts(item)}>{item}</StoreButton>
                   ))}
                 </div>
-              </div>
-            </div>
-            <div className="catalog-bottom">
-              <button className="action-button blue-button" onClick={() => setPage('home')}><Icon name="close" />Закрыть каталог</button>
-              <div className="catalog-sort">
-                <span>Сортировка</span>
-                <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort-alphabet" />По алфавиту</button>
-                <button className={sort === 'recent' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('recent')}><Icon name="sort-popular" />Сначала новые</button>
               </div>
             </div>
           </section>
         )}
 
         {page === 'products' && (
-          <section className="products-screen">
-            <h1 className="listing-title">{category} {brand}</h1>
+          <section className="products-screen shop-width">
+            <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
+            <div className="store-page-heading listing-heading">
+              <div><h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>{!catalogLoading && !catalogError && <p>Товаров: {visibleProducts.length}</p>}</div>
+              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={inStockOnly || undefined} onClick={() => setShowFilters(!showFilters)}>Фильтры</StoreButton>
+            </div>
+            <div id="listing-filters" className="listing-filters" hidden={!showFilters}>
+              <label className="store-field">Сортировка<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
+              <label className="listing-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} />Только в наличии</label>
+              <StoreButton tone="primary" onClick={() => { setShowFilters(false); document.getElementById('listing-filter-toggle')?.focus(); }}>Применить</StoreButton>
+            </div>
             <div className="listing-grid">
               {catalogLoading && <p className="shop-state" role="status">Загружаем товары…</p>}
               {catalogError && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
@@ -809,71 +843,66 @@ function App() {
                     <span className="listing-name">{item.title}</span>
                   </button>
                   <div className="listing-controls">
-                    <button aria-label="В избранное" aria-pressed={favorites.includes(item.id)} className={favorites.includes(item.id) ? 'active' : ''} onClick={() => toggleFavorite(item.id)}><Icon name="heart" /></button>
-                    <button aria-label="Сравнить" aria-pressed={compare.includes(item.id)} className={compare.includes(item.id) ? 'active' : ''} onClick={() => toggleCompare(item.id)}><Icon name="compare" /></button>
+                    <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
+                    <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(item.id)} onClick={() => toggleCompare(item.id)} />
                   </div>
                 </article>
               ))}
             </div>
-            <div className="products-bottom">
-              <div className="bottom-actions inline-actions">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина{totalUnits > 0 && <b className="counter">{totalUnits}</b>}</button>
-              </div>
-              <div className="filter-actions">
-                <button className="filter-chip" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры и сортировка</button>
-              </div>
-              <button className="mobile-filter-trigger" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
-            </div>
-            {showFilters && (
-              <div className="filter-popover">
-                <button className="popover-close" onClick={() => setShowFilters(false)} aria-label="Закрыть"><Icon name="close" /></button>
-                <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} />Только в наличии</label>
-                <label>Сортировка<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
-                <button className="action-button blue-button" onClick={() => setShowFilters(false)}>Применить</button>
-              </div>
-            )}
           </section>
         )}
 
         {page === 'product' && (selectedProduct ? (
-          <section className="detail-screen">
+          <section className="detail-screen shop-width">
             <div className="detail-gallery">
-              <div className="detail-image"><ProductArt product={{ ...selectedProduct, images: selectedProduct.images.slice(activeImage, activeImage + 1) }} /></div>
+              <div className="detail-image"><ProductArt product={{ ...selectedProduct, specs: selectedVariant ? activeVariantSpecs : selectedProduct.specs, images: selectedProduct.images.slice(activeImage, activeImage + 1) }} /></div>
               {selectedProduct.images.length > 1 && <div className="detail-image-picker" aria-label="Фотографии товара">{selectedProduct.images.map((image, index) => <button key={image.url} type="button" aria-label={'Фотография ' + (index + 1)} aria-pressed={index === activeImage} onClick={() => setActiveImage(index)}><img src={image.url} alt="" loading="lazy" /></button>)}</div>}
             </div>
             <div className="detail-content">
               <h1>{selectedProduct.title}</h1>
               {selectedProduct.description && <p className="detail-description">{selectedProduct.description}</p>}
-              <div className="spec-list">
-                {selectedProduct.specs.map((spec, index) => <div key={index}><span>{spec.label}</span><b>{spec.value}</b></div>)}
-              </div>
-              <strong className="detail-price">{productVariants.length > 0 && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
-              <p className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант для проверки остатка' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</p>
-              {productVariants.length > 0 && <label className="product-variant-select">Вариант товара
-                <select value={selectedVariantId} onChange={event => setSelectedVariantId(event.target.value)}>
-                  <option value="">Выберите вариант</option>
-                  {productVariants.map(variant => <option key={variant.id} value={variant.id}>{variant.name || variant.sku} — {formatPrice(variant.price_kopecks / 100)} · остаток {variant.available_quantity}</option>)}
-                </select>
-              </label>}
-              {totalUnits > 0 && <button className="detail-cart-link" onClick={() => setPage('cart')}>Открыть корзину · {totalUnits} шт.</button>}
-            </div>
-            <div className="detail-bottom">
-              <div className="detail-navigation">
-                <button className="action-button blue-button" onClick={() => openCategory(selectedProduct.category)}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}><Icon name="external" />Товары бренда {selectedProduct.brand}</button>
-              </div>
-              <div className="detail-actions">
-                <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
-                <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
-                <button className="action-button dark-button" disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}><Icon name="cart" />{cartBusy ? 'Добавляем…' : 'Добавить в корзину'}</button>
+              {!productVariants.length ? <SpecRows specs={selectedProduct.specs} /> : <>
+                <SpecRows specs={[{ label: selectedVariant ? 'Артикул варианта' : 'Артикул', value: selectedVariant?.sku ?? selectedProduct.article }, ...activeVariantSpecs]} />
+                {baseOnlySpecs.length > 0 && <details className="base-product-specs" open={!selectedVariant}>
+                  <summary>Характеристики базовой модели</summary>
+                  <SpecRows specs={baseOnlySpecs} />
+                </details>}
+              </>}
+              <div className="product-configuration">
+                {productVariants.length > 0 && <label className="product-variant-select store-field">Вариант товара
+                  <span className="variant-field-control">
+                    <span className="variant-display" aria-hidden="true"><span>{selectedVariant ? variantLabel(selectedVariant) : 'Выберите вариант'}</span></span>
+                    <select value={selectedVariantId} onChange={event => setSelectedVariantId(event.target.value)}>
+                      <option value="">Выберите вариант</option>
+                      {productVariants.map(variant => <option key={variant.id} value={variant.id}>{variantLabel(variant)}</option>)}
+                    </select>
+                  </span>
+                </label>}
+                <div className="purchase-state" aria-live="polite">
+                  <strong className="detail-price">{productVariants.length > 0 && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
+                  <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант для проверки остатка' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</span>
+                </div>
+                <div className="detail-bottom">
+                  <div className="detail-actions">
+                    <StoreButton className="purchase-button" tone="primary" icon="cart" aria-label={cartBusy ? 'Добавляем…' : 'Добавить в корзину'} disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : 'В корзину'}</StoreButton>
+                    <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
+                      <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
+                      <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
+                      {totalUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + totalUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {totalUnits} шт.</StoreButton>}
+                    </div>
+                  </div>
+                  <div className="detail-navigation">
+                    <StoreButton tone="quiet" icon="back" onClick={() => openCategory(selectedProduct.category)}>Каталог</StoreButton>
+                    <StoreButton tone="quiet" icon="external" aria-label={'Товары бренда ' + selectedProduct.brand} onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}>К бренду</StoreButton>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
         ) : (
           <section className="simple-screen"><div className="simple-card shop-state">
             {!productRouteId || activeProductError?.notFound ? <h1>Товар не найден</h1> : activeProductError ? <><h1>Не удалось загрузить товар</h1><p role="alert">{activeProductError.message}</p><button onClick={() => setProductRetry(value => value + 1)}>Повторить</button></> : <h1 role="status">Загружаем товар…</h1>}
-            <button className="action-button blue-button" onClick={() => setPage('catalog')}>Открыть каталог</button>
+            <StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
           </div></section>
         ))}
 
@@ -881,17 +910,17 @@ function App() {
           cartLoading || cartError ? (
             <section className="simple-screen"><div className="simple-card shop-state"><h1>Корзина</h1>{cartError ? <><p role="alert">{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></> : <p role="status">Загружаем корзину…</p>}</div></section>
           ) : !totalUnits ? (
-            <section className="cart-empty-screen">
-              <h1>Корзина</h1>
-              <div className="cart-empty-art"><img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" aria-hidden="true" /></div>
-              <h2>Упс, тут пусто</h2>
-              <button className="action-button blue-button cart-empty-catalog" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+            <section className="store-empty shop-width">
+              <div><p className="store-kicker">Корзина</p><h1>Корзина пуста</h1><p>Добавьте нужные комплектующие из каталога.</p>
+                <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+              </div>
+              <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" />
             </section>
           ) : (
-            <section className="cart-screen">
+            <section className="cart-screen shop-width">
               <h1>Корзина</h1>
               <div className="cart-layout">
-                <div className="cart-products">
+                <div className="cart-items-section"><div className="cart-products">
                   {serverCartLines.map(line => {
                     const item = findCatalogProduct(line.product_id) || cartProduct(line);
                     const itemPath = '/cart/items/' + encodeURIComponent(line.cart_line_id);
@@ -903,17 +932,21 @@ function App() {
                         </button>
                         <div className="cart-line-controls">
                           <div className="cart-quantity" role="group" aria-label={'Количество: ' + line.sku}>
-                            <button type="button" aria-label={'Уменьшить количество: ' + line.sku} disabled={cartBusy || line.quantity <= 1} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity - 1 })}>−</button>
+                            <StoreButton tone="quiet" aria-label={'Уменьшить количество: ' + line.sku} disabled={cartBusy || line.quantity <= 1} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity - 1 })}>−</StoreButton>
                             <output aria-live="polite">{line.quantity}</output>
-                            <button type="button" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}>+</button>
+                            <StoreButton tone="quiet" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}>+</StoreButton>
                           </div>
-                          <button className="remove-button" aria-label={'Удалить товар: ' + line.sku} disabled={cartBusy} onClick={() => void changeCart(itemPath, 'DELETE')}><Icon name="close" /></button>
+                          <StoreButton tone="danger" icon="trash" aria-label={'Удалить товар: ' + line.sku} disabled={cartBusy} onClick={() => void changeCart(itemPath, 'DELETE')} />
                           {line.quantity > line.available_quantity && <small className="cart-stock-warning">В наличии: {line.available_quantity} шт.</small>}
                         </div>
                       </article>
                     );
                   })}
                 </div>
+                <div className="cart-bottom">
+                  <StoreButton tone="quiet" icon="back" aria-label="Открыть каталог" onClick={() => setPage('catalog')}>Каталог</StoreButton>
+                  <StoreButton tone="danger" icon="trash" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}>Очистить</StoreButton>
+                </div></div>
                 <aside className="cart-summary">
                   <div className="summary-head"><h2>Ваша корзина</h2><span>{totalUnits} шт.</span></div>
                   <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
@@ -925,26 +958,22 @@ function App() {
                   </div>
                   <p>Доставка пока недоступна.</p>
                   <div className="checkout-actions">
-                    <button className="action-button dark-button" disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
+                    <StoreButton tone="primary" disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => setPage('checkout')}>Оформить заказ</StoreButton>
                   </div>
                 </aside>
-              </div>
-              <div className="cart-bottom">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button clear-button" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}><Icon name="trash" />Очистить</button>
               </div>
             </section>
           )
         )}
 
         {page === 'checkout' && (
-          <section className="checkout-screen">
+          <section className="checkout-screen shop-width">
             <h1>Оформление заказа</h1>
-            {!signedIn ? <div className="checkout-empty"><p>Войдите, чтобы оформить заказ.</p><button className="action-button blue-button" onClick={() => requireSignIn('checkout')}>Войти</button></div>
+            {!signedIn ? <div className="checkout-empty"><p>Войдите, чтобы оформить заказ.</p><StoreButton tone="primary" onClick={() => requireSignIn('checkout')}>Войти</StoreButton></div>
             : cartLoading ? <p role="status">Загружаем корзину…</p>
             : cartError ? <div className="shop-state" role="alert"><p>{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></div>
             : !totalUnits ? (
-              <div className="checkout-empty"><p>В корзине пока нет товаров.</p><button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button></div>
+              <div className="checkout-empty"><p>В корзине пока нет товаров.</p><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
             ) : (
               <form className="checkout-layout" onSubmit={async event => {
                 event.preventDefault();
@@ -994,8 +1023,8 @@ function App() {
                   </div>
                   <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
                   <div className="checkout-buttons">
-                    <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')} disabled={checkoutBusy}><Icon name="close" />Назад</button>
-                    <button type="submit" disabled={checkoutBusy || cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? 'Оформляем…' : 'Создать заказ'}</button>
+                    <StoreButton onClick={() => setPage('cart')} disabled={checkoutBusy}>Назад</StoreButton>
+                    <StoreButton tone="primary" type="submit" disabled={checkoutBusy || cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)}>{checkoutBusy ? 'Оформляем…' : 'Создать заказ'}</StoreButton>
                   </div>
                 </aside>
               </form>
@@ -1004,7 +1033,7 @@ function App() {
         )}
 
         {page === 'order-success' && (
-          <section className="simple-screen"><div className="simple-card shop-state"><h1>Ваши заказы</h1><p>Проверить статус и оплату можно в личном кабинете.</p><button className="action-button blue-button" onClick={() => goToAccount('orders')}>Мои заказы</button></div></section>
+          <section className="simple-screen"><div className="simple-card shop-state"><h1>Ваши заказы</h1><p>Проверить статус и оплату можно в личном кабинете.</p><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton></div></section>
         )}
 
         {page === 'order-detail' && (
@@ -1013,8 +1042,8 @@ function App() {
               <h1>Заказ{orderDetails ? ' № ' + orderDetails.order.order_number : ''}</h1>
               <button className="account-auth-back" onClick={() => goToAccount('orders')}>Мои заказы</button>
             </div>
-            {!signedIn ? <div className="order-detail-state"><p>Войдите, чтобы посмотреть заказ.</p><button className="action-button blue-button" onClick={() => requireSignIn('order-detail')}>Войти</button></div>
-            : !activeOrderId || orderError ? <div className="order-detail-state"><p role="alert">{orderError || 'Заказ не найден'}</p>{activeOrderId && <button className="action-button blue-button" onClick={() => setOrderRetry(value => value + 1)}>Повторить</button>}</div>
+            {!signedIn ? <div className="order-detail-state"><p>Войдите, чтобы посмотреть заказ.</p><StoreButton tone="primary" onClick={() => requireSignIn('order-detail')}>Войти</StoreButton></div>
+            : !activeOrderId || orderError ? <div className="order-detail-state"><p role="alert">{orderError || 'Заказ не найден'}</p>{activeOrderId && <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Повторить</StoreButton>}</div>
             : !orderDetails ? <p className="order-detail-state" role="status">Загружаем данные заказа…</p>
             : <>
               <div className="order-detail-status"><span>Статус заказа</span><strong>{orderStatus(orderDetails.order.status)}</strong><span>Оплата</span><strong>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</strong></div>
@@ -1028,25 +1057,26 @@ function App() {
                   {orderDetails.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending' && <>
                     <p>{paymentReturn ? 'Ожидаем подтверждение платежа. Статус обновится после ответа платёжного сервиса.' : 'Заказ создан и ожидает оплаты.'}</p>
                     {paymentError && <p role="alert">{paymentError}</p>}
-                    {paymentReturn && <button className="action-button cancel-button" onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</button>}
-                    {!paymentUnavailable && <button className="action-button dark-button" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Подключаем оплату…' : 'Оплатить через ЮKassa'}</button>}
+                    {paymentReturn && <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</StoreButton>}
+                    {!paymentUnavailable && <StoreButton tone="primary" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Подключаем оплату…' : 'Оплатить через ЮKassa'}</StoreButton>}
                   </>}
                 </aside>
               </div>
               {orderDetails.history.length > 0 && <div className="order-detail-items order-history"><h2>История заказа</h2>{orderDetails.history.map((event, index) => <div className="order-detail-item" key={index}><div><b>{orderStatus(event.new_status)}</b>{event.comment && <small>{event.comment}</small>}</div><time dateTime={new Date(event.created_at).toISOString()}>{formatDate(event.created_at)}</time></div>)}</div>}
-              <div className="order-detail-footer"><button className="action-button blue-button" onClick={() => goToAccount('orders')}>Мои заказы</button><button className="action-button cancel-button" onClick={() => setPage('home')}>На главную</button></div>
+              <div className="order-detail-footer"><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton><StoreButton tone="quiet" onClick={() => setPage('home')}>На главную</StoreButton></div>
             </>}
           </section>
         )}
 
         {page === 'auth' && (
           <section className="auth-page">
-            <h1 className="visually-hidden">Вход в аккаунт</h1>
             <div className="auth-card">
-              <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по почте и паролю</button>
-              <div className="auth-register"><span>Нет аккаунта?</span><button onClick={() => setPage('register')}>Зарегистрироваться</button></div>
+              <h1>Вход в аккаунт</h1>
+              <p>Заказы и сохранённые товары в вашем аккаунте.</p>
+              <StoreButton tone="primary" onClick={() => setPage('login')}>Войти по почте и паролю</StoreButton>
+              <StoreButton onClick={() => setPage('register')}>Зарегистрироваться</StoreButton>
             </div>
-            <button className="auth-admin-link" onClick={() => setPage('admin')}>Для сотрудников — вход в админ-панель</button>
+            <StoreButton className="auth-admin-link" tone="quiet" onClick={() => setPage('admin')}>Вход для сотрудников</StoreButton>
           </section>
         )}
 
@@ -1066,12 +1096,15 @@ function App() {
                 <input id="register-name" autoComplete="name" aria-invalid={Boolean(registerErrors.name)} aria-describedby={registerErrors.name ? 'register-name-error' : undefined} value={authName} onChange={e=>{setAuthName(e.target.value);setRegisterErrors(current=>({...current,name:undefined}));}} placeholder="Для получения заказа"/>
                 {registerErrors.name && <span className="field-error" id="register-name-error">{registerErrors.name}</span>}
               </label>
-              <label className={'auth-consent' + (registerErrors.consent ? ' has-error' : '')}>
-                <input type="checkbox" checked={authConsent} aria-invalid={Boolean(registerErrors.consent)} aria-describedby={registerErrors.consent ? 'register-consent-error' : undefined} onChange={e=>{setAuthConsent(e.target.checked);setRegisterErrors(current=>({...current,consent:undefined}));}}/>
-                <span>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</span>
-              </label>
+              <div className={'auth-consent' + (registerErrors.consent ? ' has-error' : '')}>
+                <input id="register-consent" type="checkbox" checked={authConsent} aria-invalid={Boolean(registerErrors.consent)} aria-describedby={registerErrors.consent ? 'register-consent-error' : undefined} onChange={e=>{setAuthConsent(e.target.checked);setRegisterErrors(current=>({...current,consent:undefined}));}}/>
+                <div className="consent-copy">
+                  <label htmlFor="register-consent">Я даю отдельное согласие на обработку персональных данных.</label>
+                  <a className="consent-link" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setPage('privacy'); }}>Прочитать текст согласия</a>
+                </div>
+              </div>
               {registerErrors.consent && <span className="field-error" id="register-consent-error">{registerErrors.consent}</span>}
-              <button type="submit" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>
+              <StoreButton type="submit" tone="primary" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</StoreButton>
               <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
             </form>
           </section>
@@ -1081,7 +1114,7 @@ function App() {
           <section className="account-auth-screen"><div className="account-auth-card recovery-auth-card">
             <h1>{page === 'recover-password' ? 'Восстановление пароля' : 'Вход по коду'}</h1>
             <p>{page === 'recover-password' ? 'Автоматическое восстановление пароля пока недоступно.' : 'Вход по коду пока недоступен.'} Для помощи со входом свяжитесь с магазином.</p>
-            <button className="account-auth-submit" onClick={() => setPage('contacts')}>Контакты магазина</button>
+            <StoreButton tone="primary" className="account-auth-submit" onClick={() => setPage('contacts')}>Контакты магазина</StoreButton>
             <button className="account-auth-back" onClick={() => setPage('login')}>Вернуться ко входу</button>
           </div></section>
         )}
@@ -1093,8 +1126,8 @@ function App() {
               <label>Электронная почта<input type="email" autoComplete="username" required value={authLogin} onChange={event => setAuthLogin(event.target.value)} /></label>
               <label>Пароль<input type="password" autoComplete="current-password" required maxLength={128} value={authPassword} onChange={event => setAuthPassword(event.target.value)} /></label>
               <button type="button" className="account-auth-forgot" onClick={() => setPage('recover-password')}>Забыли пароль?</button>
-              <button type="submit" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</button>
-              <div className="account-auth-footer"><span>Нет аккаунта?</span><button type="button" onClick={() => setPage('register')}>Зарегистрироваться</button></div>
+              <StoreButton type="submit" tone="primary" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</StoreButton>
+              <div className="account-auth-footer"><span>Нет аккаунта?</span><StoreButton tone="quiet" onClick={() => setPage('register')}>Зарегистрироваться</StoreButton></div>
               <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад</button>
             </form>
           </section>
@@ -1102,14 +1135,11 @@ function App() {
 
         {page === 'favorites' && (
           !favoriteProducts.length && !catalogLoading ? (
-            <section className="favorites-empty-screen">
-              <h1>Избранные</h1>
-              <img className="favorites-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
-              <h2>Упс, тут пусто</h2>
-              <div className="favorites-empty-actions">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+            <section className="store-empty shop-width">
+              <div><p className="store-kicker">Избранное</p><h1>В избранном пока пусто</h1><p>Нажмите на сердечко у товара, чтобы сохранить его здесь.</p>
+                <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
               </div>
+              <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
             </section>
           ) : (
             <section className="favorites-products-page">
@@ -1125,8 +1155,8 @@ function App() {
               </div>
               {catalogLoading && !favoriteProducts.length && <p role="status">Загружаем избранное…</p>}
               <div className="favorites-empty-actions">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+                <StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+                <StoreButton icon="cart" onClick={() => setPage('cart')}>Корзина</StoreButton>
               </div>
             </section>
           )
@@ -1134,14 +1164,11 @@ function App() {
 
         {page === 'compare' && (
           !comparedProducts.length && !catalogLoading ? (
-            <section className="favorites-empty-screen">
-              <h1>Сравнение</h1>
-              <img className="favorites-empty-art" src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
-              <h2>Упс, тут пусто</h2>
-              <div className="favorites-empty-actions">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+            <section className="store-empty shop-width">
+              <div><p className="store-kicker">Сравнение</p><h1>Список сравнения пуст</h1><p>Добавьте товары, чтобы сопоставить их характеристики и цены.</p>
+                <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
               </div>
+              <img src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
             </section>
           ) : (
             <section className="comparison-page">
@@ -1186,8 +1213,8 @@ function App() {
                 <div className="comparison-note">Перед покупкой проверьте, что характеристики выбранных товаров соответствуют требованиям вашего ноутбука.</div>
               </div>
               <div className="favorites-empty-actions">
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
+                <StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+                <StoreButton icon="cart" onClick={() => setPage('cart')}>Корзина</StoreButton>
               </div>
             </section>
           )
@@ -1292,12 +1319,15 @@ function App() {
         {page === 'account' && (
           <section className="account-screen">
             <h1>Личный кабинет</h1>
-            {!signedIn ? <div className="simple-card shop-state"><p>Войдите, чтобы посмотреть заказы и данные профиля.</p><button className="action-button blue-button" onClick={() => requireSignIn('account')}>Войти</button></div> :
+            {!signedIn ? <div className="simple-card shop-state"><p>Войдите, чтобы посмотреть заказы и данные профиля.</p><StoreButton tone="primary" onClick={() => requireSignIn('account')}>Войти</StoreButton></div> :
             <div className="account-layout">
               <aside className="account-sidebar">
                 <div className="account-user-card"><div className="account-avatar" aria-hidden="true">{(user?.fullName || '').split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase() || <Icon name="user" />}</div><div><b>{user?.fullName || 'Ваш аккаунт'}</b><small>{user?.email}</small></div></div>
-                {([{ id: 'overview', label: 'Обзор' }, { id: 'orders', label: 'Мои заказы' }, { id: 'profile', label: 'Личные данные' }, { id: 'favorites', label: 'Избранное' }, { id: 'security', label: 'Безопасность' }] as { id: AccountTab; label: string }[]).map(tab => <button key={tab.id} className={accountTab === tab.id || (accountTab === 'tracking' && tab.id === 'orders') ? 'active' : ''} onClick={() => setAccountTab(tab.id)}>{tab.label}</button>)}
-                <button className="account-logout" onClick={() => void logout()}>Выйти из аккаунта</button>
+                {([{ id: 'overview', label: 'Обзор' }, { id: 'orders', label: 'Мои заказы' }, { id: 'profile', label: 'Личные данные' }, { id: 'favorites', label: 'Избранное' }, { id: 'security', label: 'Безопасность' }] as { id: AccountTab; label: string }[]).map(tab => {
+                  const active = accountTab === tab.id || (accountTab === 'tracking' && tab.id === 'orders');
+                  return <StoreButton key={tab.id} className="account-tab" aria-current={active ? 'page' : undefined} data-selected={active || undefined} onClick={() => setAccountTab(tab.id)}>{tab.label}</StoreButton>;
+                })}
+                <StoreButton className="account-logout" tone="quiet" aria-label="Выйти из аккаунта" onClick={() => void logout()}>Выйти</StoreButton>
               </aside>
               <div className="account-main">
                 {accountTab === 'overview' && <>
@@ -1365,21 +1395,15 @@ function App() {
       </main>
 
       {showCookieConsent && (
-        <div className="cookie-consent" role="dialog" aria-modal="true" aria-labelledby="cookie-title">
-          <h2 className="cookie-title" id="cookie-title">Мы используем куки</h2>
-          <p className="cookie-description">Мы используем обязательные cookies для работы сайта. Вы можете принять только необходимые файлы или разрешить все cookies. <button type="button" onClick={() => { setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</button></p>
-          <img
-            className="cookie-art"
-            src="/assets/illustrations/illustrations/Иллюстрация — проверка, печенье и карта.png"
-            alt=""
-            aria-hidden="true"
-          />
-          <div className="cookie-actions">
-            <button className="cookie-refuse" onClick={() => saveCookieChoice('necessary')}>Отказаться</button>
-            <button className="cookie-selected" onClick={() => saveCookieChoice('necessary')}>Принять нужные</button>
-            <button className="cookie-accept" onClick={() => saveCookieChoice('all')}>Принять все</button>
+        <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => { event.preventDefault(); saveCookieChoice('necessary'); }}>
+          <h2 id="cookie-title" tabIndex={-1}>Мы используем куки</h2>
+          <p>Необходимые файлы помогают сайту работать. Вы можете ограничиться ими или разрешить все файлы.</p>
+          <a className="cookie-policy" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</a>
+          <div className="store-cookie-actions">
+            <StoreButton onClick={() => saveCookieChoice('necessary')}>Только необходимые</StoreButton>
+            <StoreButton tone="primary" onClick={() => saveCookieChoice('all')}>Принять все</StoreButton>
           </div>
-        </div>
+        </dialog>
       )}
 
       {siteMenuOpen && (
@@ -1387,7 +1411,8 @@ function App() {
           <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
             <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
             <p className="eyebrow">НАВИГАЦИЯ</p><h2>Разделы сайта</h2>
-                        <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('catalog'); }}>Каталог<span>→</span></button>
+            <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage(signedIn ? 'account' : 'auth'); }}>{signedIn ? 'Личный кабинет' : 'Войти'}<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage('favorites'); }}>Избранное<span>→</span></button>
             <button onClick={() => { setSiteMenuOpen(false); setPage('compare'); }}>Сравнение<span>→</span></button>
