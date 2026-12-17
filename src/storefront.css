@@ -367,7 +367,11 @@
   mask-composite: intersect;
 }
 .storefront .category-card .category-art[data-ready="true"] img { opacity: 1; }
-.storefront .category-card-generic { grid-template-columns: minmax(0, 1fr); background: var(--shop-soft); border-color: var(--shop-rule); }
+.storefront .category-card.category-card-generic {
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(70px, 1fr); aspect-ratio: auto;
+  background: var(--shop-soft); border-color: var(--shop-rule);
+}
+.storefront .category-card-generic .category-art { min-block-size: 70px; }
 .category-art-fallback {
   position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center;
   align-items: center; color: var(--shop-muted); font-size: 12px; line-height: 1.3;
@@ -379,7 +383,8 @@
 .category-cue[data-cue="adapter"] { background: #e2e8ef; color: #4a5c70; }
 .category-cue[data-cue="accessories"] { background: #eae6df; color: #6a5c48; }
 .category-cue svg { display: block; width: 46%; max-height: 60%; }
-.category-cue-link { display: inline-flex; align-items: center; margin-bottom: 5px; }
+.category-cue-link { display: inline-flex; align-items: center; margin-bottom: 5px; font-size: 12px; }
+.category-title-compact { display: none; }
 .store-button { letter-spacing: -.015em; }
 .store-button .control-label { overflow-wrap: normal; }
 .storefront :is(.catalog-sidebar, .brand-list, .catalog-picker) .control-label { overflow-wrap: anywhere; text-wrap: pretty; }
@@ -554,4 +559,21 @@
   .storefront .checkout-product-art { height: 54px; }
   .storefront .checkout-buttons { grid-template-columns: minmax(80px, .85fr) minmax(0, 1.3fr); }
   .storefront .order-detail-heading .store-button { margin-inline-start: calc(var(--control-pad) * -1); }
+}
+
+
+/* Preserve the full category label for navigation even when the narrow tile needs a shorter label. */
+@media (max-width: 350px) {
+  .category-card-compact-title .category-title-full { display: none; }
+  .category-card-compact-title .category-title-compact { display: inline; }
+}
+.listing-variant-detail { display: grid; gap: 3px; padding: 5px 12px 0; color: var(--shop-muted); font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+.listing-variant-status { display: block; padding: 10px 12px 0; color: var(--shop-muted); font-size: 13px; line-height: 1.3; }
+.checkout-price-review dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.checkout-price-review dt { color: #67441f; font-size: 13px; margin-bottom: 4px; }
+.checkout-price-review dd { color: var(--shop-ink); margin: 0; font-size: 17px; font-weight: 700; }
+@media (max-width: 480px) {
+  .storefront .checkout-reconfirm-actions { grid-template-columns: minmax(75px, .7fr) minmax(0, 1.3fr); }
+  .storefront .order-payment-first .order-detail-total { display: flex; flex-direction: column; grid-row: 1; }
+  .storefront .order-payment-first .order-detail-total .pickup-details { order: 1; margin: 14px 0 0; }
 }

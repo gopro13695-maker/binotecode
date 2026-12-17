@@ -310,7 +310,6 @@ main { min-height: calc(100vh - 100px); }
   .category-card { min-height: 170px; padding: 14px; border-radius: 22px; }
   .category-title { font-size: clamp(16px, 4vw, 22px); }
   .category-art { width: 92%; height: 82%; left: 4%; top: 8%; bottom: auto; }
-  .category-art span { font-size: 100px; }
   .bottom-actions { left: 14px; right: 14px; bottom: 14px; gap: 8px; }
   .action-button { --icon-size: 26px; min-height: 52px; padding: 0 12px; font-size: 14px; gap: 7px; flex: 1; }
   .catalog-screen { min-height: calc(100vh - 126px); padding: 14px 14px 90px; }

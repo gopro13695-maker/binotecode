@@ -142,6 +142,31 @@ async function checkCartActions(page, width) {
   }
 }
 
+async function checkFallbackTiles(page) {
+  const layouts = await page.locator('.category-card-generic').evaluateAll(nodes => nodes.map(tile => {
+    const cue = tile.querySelector('.category-cue svg');
+    const caption = tile.querySelector('.category-cue-link');
+    const bounds = tile.getBoundingClientRect();
+    const glyph = cue.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(caption);
+    return {
+      icon: glyph.width >= 18 && glyph.height >= 18 && glyph.top >= bounds.top && glyph.bottom <= bounds.bottom,
+      caption: parseFloat(getComputedStyle(caption).fontSize),
+      fits: [...range.getClientRects()].every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.bottom <= bounds.bottom + 1),
+    };
+  }));
+  assert.equal(layouts.length, 3, 'all placeholder-art categories are present');
+  assert.ok(layouts.every(tile => tile.icon && tile.fits && tile.caption <= 14), page.viewportSize().width + 'px: ' + JSON.stringify(layouts));
+  const canonicalTitle = 'Дополнительные аксессуары для рабочих станций';
+  const compact = page.getByRole('button', { name: canonicalTitle });
+  if (page.viewportSize().width <= 350) {
+    assert.ok(await compact.locator('.category-title-compact').isVisible());
+    assert.match(await compact.locator('.category-title-compact').innerText(), /^Аксессуары для рабочих станций$/);
+  }
+  assert.equal(await compact.getAttribute('aria-label'), canonicalTitle);
+}
+
 async function checkHeader(page) {
   const search = await page.locator('.store-search').evaluate(form => {
     const glyph = form.querySelector('svg').getBoundingClientRect();
@@ -300,6 +325,9 @@ try {
   await checkout.click();
   await page.getByRole('alert').filter({ hasText: 'Цена заказа изменилась' }).waitFor();
   await page.locator('.checkout-total strong').filter({ hasText: /9\s190/ }).waitFor();
+  const review = page.locator('.checkout-price-review dd');
+  assert.deepEqual((await review.allTextContents()).map(text => text.replace(/\D/g, '')), ['5990', '9190']);
+  assert.equal(await checkout.count(), 0, 'a price change replaces ordinary submit with explicit confirmation');
   assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
   assert.equal(sqlite.prepare("SELECT quantity_reserved FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().quantity_reserved, 0);
 
@@ -313,7 +341,7 @@ try {
     assert.equal(committed.status(), 201);
     return route.abort();
   });
-  await checkout.click();
+  await page.getByRole('button', { name: 'Подтвердить цену' }).click();
   const retry = page.getByRole('button', { name: 'Повторить оформление' });
   await retry.waitFor();
   await retry.click();
@@ -327,7 +355,16 @@ try {
   price.run(599000);
   const orderPath = new URL(page.url()).pathname;
   assert.match(orderPath, /^\/account\/orders\/[^/]+$/);
-  await page.getByRole('button', { name:'Оплатить через ЮKassa' }).waitFor();
+  const pay = page.getByRole('button', { name:'Оплатить через ЮKassa' });
+  await pay.waitFor();
+  assert.equal(await pay.count(), 1, 'the receipt exposes just one live payment action');
+  const [receiptItems, receiptTotal] = await Promise.all([
+    page.locator('.order-detail-content .order-detail-items').boundingBox(),
+    page.locator('.order-detail-total').boundingBox(),
+  ]);
+  assert.ok(receiptTotal.y < receiptItems.y, 'unpaid phone receipts show payment before the item list');
+  const [payBox, pickupBox] = await Promise.all([pay.boundingBox(), page.locator('.order-detail-total .pickup-details').boundingBox()]);
+  assert.ok(payBox.y + payBox.height < pickupBox.y, 'the single payment action is above pickup details on phones');
   delete env.PAYMENT_PROVIDER;
   await page.reload();
   await page.getByText('Онлайн-оплата временно недоступна.', { exact: true }).waitFor();
@@ -344,10 +381,23 @@ try {
 
   const buyerJourney = await open({ width: 390, height: 844 });
   const skuPage = await buyerJourney.newPage();
+  const variantDetails = api + '/products/fixture_battery';
+  let releaseDetails;
+  const detailsPending = new Promise(resolve => { releaseDetails = resolve; });
+  await skuPage.route(variantDetails, async route => { await detailsPending; await route.continue(); }, { times: 1 });
   await skuPage.goto(origin + '/search?q=FIXTURE-102');
   const exactHit = skuPage.locator('.search-hit-main');
   await exactHit.waitFor();
   assert.equal(await exactHit.count(), 1);
+  assert.match(await exactHit.locator('.listing-variant-status').innerText(), /Уточняем цену/);
+  assert.equal(await exactHit.locator('.listing-price').count(), 0, 'never present a model-level minimum as an exact SKU price');
+  releaseDetails();
+  const exactPrice = exactHit.locator('.listing-price');
+  await exactPrice.waitFor();
+  assert.equal((await exactPrice.textContent()).replace(/\D/g, ''), '7590');
+  assert.doesNotMatch(await exactPrice.textContent(), /от /i);
+  assert.match(await exactHit.locator('.listing-stock').innerText(), /В наличии: 2 шт/);
+  assert.match(await exactHit.locator('.listing-variant-detail').innerText(), /5200 mAh[\s\S]*FIXTURE-102/);
   await exactHit.click();
   const selectedSku = skuPage.getByRole('combobox', { name: 'Вариант товара' });
   await selectedSku.waitFor();
@@ -364,7 +414,11 @@ try {
   await selectedSku.waitFor();
   assert.equal(await selectedSku.inputValue(), 'fixture_variant_large');
   await skuPage.goto(origin + '/search?q=FIXTURE-10');
-  await skuPage.locator('.search-hit-main').first().click();
+  const fuzzyHit = skuPage.locator('.search-hit-main').first();
+  await fuzzyHit.waitFor();
+  assert.match(await fuzzyHit.locator('.listing-price').innerText(), /^от/);
+  assert.equal(await fuzzyHit.locator('.listing-variant-detail').count(), 0);
+  await fuzzyHit.click();
   await selectedSku.waitFor();
   assert.equal(await selectedSku.inputValue(), '', 'a partial SKU query must never guess a variant');
   await buyerJourney.close();
@@ -508,6 +562,7 @@ try {
       }
       if (path === '/') {
         await checkHeader(tab);
+        await checkFallbackTiles(tab);
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).scrollIntoViewIfNeeded();
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).click();
         await ready(tab, '.catalog-choices');
