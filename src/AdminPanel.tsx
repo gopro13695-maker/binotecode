@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api';
+import StaffOrders from './StaffOrders';
 import './admin.css';
 
 
@@ -164,7 +165,16 @@ function Status({value}:{value:string}) {
 
 export default function AdminPanel({onExit, previewMode = false, accessToken = null}:{onExit:()=>void; previewMode?:boolean; accessToken?:string|null}) {
   const [authorized,setAuthorized]=useState(previewMode);
+  const [checkingAccess,setCheckingAccess]=useState(Boolean(accessToken && !previewMode));
   const [adminPermissions,setAdminPermissions]=useState<string[]>([]);
+  const [adminName,setAdminName]=useState('');
+  const catalogPermissions = ['products.create','products.update','inventory.view','inventory.receive'];
+  const can = (permission: string) => adminPermissions.includes('*') || adminPermissions.includes(permission);
+  const hasCatalogAccess = catalogPermissions.some(can);
+  const hasOrderAccess = can('orders.view');
+  const canManageCategoryAccess = can('categories.permissions.manage');
+  const canViewRoles = can('roles.view');
+  const canViewWarehouses = can('inventory.view');
   const [catalogRows,setCatalogRows]=useState<Array<Record<string,any>>>([]);
   const [catalogCategories,setCatalogCategories]=useState<Array<Record<string,any>>>([]);
   const [catalogBrands,setCatalogBrands]=useState<Array<Record<string,any>>>([]);
@@ -225,28 +235,34 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
 
   useEffect(()=>{
     if(previewMode)return;
-    if(!accessToken){setAuthorized(false);setKeyError('Войдите в аккаунт администратора.');return;}
+    if(!accessToken){setAuthorized(false);setCheckingAccess(false);setKeyError('Войдите в аккаунт администратора.');return;}
     let active=true;
-    apiRequest<{permissions:string[]}>('/auth/me').then(result=>{
+    setCheckingAccess(true);
+    apiRequest<{permissions:string[];user:{fullName:string}}>('/auth/me').then(result=>{
       if(!active)return;
-      setAdminPermissions(result.permissions||[]);
-      const allowed=(result.permissions||[]).some(code=>['products.create','products.update','inventory.view','inventory.receive'].includes(code));
-      setAuthorized(allowed);
-      if(!allowed)setKeyError('У этой учётной записи нет прав на управление каталогом и складом.');
-    }).catch(error=>{if(active){setAuthorized(false);setKeyError(error instanceof Error?error.message:'Не удалось проверить права доступа.');}});
+      const permissions = result.permissions || [];
+      setAdminPermissions(permissions);
+      setAdminName(result.user.fullName);
+      const canCatalog = permissions.includes('*') || catalogPermissions.some(permission => permissions.includes(permission));
+      const canOrders = permissions.includes('*') || permissions.includes('orders.view');
+      setAuthorized(canCatalog || canOrders);
+      if (canCatalog || canOrders) { setSection(canCatalog ? 'products' : 'orders'); setKeyError(''); }
+      else setKeyError('У этой учётной записи нет прав на управление магазином.');
+    }).catch(error=>{if(active){setAuthorized(false);setKeyError(error instanceof Error?error.message:'Не удалось проверить права доступа.');}}).finally(() => { if (active) setCheckingAccess(false); });
     return ()=>{active=false;};
   },[accessToken,previewMode]);
 
   useEffect(()=>{
-    if(!authorized||previewMode)return;
+    if(!authorized||previewMode||!hasCatalogAccess)return;
     let active=true;
+    const none = Promise.resolve({ items: [] });
     Promise.all([
       apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
       apiRequest<{items:Array<Record<string,any>>}>('/catalog/brands'),
       apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page=1'),
-      apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses'),
-      apiRequest<{items:Array<Record<string,any>>}>('/admin/permissions'),
-      apiRequest<{items:Array<Record<string,any>>}>('/admin/roles')
+      canViewWarehouses ? apiRequest<{items:Array<Record<string,any>>}>('/admin/warehouses') : none,
+      canViewRoles ? apiRequest<{items:Array<Record<string,any>>}>('/admin/permissions') : none,
+      canViewRoles ? apiRequest<{items:Array<Record<string,any>>}>('/admin/roles') : none
     ]).then(([cats,brands,products,stockrooms,permissions,roles])=>{
       if(!active)return;
       setCatalogCategories(cats.items||[]);
@@ -258,20 +274,20 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       if(!selectedCategoryForRules&&cats.items?.[0]?.id)setSelectedCategoryForRules(String(cats.items[0].id));
     }).catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить каталог и склад');});
     return ()=>{active=false;};
-  },[authorized,previewMode]);
+  },[authorized,previewMode,hasCatalogAccess,canViewRoles,canViewWarehouses]);
 
   useEffect(()=>{
     if(!authorized||previewMode||!imageProductId)return;
     void loadProductImages(imageProductId);
   },[authorized,previewMode,imageProductId]);
   useEffect(()=>{
-    if(!authorized||previewMode||!selectedCategoryForRules||!adminPermissions.includes('categories.permissions.manage'))return;
+    if(!authorized||previewMode||!selectedCategoryForRules||!canManageCategoryAccess)return;
     let active=true;
     apiRequest<{items:Array<Record<string,any>>}>('/admin/categories/'+encodeURIComponent(selectedCategoryForRules)+'/permissions')
       .then(result=>{if(active)setCategoryRules((result.items||[]).map(item=>({permission:String(item.permission),roleId:String(item.role_id),effect:item.effect==='deny'?'deny':'allow'})));})
       .catch(error=>{if(active)setCatalogMessage(error instanceof Error?error.message:'Не удалось загрузить права категории.');});
     return ()=>{active=false;};
-  },[authorized,previewMode,selectedCategoryForRules,adminPermissions]);
+  },[authorized,previewMode,selectedCategoryForRules,canManageCategoryAccess]);
 
   async function reloadAdminCatalog(){
     const [cats,brands,products,stockrooms]=await Promise.all([
@@ -427,6 +443,8 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     setModal(kind); setFormName(''); setFormEmail(''); setFormRole('Менеджер'); setFormPage(''); setFormPath('');
   }
 
+  if (checkingAccess && !previewMode) return <main className="admin-gate"><h1 role="status">Проверяем права доступа…</h1></main>;
+
   if(!authorized) {
     return <div className="admin-gate">
       <div className="admin-gate-card">
@@ -443,18 +461,17 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
   return <div className="admin-app">
     {previewMode && <div className="admin-preview-banner">ПРЕДПРОСМОТР · демонстрационные данные · авторизация и изменения пока не подключены к серверу</div>}
     <header className="admin-header">
-      <button className="admin-brand" onClick={()=>setSection('home')}>бинот админ-панель</button>
+      <button className="admin-brand" onClick={() => setSection(previewMode ? 'home' : hasCatalogAccess ? 'products' : 'orders')}>бинот админ-панель</button>
       <div className="admin-header-actions">
-        <button className="admin-top-pill" onClick={()=>setSection('profile')}>Главный администратор</button>
-        <button className="admin-top-icon" aria-label="Ключи доступа" onClick={()=>setSection('keys')}>⚿</button>
+        {previewMode ? <><button className="admin-top-pill" onClick={()=>setSection('profile')}>Главный администратор</button><button className="admin-top-icon" aria-label="Ключи доступа" onClick={()=>setSection('keys')}>⚿</button></> : <span className="staff-name">{adminName}</span>}
         <button className="admin-top-icon" aria-label="На сайт" onClick={onExit}>☻</button>
       </div>
     </header>
-    <aside className="admin-sidebar">
-      {navigation.map(item=><button key={item.id} className={section===item.id?'selected':''} onClick={()=>{setSection(item.id);setSearch('');setStaffManagement(false);}}>{item.label}</button>)}
+    <aside className="admin-sidebar" aria-label="Разделы управления" tabIndex={0}>
+      {navigation.filter(item => previewMode || (item.id === 'products' && hasCatalogAccess) || (item.id === 'orders' && hasOrderAccess)).map(item=><button key={item.id} className={section===item.id?'selected':''} onClick={()=>{setSection(item.id);setSearch('');setStaffManagement(false);}}>{item.label}</button>)}
     </aside>
     <main className="admin-content">
-      {section==='products'&&<section className="admin-catalog-section">
+      {section==='products'&&(previewMode||hasCatalogAccess)&&<section className="admin-catalog-section">
         <div className="admin-heading"><div><h1>Товары и склад</h1><p>Публикация товаров, SKU и начальная приёмка на московский склад</p></div></div>
         {previewMode?<p className="admin-preview-banner">В предпросмотре управление каталогом отключено.</p>:<>
           {catalogMessage&&<p className="admin-catalog-message">{catalogMessage}</p>}
@@ -467,7 +484,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
               <button className="admin-outline-button" type="submit" disabled={catalogBusy}>Создать категорию</button>
               <small>Новая категория сразу появится в публичном каталоге после публикации первого товара.</small>
             </form>
-            {adminPermissions.includes('categories.permissions.manage')?<div className="admin-catalog-card">
+            {canManageCategoryAccess?<div className="admin-catalog-card">
               <h2>Права доступа категории</h2>
               <label>Категория<select value={selectedCategoryForRules} onChange={e=>setSelectedCategoryForRules(e.target.value)}>{catalogCategories.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}</select></label>
               <div className="admin-category-rule-editor">
@@ -543,7 +560,8 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
           </div>
         </>}
       </section>}
-      {section==='home'&&<section>
+      {!previewMode && hasOrderAccess && section === 'orders' && <StaffOrders canUpdate={can('orders.update_status')} />}
+      {previewMode&&section==='home'&&<section>
         <div className="admin-heading"><div><h1>Главная</h1><p>Обзор работы магазина</p></div></div>
         <div className="admin-dashboard-grid">
           <article className="admin-dashboard-card green-card"><b>Выручка за месяц</b><LineChart/><strong>393 830 ₽</strong><small>+7%</small></article>
@@ -554,7 +572,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         </div>
       </section>}
 
-      {section==='employees'&&<section>
+      {previewMode&&section==='employees'&&<section>
         <div className="admin-heading"><div><h1>Сотрудники</h1><p>Управление сотрудниками и правами доступа</p></div><button className="admin-light-button" onClick={()=>setStaffManagement(!staffManagement)}>{staffManagement?'К списку сотрудников':'Управление сотрудниками'}</button></div>
         {staffManagement&&<div className="admin-toolbar"><p>Управление доступами и приглашениями</p><button className="admin-light-button" onClick={()=>openModal('employee')}>Добавить сотрудника</button></div>}
         <div className="admin-toolbar">
@@ -562,7 +580,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
           <div className="admin-filters">{['Все','Администратор','Менеджер','Контент-менеджер'].map(f=><button className={roleFilter===f?'active':''} key={f} onClick={()=>setRoleFilter(f)}>{f}</button>)}</div>
           <small>{filteredEmployees.length} сотрудника</small>
         </div>
-        <div className="admin-table">
+        <div className="admin-table" role="region" aria-label="Таблица, прокручивается по горизонтали" tabIndex={0}>
           <div className="admin-table-head employee-cols"><span>Сотрудник</span><span>Роль</span><span>Статус</span><span>Последняя активность</span><span /></div>
           {filteredEmployees.map(e=><div className="admin-table-row employee-cols" key={e.id}>
             <div className="admin-primary-cell"><b>{e.name}</b><small>{e.email}</small></div><span>{e.role}</span><Status value={e.active?'Активен':'Отключён'}/><small>{e.last}</small>
@@ -572,7 +590,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         {staffManagement&&<p className="admin-footnote">Приглашения и роли станут активны после подключения сервера авторизации.</p>}
       </section>}
 
-      {section==='analytics'&&<section>
+      {previewMode&&section==='analytics'&&<section>
         <div className="admin-heading"><div><h1>Аналитика</h1><p>Показатели продаж и активности магазина</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт отчёта</button></div>
         <div className="admin-toolbar"><div className="admin-filters">{['7 дней','30 дней','90 дней'].map(f=><button className={range===f?'active':''} key={f} onClick={()=>setRange(f)}>{f}</button>)}</div><span className="admin-muted">Период: 12 ноя — 11 дек</span></div>
         <div className="admin-kpis"><div><small>Выручка</small><b>39 383 ₽</b><em>+7% за период</em></div><div><small>Заказы</small><b>41</b><em>+1% за период</em></div><div><small>Покупатели</small><b>39</b><em>+5% за период</em></div><div><small>Средний чек</small><b>961 ₽</b><em className="muted-em">За выбранный период</em></div></div>
@@ -581,10 +599,10 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         {saved&&<p className="admin-footnote">Отчёт будет доступен для скачивания после подключения аналитического API.</p>}
       </section>}
 
-      {section==='buyers'&&<section>
+      {previewMode&&section==='buyers'&&<section>
         <div className="admin-heading"><div><h1>Покупатели</h1><p>База клиентов и история покупок</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт покупателей</button></div>
         <div className="admin-toolbar"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Поиск по имени, почте или телефону"/><div className="admin-filters">{['Все','Новый','Повторный'].map(f=><button className={buyerFilter===f?'active':''} key={f} onClick={()=>setBuyerFilter(f)}>{f}</button>)}</div><small>39 покупателей</small></div>
-        <div className="admin-table">
+        <div className="admin-table" role="region" aria-label="Таблица, прокручивается по горизонтали" tabIndex={0}>
           <div className="admin-table-head buyer-cols"><span>Покупатель</span><span>Заказы</span><span>Всего потрачено</span><span>Последний заказ</span><span>Сегмент</span><span>Действия</span></div>
           {filteredBuyers.map(b=><div className="admin-table-row buyer-cols" key={b.id}>
             <div className="admin-primary-cell"><b>{b.name}</b><small>{b.email}</small></div><b>{b.orders}</b><b>{b.spent}</b><small>{b.last}</small><Status value={b.segment}/><button className="admin-outline-button tiny" onClick={()=>setSaved(true)}>Открыть карточку</button>
@@ -593,10 +611,10 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         <p className="admin-footnote">Показано {filteredBuyers.length} записей из 39 покупателей</p>
       </section>}
 
-      {section==='orders'&&<section>
+      {previewMode&&section==='orders'&&<section>
         <div className="admin-heading"><div><h1>Заказы</h1><p>Управление заказами и их обработкой</p></div><button className="admin-outline-button" onClick={()=>setSaved(true)}>Экспорт заказов</button></div>
         <div className="admin-toolbar"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Номер заказа или покупатель"/><div className="admin-filters">{['Все','Новые','В обработке','Завершённые'].map(f=><button className={orderFilter===f?'active':''} key={f} onClick={()=>setOrderFilter(f)}>{f}</button>)}</div><small>41 заказ</small></div>
-        <div className="admin-table">
+        <div className="admin-table" role="region" aria-label="Таблица, прокручивается по горизонтали" tabIndex={0}>
           <div className="admin-table-head order-cols"><span>Заказ</span><span>Дата</span><span>Покупатель</span><span>Сумма</span><span>Оплата</span><span>Статус</span><span>Действия</span></div>
           {filteredOrders.map(o=><div className="admin-table-row order-cols" key={o.id}>
             <div className="admin-primary-cell"><b>#{o.id}</b><small>{o.items} товара</small></div><small>{o.date}</small><div className="admin-primary-cell"><b>{o.customer}</b><small>{o.email}</small></div><b>{o.amount}</b><Status value={o.payment}/><Status value={o.status}/><button className="admin-outline-button tiny" onClick={()=>{setSelectedOrder(o);setModal('order');}}>Открыть</button>
@@ -605,17 +623,17 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         <p className="admin-footnote">Показано {filteredOrders.length} заказов из 41</p>
       </section>}
 
-      {section==='content'&&<section>
+      {previewMode&&section==='content'&&<section>
         <div className="admin-heading"><div><h1>Контент</h1><p>Управление страницами и материалами сайта</p></div><button className="admin-outline-button" onClick={()=>openModal('content')}>Создать страницу</button></div>
         <div className="admin-filters content-tabs">{['Страницы','Баннеры','Блоки главной','SEO'].map(tab=><button key={tab} className={contentTab===tab?'active':''} onClick={()=>setContentTab(tab)}>{tab}</button>)}</div>
-        {contentTab==='Страницы'?<div className="admin-table">
+        {contentTab==='Страницы'?<div className="admin-table" role="region" aria-label="Таблица, прокручивается по горизонтали" tabIndex={0}>
           <div className="admin-table-head content-cols"><span>Страница</span><span>Адрес</span><span>Тип</span><span>Обновлено</span><span>Статус</span><span>Действия</span></div>
           {pages.map(p=><div className="admin-table-row content-cols" key={p.id}><div className="admin-primary-cell"><b>{p.name}</b><small>{p.kind==='Главная'?'Основная страница сайта':'Страница сайта'}</small></div><span>{p.path}</span><span>{p.kind}</span><small>{p.updated}</small><Status value={p.status}/><button className="admin-outline-button tiny" onClick={()=>{setFormPage(p.name);setFormPath(p.path);setModal('content');}}>Редактировать</button></div>)}
         </div>:<div className="admin-empty-panel"><h3>{contentTab}</h3><p>Здесь будут отображаться {contentTab.toLowerCase()} сайта.</p><button className="admin-light-button" onClick={()=>setSaved(true)}>Добавить материал</button></div>}
         <p className="admin-footnote">Содержимое можно редактировать отдельно для каждой страницы.</p>
       </section>}
 
-      {section==='settings'&&<section>
+      {previewMode&&section==='settings'&&<section>
         <div className="admin-heading"><div><h1>Настройки</h1><p>Параметры магазина и административной панели</p></div><button className="admin-light-button" onClick={()=>setSaved(true)}>Сохранить изменения</button></div>
         <div className="admin-filters settings-tabs">{['Основные','Контакты','Заказы','Уведомления','Безопасность'].map(t=><button key={t} className={settingsTab===t?'active':''} onClick={()=>setSettingsTab(t)}>{t}</button>)}</div>
         <div className="admin-settings-grid">
@@ -640,16 +658,16 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
         {saved&&<p className="admin-footnote">Настройки сохранены в демонстрационном состоянии интерфейса.</p>}
       </section>}
 
-      {section==='keys'&&<section>
+      {previewMode&&section==='keys'&&<section>
         <div className="admin-heading"><div><h1>Ключи доступа</h1><p>Выпущенные ключи для входа в административную панель</p></div><button className="admin-light-button" onClick={()=>openModal('key')}>Создать ключ</button></div>
         <div className="admin-key-generator"><div><b>Параметры нового ключа</b><small>Полный ключ показывается только один раз после генерации.</small></div><div className="admin-generator-fields"><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label><label>Срок действия<select><option>Выбрать срок</option><option>7 дней</option><option>30 дней</option><option>Бессрочно</option></select></label><label>Лимит активаций<select><option>1 использование</option><option>5 использований</option></select></label><button className="admin-light-button" onClick={()=>{const key='BN-'+Math.random().toString(36).slice(2,6).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase();setGeneratedKey(key);setModal('key');}}>Сгенерировать ключ</button></div></div>
-        <div className="admin-table">
+        <div className="admin-table" role="region" aria-label="Таблица, прокручивается по горизонтали" tabIndex={0}>
           <div className="admin-table-head key-cols"><span>Ключ</span><span>Роль</span><span>Создан</span><span>Истекает</span><span>Активации</span><span>Статус</span><span>Действия</span></div>
           {['••••••••8F2A','••••••••31BD','••••••••A92C','••••••••F4C1'].map((k,i)=><div className="admin-table-row key-cols" key={k}><b>{k}</b><span>{i===1?'Контент-менеджер':'Менеджер'}</span><small>11 дек 2026</small><small>{i===0?'Бессрочно':'20 дек 2026'}</small><span>{i===1?'1 / 1':'0 / 1'}</span><Status value={['Активен','Использован','Истекает','Истёк'][i]}/><button className="admin-danger-button tiny" onClick={e=>{(e.currentTarget as HTMLButtonElement).textContent='Отозван';}}>Отозвать</button></div>)}
         </div>
       </section>}
 
-      {section==='profile'&&<section>
+      {previewMode&&section==='profile'&&<section>
         <div className="admin-heading"><div><h1>Аккаунт</h1><p>Личные данные и безопасность профиля</p></div></div>
         <div className="admin-settings-grid profile-grid">
           <div className="admin-settings-card"><h3>Профиль администратора</h3><div className="admin-profile-fields"><label>Имя<input defaultValue="Главный администратор"/></label><label>Электронная почта<input placeholder="Не указана"/></label><label>Роль<input readOnly value="Главный администратор"/></label></div><p>Эти данные используются для идентификации администратора.</p><button className="admin-light-button" onClick={()=>setSaved(true)}>Сохранить изменения</button></div>
@@ -658,7 +676,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
       </section>}
     </main>
 
-    {modal&&<div className="admin-modal-backdrop" onClick={()=>setModal(null)}><div className="admin-modal" onClick={e=>e.stopPropagation()}>
+    {previewMode&&modal&&<div className="admin-modal-backdrop" onClick={()=>setModal(null)}><div className="admin-modal" onClick={e=>e.stopPropagation()}>
       <button className="admin-modal-close" onClick={()=>setModal(null)}>×</button>
       {modal==='employee'&&<><h2>Сотрудник</h2><label>Имя<input value={formName} onChange={e=>setFormName(e.target.value)} placeholder="Имя и фамилия"/></label><label>Электронная почта<input value={formEmail} onChange={e=>setFormEmail(e.target.value)} placeholder="name@example.com"/></label><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Администратор</option><option>Менеджер</option><option>Контент-менеджер</option></select></label><button className="admin-light-button" onClick={()=>{if(formName.trim()&&formEmail.includes('@'))setEmployees(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formName,email:formEmail,role:formRole,active:true,last:'Только что'}]);setModal(null);}}>Сохранить сотрудника</button></>}
       {modal==='key'&&<><h2>{generatedKey?'Ключ доступа создан':'Создать ключ доступа'}</h2><p>{generatedKey?'Скопируйте ключ — он больше не будет показан полностью.':'Укажите роль и параметры ключа доступа.'}</p>{generatedKey?<div className="generated-key">{generatedKey}</div>:<label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label>}<button className="admin-light-button" onClick={()=>{setGeneratedKey('');setModal(null);}}>Готово</button></>}

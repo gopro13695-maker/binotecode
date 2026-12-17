@@ -1,16 +1,18 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '' : 'https://binote-api-staging.gopro13695.workers.dev/api/v1');
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const ACCESS_TOKEN_KEY = 'binote-access-token';
 
 export class ApiError extends Error {
   status: number;
   code: string;
   fields?: Record<string, string>;
-  constructor(status: number, code: string, message: string, fields?: Record<string, string>) {
+  requestId?: string;
+  constructor(status: number, code: string, message: string, fields?: Record<string, string>, requestId?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.requestId = requestId;
   }
 }
 
@@ -31,7 +33,10 @@ export async function apiRequest<T = unknown>(path: string, init: RequestInit = 
   const token = getAccessToken();
   if (token) headers.set('Authorization', 'Bearer ' + token);
   const response = await fetch(API_BASE_URL + path, { ...init, headers, credentials: 'omit' });
-  const payload = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string; fields?: Record<string, string> } };
-  if (!response.ok) throw new ApiError(response.status, payload.error?.code || 'API_ERROR', payload.error?.message || 'Не удалось выполнить запрос', payload.error?.fields);
+  if (response.status === 204) return undefined as T;
+  const payload = await response.json().catch(() => null) as { requestId?: string; error?: { code?: string; message?: string; fields?: Record<string, string> } } | null;
+  const requestId = payload?.requestId || response.headers.get('X-Request-Id') || undefined;
+  if (!response.ok) throw new ApiError(response.status, payload?.error?.code || 'API_ERROR', payload?.error?.message || 'Не удалось выполнить запрос', payload?.error?.fields, requestId);
+  if (!payload || typeof payload !== 'object') throw new ApiError(502, 'INVALID_API_RESPONSE', 'Сервер магазина вернул некорректный ответ', undefined, requestId);
   return payload as T;
 }

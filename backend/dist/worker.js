@@ -321,6 +321,34 @@ async function me(ctx) {
   if (!ctx.user) await authenticate(ctx);
   return json({ user: { id: ctx.user.id, email: ctx.user.email, fullName: ctx.user.full_name }, permissions: Array.from(ctx.permissions ?? []) });
 }
+async function updateProfile(ctx) {
+  await authenticate(ctx);
+  const body = await bodyJson(ctx.request);
+  const fullName = asString(body.fullName);
+  if (fullName.length < 2 || fullName.length > 120) throw new HttpError(422, "VALIDATION_ERROR", "\u0418\u043C\u044F \u0434\u043E\u043B\u0436\u043D\u043E \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u043E\u0442 2 \u0434\u043E 120 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432");
+  await run(ctx.env.DB, "UPDATE users SET full_name=?,updated_at=? WHERE id=?", fullName, now(), ctx.user.id);
+  return json({ user: { id: ctx.user.id, email: ctx.user.email, fullName } });
+}
+async function changePassword(ctx) {
+  await authenticate(ctx);
+  const body = await bodyJson(ctx.request);
+  const currentPassword = typeof body.currentPassword === "string" ? body.currentPassword : "";
+  const newPassword = typeof body.newPassword === "string" ? body.newPassword : "";
+  if (!currentPassword || currentPassword.length > 128 || newPassword.length < 12 || newPassword.length > 128 || currentPassword === newPassword)
+    throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0430\u0440\u043E\u043B\u044C \u0438 \u043D\u043E\u0432\u044B\u0439 \u043F\u0430\u0440\u043E\u043B\u044C \u0438\u0437 12\u2013128 \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432. \u041F\u0430\u0440\u043E\u043B\u0438 \u0434\u043E\u043B\u0436\u043D\u044B \u043E\u0442\u043B\u0438\u0447\u0430\u0442\u044C\u0441\u044F.");
+  const userId = ctx.user.id;
+  await consumeAuthRateLimit(ctx, "change-password:" + userId, 8);
+  const credential = await first(ctx.env.DB, "SELECT password_hash FROM user_credentials WHERE user_id=?", userId);
+  if (!credential || !await verifyPassword(currentPassword, credential.password_hash)) throw new HttpError(403, "INVALID_CURRENT_PASSWORD", "\u0422\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0430\u0440\u043E\u043B\u044C \u043D\u0435\u0432\u0435\u0440\u0435\u043D");
+  const timestamp = now();
+  const currentSession = await sha256(ctx.request.headers.get("Authorization").split(/\s+/)[1]);
+  const results = await ctx.env.DB.batch([
+    ctx.env.DB.prepare("UPDATE user_credentials SET password_hash=?,password_changed_at=? WHERE user_id=? AND password_hash=? AND EXISTS (SELECT 1 FROM sessions WHERE id_hash=? AND user_id=? AND revoked_at IS NULL AND expires_at>?)").bind(await passwordHash(newPassword), timestamp, userId, credential.password_hash, currentSession, userId, timestamp),
+    ctx.env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE user_id=? AND id_hash<>? AND revoked_at IS NULL AND changes()=1").bind(timestamp, userId, currentSession)
+  ]);
+  if ((results[0]?.meta?.changes ?? 0) !== 1) throw new HttpError(409, "PASSWORD_CHANGE_CONFLICT", "\u041F\u0430\u0440\u043E\u043B\u044C \u0443\u0436\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F. \u0412\u043E\u0439\u0434\u0438\u0442\u0435 \u0437\u0430\u043D\u043E\u0432\u043E.");
+  return json({ success: true });
+}
 async function bootstrapSuperAdmin(ctx) {
   const secret = ctx.env.BOOTSTRAP_ADMIN_SECRET ?? "";
   if (secret.length < 32) throw new HttpError(503, "BOOTSTRAP_NOT_CONFIGURED", "\u041F\u0435\u0440\u0432\u0438\u0447\u043D\u0430\u044F \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430 \u0430\u0434\u043C\u0438\u043D\u0438\u0441\u0442\u0440\u0430\u0442\u043E\u0440\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430");
@@ -432,7 +460,7 @@ async function products(ctx) {
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
         ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
      FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
-     WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+     WHERE ${where} ORDER BY ${order},p.id LIMIT ? OFFSET ?`,
     ...args,
     limit,
     (page - 1) * limit
@@ -779,22 +807,20 @@ async function adminInventoryMovement(ctx) {
     throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043E\u0434\u0438\u043D \u0442\u043E\u0432\u0430\u0440 \u0438\u043B\u0438 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 SKU, \u0441\u043A\u043B\u0430\u0434, \u0442\u0438\u043F \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u0438 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E");
   const delta = type === "write_off" ? -Math.abs(quantity) : type === "adjustment" ? quantity : Math.abs(quantity);
   const movementId = id(), timestamp = now(), comment = asString(body.comment).slice(0, 500);
-  const statements = variantId ? [
-    ctx.env.DB.prepare(`INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,quantity_reserved,updated_at)
-      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
-      ON CONFLICT(warehouse_id,variant_id) DO UPDATE SET quantity_on_hand=variant_inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
-      WHERE variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=variant_inventory.quantity_reserved AND variant_inventory.quantity_on_hand+excluded.quantity_on_hand>=0`).bind(warehouseId, variantId, delta, timestamp, warehouseId),
-    ctx.env.DB.prepare(`INSERT INTO variant_inventory_movements (id,warehouse_id,variant_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
-      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`).bind(movementId, warehouseId, variantId, type, delta, movementId, ctx.user.id, comment, timestamp)
-  ] : [
-    ctx.env.DB.prepare(`INSERT INTO inventory (warehouse_id,product_id,quantity_on_hand,quantity_reserved,updated_at)
-      SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
-      ON CONFLICT(warehouse_id,product_id) DO UPDATE SET quantity_on_hand=inventory.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at
-      WHERE inventory.quantity_on_hand+excluded.quantity_on_hand>=inventory.quantity_reserved AND inventory.quantity_on_hand+excluded.quantity_on_hand>=0`).bind(warehouseId, productId, delta, timestamp, warehouseId),
-    ctx.env.DB.prepare(`INSERT INTO inventory_movements (id,warehouse_id,product_id,movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
-      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`).bind(movementId, warehouseId, productId, type, delta, movementId, ctx.user.id, comment, timestamp)
-  ];
-  const results = await ctx.env.DB.batch(statements);
+  const table = variantId ? "variant_inventory" : "inventory";
+  const key = variantId ? "variant_id" : "product_id";
+  const ledger = variantId ? "variant_inventory_movements" : "inventory_movements";
+  const itemId = variantId || productId;
+  const adjust = delta < 0 ? ctx.env.DB.prepare(`UPDATE ${table} SET quantity_on_hand=quantity_on_hand+?,updated_at=?
+        WHERE warehouse_id=? AND ${key}=? AND quantity_on_hand+?>=quantity_reserved
+        AND EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)`).bind(delta, timestamp, warehouseId, itemId, delta, warehouseId) : ctx.env.DB.prepare(`INSERT INTO ${table} (warehouse_id,${key},quantity_on_hand,quantity_reserved,updated_at)
+        SELECT ?,?,?,0,? WHERE EXISTS(SELECT 1 FROM warehouses WHERE id=? AND is_active=1)
+        ON CONFLICT(warehouse_id,${key}) DO UPDATE SET quantity_on_hand=${table}.quantity_on_hand+excluded.quantity_on_hand,updated_at=excluded.updated_at`).bind(warehouseId, itemId, delta, timestamp, warehouseId);
+  const results = await ctx.env.DB.batch([
+    adjust,
+    ctx.env.DB.prepare(`INSERT INTO ${ledger} (id,warehouse_id,${key},movement_type,quantity_delta,reference_type,reference_id,actor_user_id,comment,created_at)
+      SELECT ?,?,?,?,?,'manual',?,?,?,? WHERE changes()=1`).bind(movementId, warehouseId, itemId, type, delta, movementId, ctx.user.id, comment, timestamp)
+  ]);
   if ((results[0]?.meta?.changes ?? 0) !== 1 || (results[1]?.meta?.changes ?? 0) !== 1) throw new HttpError(409, "INVENTORY_CONFLICT", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0438\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043E\u0441\u0442\u0430\u0442\u043E\u043A: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043B\u0430\u0434, SKU \u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E\u0435 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E");
   await audit(ctx, "inventory.movement.create", variantId ? "variant_inventory_movement" : "inventory_movement", movementId, { warehouseId, productId: productId || null, variantId: variantId || null, type, delta });
   return json({ id: movementId, warehouseId, productId: productId || null, variantId: variantId || null, type, quantityDelta: delta }, 201);
@@ -821,8 +847,8 @@ async function cartLines(ctx, cartId) {
       CASE WHEN cl.variant_id IS NULL THEN p.old_price_kopecks ELSE v.old_price_kopecks END AS old_price_kopecks,
       p.category_id,
       CASE WHEN cl.variant_id IS NULL
-        THEN COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0)
-        ELSE COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0)
+        THEN COALESCE((SELECT MAX(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0)
+        ELSE COALESCE((SELECT MAX(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0)
       END AS available_quantity
      FROM cart_lines cl JOIN products p ON p.id=cl.product_id
      LEFT JOIN product_variants v ON v.id=cl.variant_id
@@ -832,7 +858,7 @@ async function cartLines(ctx, cartId) {
   );
 }
 async function cartResponse(ctx) {
-  await authenticate(ctx);
+  if (!ctx.user) await authenticate(ctx);
   const cartId = await ensureActiveCart(ctx), items = await cartLines(ctx, cartId);
   const subtotal = items.reduce((sum, item) => sum + Number(item.price_kopecks) * Number(item.quantity), 0);
   return json({ cartId, items, subtotalKopecks: subtotal, currency: "RUB" });
@@ -849,8 +875,9 @@ async function cartAddItem(ctx) {
   const hasVariants = await first(ctx.env.DB, "SELECT id FROM product_variants WHERE product_id=? AND status='active' LIMIT 1", productId);
   if (hasVariants && !variantId) throw new HttpError(422, "VARIANT_REQUIRED", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 \u0442\u043E\u0432\u0430\u0440\u0430");
   const cartId = await ensureActiveCart(ctx), timestamp = now();
-  const sql = variantId ? "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,?,?,?,?) ON CONFLICT(cart_id,variant_id) WHERE variant_id IS NOT NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at" : "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) VALUES (?,?,?,NULL,?,?,?) ON CONFLICT(cart_id,product_id) WHERE variant_id IS NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at";
-  await run(ctx.env.DB, sql, ...variantId ? [id(), cartId, productId, variantId, quantity, timestamp, timestamp] : [id(), cartId, productId, quantity, timestamp, timestamp]);
+  const sql = variantId ? "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active') ON CONFLICT(cart_id,variant_id) WHERE variant_id IS NOT NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at" : "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) SELECT ?,?,?,NULL,?,?,? WHERE EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active') ON CONFLICT(cart_id,product_id) WHERE variant_id IS NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at";
+  const changes = ctx.env.DB.prepare(sql).bind(...variantId ? [id(), cartId, productId, variantId, quantity, timestamp, timestamp, cartId] : [id(), cartId, productId, quantity, timestamp, timestamp, cartId]);
+  await applyCartChange(ctx, cartId, changes, "CART_CHANGED");
   return cartResponse(ctx);
 }
 async function cartUpdateItem(ctx, lineId) {
@@ -859,15 +886,28 @@ async function cartUpdateItem(ctx, lineId) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new HttpError(422, "VALIDATION_ERROR", "\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043E\u0442 1 \u0434\u043E 99");
   const cart = await first(ctx.env.DB, "SELECT id FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
   if (!cart) throw new HttpError(404, "CART_NOT_FOUND", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
-  const result = await run(ctx.env.DB, "UPDATE cart_lines SET quantity=?,updated_at=? WHERE id=? AND cart_id=?", quantity, now(), lineId, cart.id);
-  if ((result.meta?.changes ?? 0) !== 1) throw new HttpError(404, "CART_LINE_NOT_FOUND", "\u041F\u043E\u0437\u0438\u0446\u0438\u044F \u043A\u043E\u0440\u0437\u0438\u043D\u044B \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+  const changes = ctx.env.DB.prepare("UPDATE cart_lines SET quantity=?,updated_at=? WHERE id=? AND cart_id=? AND EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active')").bind(quantity, now(), lineId, cart.id, cart.id);
+  await applyCartChange(ctx, cart.id, changes, "CART_LINE_NOT_FOUND");
   return cartResponse(ctx);
 }
 async function cartDeleteItem(ctx, lineId) {
   await authenticate(ctx);
   const cart = await first(ctx.env.DB, "SELECT id FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
   if (!cart) throw new HttpError(404, "CART_NOT_FOUND", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
-  await run(ctx.env.DB, "DELETE FROM cart_lines WHERE id=? AND cart_id=?", lineId, cart.id);
+  await applyCartChange(ctx, cart.id, ctx.env.DB.prepare("DELETE FROM cart_lines WHERE id=? AND cart_id=? AND EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active')").bind(lineId, cart.id, cart.id));
+  return cartResponse(ctx);
+}
+async function applyCartChange(ctx, cartId, change, requiredCode) {
+  const [result] = await ctx.env.DB.batch([
+    change,
+    ctx.env.DB.prepare("UPDATE carts SET updated_at=MAX(updated_at+1,?) WHERE id=? AND status='active' AND changes() > 0").bind(now(), cartId)
+  ]);
+  if (requiredCode && (result.meta?.changes ?? 0) !== 1) throw new HttpError(409, requiredCode, "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0435\u0451 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.");
+}
+async function clearCart(ctx) {
+  await authenticate(ctx);
+  const cart = await first(ctx.env.DB, "SELECT id FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
+  if (cart) await applyCartChange(ctx, cart.id, ctx.env.DB.prepare("DELETE FROM cart_lines WHERE cart_id=? AND EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active')").bind(cart.id, cart.id));
   return cartResponse(ctx);
 }
 async function settingValue(ctx, key) {
@@ -880,7 +920,7 @@ async function settingValue(ctx, key) {
   }
 }
 async function buildCheckoutQuote(ctx, body) {
-  const cart = await first(ctx.env.DB, "SELECT id FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
+  const cart = await first(ctx.env.DB, "SELECT id,updated_at FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
   if (!cart) throw new HttpError(409, "CART_EMPTY", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u043F\u0443\u0441\u0442\u0430");
   const items = await cartLines(ctx, cart.id);
   if (!items.length) throw new HttpError(409, "CART_EMPTY", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u043F\u0443\u0441\u0442\u0430");
@@ -908,7 +948,7 @@ async function buildCheckoutQuote(ctx, body) {
     delivery = typeof freeThreshold === "number" && subtotal >= freeThreshold ? 0 : configuredPrice;
     deliverySnapshot = { method: "courier", city: "\u041C\u043E\u0441\u043A\u0432\u0430", street, building, apartment: asString(address.apartment), entrance: asString(address.entrance), comment: asString(address.comment), recipient, phone };
   } else throw new HttpError(422, "INVALID_DELIVERY_METHOD", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B\u0439 \u0441\u043F\u043E\u0441\u043E\u0431 \u0434\u043E\u0441\u0442\u0430\u0432\u043A\u0438");
-  return { cartId: cart.id, items, subtotal, delivery, total: subtotal + delivery, deliverySnapshot };
+  return { cartId: cart.id, cartVersion: cart.updated_at, items, subtotal, delivery, total: subtotal + delivery, deliverySnapshot };
 }
 async function checkoutQuote(ctx) {
   await authenticate(ctx);
@@ -927,7 +967,7 @@ async function checkoutCreateOrder(ctx) {
   }
   if (existing) await run(ctx.env.DB, "DELETE FROM idempotency_keys WHERE key_hash=? AND expires_at<=?", keyHash, now());
   const body = await bodyJson(ctx.request), quote = await buildCheckoutQuote(ctx, body);
-  const phone = asString(body.phone);
+  const phone = asString(body.phone), comment = asString(body.comment).slice(0, 1e3);
   if (phone.length < 7 || phone.length > 32) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D", { phone: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D" });
   const orderId = id(), timestamp = now(), orderNumber = `BN-${timestamp}-${randomToken(4).toUpperCase()}`;
   const customerSnapshot = { userId: ctx.user.id, email: ctx.user.email, fullName: ctx.user.full_name, phone };
@@ -936,7 +976,7 @@ async function checkoutCreateOrder(ctx) {
   const responseJson = JSON.stringify(responseBody);
   const statements = [
     ctx.env.DB.prepare("INSERT INTO idempotency_keys (key_hash,user_id,route,response_code,response_json,expires_at,created_at) VALUES (?,?,?,?,?,?,?)").bind(keyHash, ctx.user.id, routeKey, 201, responseJson, timestamp + 24 * 60 * 60 * 1e3, timestamp),
-    ctx.env.DB.prepare("INSERT INTO orders (id,order_number,user_id,status,payment_status,delivery_status,subtotal_kopecks,discount_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,created_at,updated_at) VALUES (?,?,?,'pending_payment','pending','pending',?,0,?,?,'RUB',?,?,?,?)").bind(orderId, orderNumber, ctx.user.id, quote.subtotal, quote.delivery, quote.total, JSON.stringify(customerSnapshot), JSON.stringify(deliverySnapshot), timestamp, timestamp)
+    ctx.env.DB.prepare("INSERT INTO orders (id,order_number,user_id,status,payment_status,delivery_status,subtotal_kopecks,discount_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,comment,created_at,updated_at) VALUES (?,?,?,'pending_payment','pending','pending',?,0,?,?,'RUB',?,?,?,?,?)").bind(orderId, orderNumber, ctx.user.id, quote.subtotal, quote.delivery, quote.total, JSON.stringify(customerSnapshot), JSON.stringify(deliverySnapshot), comment, timestamp, timestamp)
   ];
   for (const item of quote.items) {
     const warehouse = item.variant_id ? await first(ctx.env.DB, "SELECT vi.warehouse_id FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=? AND w.is_active=1 AND vi.quantity_on_hand-vi.quantity_reserved>=? ORDER BY vi.warehouse_id LIMIT 1", item.variant_id, item.quantity) : await first(ctx.env.DB, "SELECT i.warehouse_id FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1 AND i.quantity_on_hand-i.quantity_reserved>=? ORDER BY i.warehouse_id LIMIT 1", item.product_id, item.quantity);
@@ -953,14 +993,14 @@ async function checkoutCreateOrder(ctx) {
     statements.push(ctx.env.DB.prepare("INSERT INTO order_items (id,order_id,product_id,variant_id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json) VALUES (?,?,?,?,?,?,?,?,?,?)").bind(id(), orderId, item.product_id, item.variant_id, item.sku, item.product_name, item.price_kopecks, item.quantity, item.price_kopecks * item.quantity, JSON.stringify(snapshot)));
   }
   statements.push(ctx.env.DB.prepare("INSERT INTO order_status_history (id,order_id,old_status,new_status,changed_by,comment,created_at) VALUES (?, ?, NULL, 'pending_payment', ?, '\u0417\u0430\u043A\u0430\u0437 \u0441\u043E\u0437\u0434\u0430\u043D', ?)").bind(id(), orderId, ctx.user.id, timestamp));
-  statements.push(ctx.env.DB.prepare("UPDATE carts SET status=CASE WHEN status='active' THEN 'converted' ELSE 'invalid' END,updated_at=? WHERE id=?").bind(timestamp, quote.cartId));
+  statements.push(ctx.env.DB.prepare("UPDATE carts SET status=CASE WHEN status='active' AND updated_at=? THEN 'converted' ELSE 'invalid' END,updated_at=? WHERE id=?").bind(quote.cartVersion, timestamp, quote.cartId));
   statements.push(ctx.env.DB.prepare("INSERT INTO audit_logs (id,actor_user_id,action,entity_type,entity_id,after_json,created_at) VALUES (?,?,?,'order',?,?,?)").bind(id(), ctx.user.id, "orders.create", orderId, JSON.stringify(responseBody), timestamp));
   try {
     await ctx.env.DB.batch(statements);
   } catch {
     const raced = await first(ctx.env.DB, "SELECT response_json,response_code FROM idempotency_keys WHERE key_hash=? AND expires_at>?", keyHash, now());
     if (raced?.response_json) return new Response(raced.response_json, { status: raced.response_code ?? 201, headers: JSON_HEADERS });
-    throw new HttpError(409, "CHECKOUT_CONFLICT", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0437\u0430\u043A\u0430\u0437: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043E\u0441\u0442\u0430\u0442\u043A\u0438 \u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0443 \u0441 \u043D\u043E\u0432\u044B\u043C Idempotency-Key");
+    throw new HttpError(409, "CHECKOUT_CONFLICT", "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0437\u0430\u043A\u0430\u0437: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u0440\u0437\u0438\u043D\u0443 \u0438 \u043E\u0441\u0442\u0430\u0442\u043A\u0438, \u0437\u0430\u0442\u0435\u043C \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0435 \u043F\u043E\u043F\u044B\u0442\u043A\u0443");
   }
   return json(responseBody, 201);
 }
@@ -969,15 +1009,22 @@ async function accountOrders(ctx) {
   const rows = await all(ctx.env.DB, "SELECT id,order_number,status,payment_status,delivery_status,total_kopecks,currency,created_at,updated_at FROM orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100", ctx.user.id);
   return json({ items: rows });
 }
-async function accountOrderDetail(ctx, orderId) {
-  await authenticate(ctx);
-  const order = await first(ctx.env.DB, "SELECT id,order_number,status,payment_status,delivery_status,subtotal_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,created_at,updated_at FROM orders WHERE id=? AND user_id=?", orderId, ctx.user.id);
+async function orderDetails(ctx, orderId, userId) {
+  const order = await first(ctx.env.DB, "SELECT id,order_number,status,payment_status,delivery_status,subtotal_kopecks,delivery_kopecks,total_kopecks,currency,customer_snapshot_json,delivery_snapshot_json,comment,created_at,updated_at FROM orders WHERE id=? AND (? IS NULL OR user_id=?)", orderId, userId, userId);
   if (!order) throw new HttpError(404, "ORDER_NOT_FOUND", "\u0417\u0430\u043A\u0430\u0437 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D");
   const [items, history] = await Promise.all([
     all(ctx.env.DB, "SELECT id,sku_snapshot,name_snapshot,price_kopecks,quantity,line_total_kopecks,product_snapshot_json FROM order_items WHERE order_id=?", orderId),
     all(ctx.env.DB, "SELECT old_status,new_status,comment,created_at FROM order_status_history WHERE order_id=? ORDER BY created_at", orderId)
   ]);
   return json({ order, items, history });
+}
+async function accountOrderDetail(ctx, orderId) {
+  await authenticate(ctx);
+  return orderDetails(ctx, orderId, ctx.user.id);
+}
+async function adminOrderDetail(ctx, orderId) {
+  await requireAdmin(ctx, "orders.view");
+  return orderDetails(ctx, orderId, null);
 }
 async function cancelOwnOrder(ctx, orderId) {
   await authenticate(ctx);
@@ -1376,7 +1423,9 @@ async function adminUpdateOrderStatus(ctx, orderId) {
   ];
   if (next === "shipped") {
     const shipmentId = id();
-    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND changes()=1 AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)").bind(shipmentId, asString(body.provider) || null, asString(body.trackingNumber) || null, timestamp, timestamp, orderId, orderId));
+    statements.push(ctx.env.DB.prepare("INSERT INTO shipments (id,order_id,provider,tracking_number,status,address_snapshot_json,shipped_at,created_at) SELECT ?,id,?,?, 'shipped',COALESCE(delivery_snapshot_json,'{}'),?,? FROM orders WHERE id=? AND changes()=1 AND NOT EXISTS(SELECT 1 FROM shipments WHERE order_id=?)").bind(shipmentId, asString(body.provider).slice(0, 100) || null, asString(body.trackingNumber).slice(0, 160) || null, timestamp, timestamp, orderId, orderId));
+  } else if (next === "delivered") {
+    statements.push(ctx.env.DB.prepare("UPDATE shipments SET status='delivered',delivered_at=? WHERE order_id=? AND status='shipped' AND changes()=1").bind(timestamp, orderId));
   }
   try {
     await ctx.env.DB.batch(statements);
@@ -1584,6 +1633,8 @@ async function route(ctx) {
   if (path === "/auth/login" && method === "POST") return login(ctx);
   if (path === "/auth/bootstrap/super-admin" && method === "POST") return bootstrapSuperAdmin(ctx);
   if (path === "/auth/me" && method === "GET") return me(ctx);
+  if (path === "/auth/me" && method === "PATCH") return updateProfile(ctx);
+  if (path === "/auth/password/change" && method === "POST") return changePassword(ctx);
   if (path === "/auth/logout" && method === "POST") return logout(ctx);
   if (["/auth/oauth/yandex/start", "/auth/oauth/yandex/callback", "/auth/oauth/vk/start", "/auth/oauth/vk/callback"].includes(path)) throw new HttpError(503, "OAUTH_NOT_CONFIGURED", "OAuth-\u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u0431\u0443\u0434\u0435\u0442 \u0432\u043A\u043B\u044E\u0447\u0451\u043D \u043F\u043E\u0441\u043B\u0435 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0438\u044F Client ID \u0438 \u0441\u0435\u043A\u0440\u0435\u0442\u043E\u0432 \u0432 Cloudflare");
   if (path === "/auth/verification/send" || path === "/auth/verification/confirm" || path === "/auth/password/forgot" || path === "/auth/password/reset") {
@@ -1619,6 +1670,7 @@ async function route(ctx) {
   if (path === "/admin/inventory" && method === "GET") return adminInventory(ctx);
   if (path === "/admin/inventory/movements" && method === "POST") return adminInventoryMovement(ctx);
   if (path === "/cart" && method === "GET") return cartResponse(ctx);
+  if (path === "/cart" && method === "DELETE") return clearCart(ctx);
   if (path === "/cart/items" && method === "POST") return cartAddItem(ctx);
   const cartItemMatch = new RegExp("^/cart/items/([^/]+)$").exec(path);
   if (cartItemMatch && method === "PATCH") return cartUpdateItem(ctx, decodeURIComponent(cartItemMatch[1]));
@@ -1639,6 +1691,8 @@ async function route(ctx) {
   const notificationMatch = /^\/account\/notifications\/([^/]+)\/read$/.exec(path);
   if (notificationMatch && method === "POST") return markNotificationRead(ctx, decodeURIComponent(notificationMatch[1]));
   if (path === "/admin/orders" && method === "GET") return adminOrders(ctx);
+  const adminOrderMatch = /^\/admin\/orders\/([^/]+)$/.exec(path);
+  if (adminOrderMatch && method === "GET") return adminOrderDetail(ctx, decodeURIComponent(adminOrderMatch[1]));
   const adminOrderStatusMatch = /^\/admin\/orders\/([^/]+)\/status$/.exec(path);
   if (adminOrderStatusMatch && method === "PATCH") return adminUpdateOrderStatus(ctx, decodeURIComponent(adminOrderStatusMatch[1]));
   if (path === "/admin/returns" && method === "GET") return adminReturns(ctx);

@@ -1,0 +1,98 @@
+export type ProductSpec = { label: string; value: string };
+export type ProductImage = { url: string; alt?: string | null };
+export type CatalogProduct = {
+  id: string;
+  title: string;
+  brand: string;
+  category: string;
+  categoryId: string;
+  price: number;
+  article: string;
+  art: string;
+  specs: ProductSpec[];
+  availableQuantity: number;
+  images: ProductImage[];
+  description?: string | null;
+};
+
+export type ProductSummary = {
+  id: string;
+  name: string;
+  brand_name: string | null;
+  category_name: string | null;
+  category_id: string | null;
+  sku: string;
+  price_kopecks: number;
+  available_quantity: number;
+  image_url?: string | null;
+  description?: string | null;
+};
+
+export type Variant = { id: string; sku: string; name: string; price_kopecks: number; available_quantity: number };
+export type ProductDetail = {
+  product: Omit<ProductSummary, 'available_quantity'>;
+  attributes: { id: string; name: string; value: string; unit: string | null }[];
+  images: ProductImage[];
+  variants: Variant[];
+  availableQuantity: number;
+};
+export type Category = { id: string; name: string; parent_id?: string | null };
+export type CartLine = { cart_line_id: string; product_id: string; variant_id: string | null; quantity: number; product_name: string; sku: string; price_kopecks: number; available_quantity: number };
+export type Cart = { cartId: string; items: CartLine[]; subtotalKopecks: number };
+export type User = { id: string; email: string; fullName: string };
+export type Order = { id: string; order_number: string; status: string; payment_status: string; delivery_status: string; total_kopecks: number; created_at: number };
+export type OrderDetails = {
+  order: Order & { comment?: string };
+  items: { id: string; name_snapshot: string; sku_snapshot: string; quantity: number; line_total_kopecks: number }[];
+  history: { new_status: string; comment: string | null; created_at: number }[];
+};
+
+export function categoryArt(name: string) {
+  const value = name.toLowerCase();
+  if (/аккумулятор|батар/.test(value)) return 'batteries';
+  if (value.includes('материн')) return 'boards';
+  if (value.includes('клавиатур')) return 'keyboards';
+  if (/вентилятор|кулер|охлажд/.test(value)) return 'cooling';
+  if (value.includes('шлейф')) return 'cables';
+  if (value.includes('питан')) return 'power';
+  if (/экран|матриц/.test(value)) return 'screens';
+  return 'cases';
+}
+
+export function mapProduct(row: ProductSummary): CatalogProduct {
+  const category = row.category_name || 'Запчасти';
+  return {
+    id: String(row.id), title: row.name, category, categoryId: row.category_id || '', brand: row.brand_name || 'Без бренда',
+    price: row.price_kopecks / 100, article: row.sku, art: categoryArt(category), description: row.description,
+    specs: [{ label: 'Артикул', value: row.sku }], availableQuantity: row.available_quantity,
+    images: row.image_url ? [{ url: row.image_url }] : [],
+  };
+}
+
+export function mapProductDetail(detail: ProductDetail): CatalogProduct {
+  const product = mapProduct({ ...detail.product, available_quantity: detail.availableQuantity });
+  const prices = detail.variants.map(item => item.price_kopecks / 100);
+  return {
+    ...product, price: prices.length ? Math.min(...prices) : product.price,
+    images: detail.images,
+    specs: [...product.specs, ...detail.attributes.map(attr => ({ label: attr.name, value: [attr.value, attr.unit].filter(Boolean).join(' ') }))],
+  };
+}
+
+export function cartProduct(line: CartLine): CatalogProduct {
+  return mapProduct({ id: line.product_id, name: line.product_name, sku: line.sku, brand_name: null, category_name: null, category_id: null, price_kopecks: line.price_kopecks, available_quantity: line.available_quantity });
+}
+
+const orderStatuses: Record<string, string> = {
+  pending_payment: 'Ожидает оплаты', confirmed: 'Подтверждён', processing: 'В работе',
+  shipped: 'В пути', delivered: 'Получен', cancelled: 'Отменён', refunded: 'Возврат средств',
+};
+const paymentStatuses: Record<string, string> = {
+  pending: 'Ожидает оплаты', authorized: 'Авторизована', paid: 'Оплачен', failed: 'Не прошла',
+  partially_refunded: 'Возвращена частично', refunded: 'Возвращена',
+};
+export const orderStatus = (status: string) => orderStatuses[status] ?? 'Неизвестный статус';
+export const paymentStatus = (status: string) => paymentStatuses[status] ?? 'Неизвестный статус';
+export function formatDate(value: number) {
+  return new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium' }).format(value);
+}

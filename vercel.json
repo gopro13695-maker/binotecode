@@ -83,6 +83,14 @@
     {
       "source": "/search",
       "destination": "/"
+    },
+    {
+      "source": "/account/orders/:id",
+      "destination": "/"
+    },
+    {
+      "source": "/404",
+      "destination": "/"
     }
   ]
 }

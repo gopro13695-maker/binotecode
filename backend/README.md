@@ -8,7 +8,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Email/password registration and login.
 - Password hashing with PBKDF2-HMAC-SHA-256 (310,000 iterations, random per-user salt).
 - Opaque bearer sessions; only SHA-256 token hashes are stored in D1.
-- Session expiry after 30 days, logout/revocation, and `GET /auth/me`.
+- Session expiry after 30 days, logout/revocation, and `GET /auth/me`. The account holder can update their name with `PATCH /auth/me` and change their password via `POST /auth/password/change`. Password change verifies the current password, rate-limits attempts and revokes other sessions.
 - One-time super-admin bootstrap protected by the Worker secret `BOOTSTRAP_ADMIN_SECRET`; it fails closed until configured and cannot run after the first super-admin is assigned.
 - Generic credential failure responses; passwords are never returned or logged.
 - Login throttling uses atomic D1 upserts: 8 attempts per normalized email and 40 per Cloudflare client IP per 15-minute window. Bucket identifiers are SHA-256 hashes, not raw email/IP values; expired buckets are cleaned by the scheduled Worker.
@@ -46,6 +46,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Expiry processing is batched in D1; reservation rows are transitioned from active only once, so repeated scheduled invocations do not release the same quantity twice.
 
 ### Orders, payments and fulfilment foundations
+- The API is authoritative for cart lines and totals. `GET /cart` returns the active cart, `POST /cart/items` adds a product or SKU, and `PATCH`/`DELETE /cart/items/:id` update or remove a line. `DELETE /cart` clears only the authenticated customer's active cart. Checkout requires all units in each line to be reservable at one active warehouse. An order saves the customer's comment and only converts an unchanged cart, so concurrent updates or repeated checkout cannot silently consume a stale cart.
 - A YooKassa hosted-checkout adapter is implemented behind Worker secrets: `PAYMENT_PROVIDER=yookassa`, `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, and `PUBLIC_APP_URL`. Authenticated customers can start payment with `POST /api/v1/orders/:id/payment`; amount and order metadata are read from D1, the redirect URL is returned by YooKassa, and a stable internal idempotency key prevents duplicate provider payments. The adapter fails closed until credentials and an HTTPS public app URL are configured.
 - YooKassa notifications are not trusted as signed HMAC payloads: the handler reads the notification object ID, fetches the authoritative payment from YooKassa API using merchant credentials, verifies order metadata, amount and currency, then delegates to the atomic payment state/stock transaction. Configure `payment.succeeded`, `payment.canceled`, `refund.succeeded`, and `refund.canceled` notifications in the YooKassa merchant cabinet to `/api/v1/payments/webhook/yookassa`.
 - Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
@@ -66,7 +67,12 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `POST /api/v1/auth/bootstrap/super-admin` (one-time, requires `X-Bootstrap-Secret`)
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout`
-- `GET /api/v1/auth/me`
+- `GET/PATCH /api/v1/auth/me`
+- `POST /api/v1/auth/password/change`
+- `GET/DELETE /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH/DELETE /api/v1/cart/items/:id`
+- `POST /api/v1/checkout/quote`, `POST /api/v1/checkout/orders`
+- `GET /api/v1/account/orders`, `GET /api/v1/account/orders/:id`, `POST /api/v1/orders/:id/cancel`
+- `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/:id` and `PATCH /api/v1/admin/orders/:id/status` (staff permissions required)
 - `GET /api/v1/catalog/categories`
 - `GET /api/v1/catalog/brands`
 - `GET /api/v1/products`, `GET /api/v1/search`
@@ -148,4 +154,4 @@ npm run backend:typecheck
 npm run backend:test
 ```
 
-Node 22.6+ is required for the built-in TypeScript stripping used by tests.
+Use Node 22.13+ for built-in TypeScript stripping and SQLite. The real-SQL functional tests apply all migrations to a database in memory and make no live payment or deployment requests.

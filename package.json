@@ -11,7 +11,8 @@
     "predev": "mkdir -p public/assets/fonts public/assets/icons && unzip -oq font.zip -d public/assets/fonts && node scripts/prepare-assets.mjs",
     "backend:typecheck": "tsc --noEmit -p backend/tsconfig.json",
     "backend:test": "node --experimental-strip-types --test backend/tests/*.test.mjs",
-    "backend:build": "esbuild backend/src/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=backend/dist/worker.js"
+    "backend:build": "esbuild backend/src/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=backend/dist/worker.js",
+    "test:storefront": "node --experimental-strip-types scripts/test-storefront.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",
@@ -20,8 +21,9 @@
   "devDependencies": {
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.7",
+    "esbuild": "^0.25.0",
+    "playwright": "^1.62.1",
     "typescript": "~5.8.3",
-    "vite": "^7.0.0",
-    "esbuild": "^0.25.0"
+    "vite": "^7.0.0"
   }
 }

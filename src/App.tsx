@@ -1,9 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
 import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
 import './admin.css';
 import './customer-extras.css';
+import './responsive.css';
+import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderStatus, paymentStatus } from './shop-data';
+import type { Cart, CatalogProduct, Category, Order, OrderDetails, ProductDetail, ProductSummary, User, Variant } from './shop-data';
 
 
 
@@ -20,54 +24,6 @@ const homeCategoryAssets: Record<string, string> = {
 
 
 
-type ProductSpec = { label: string; value: string };
-type CatalogProduct = {
-  id: string | number;
-  title: string;
-  brand: string;
-  category: string;
-  price: number;
-  article: string;
-  capacity: string;
-  voltage: string;
-  art: string;
-  specs: ProductSpec[];
-  availableQuantity?: number;
-};
-
-const products: CatalogProduct[] = [
-  { id: 1, title: 'Аккумулятор Acer AP18E7M для Nitro 7', brand: 'Acer', category: 'Аккумуляторы', price: 5490, article: 'BT-AC-052', capacity: '3574 mAh', voltage: '15.4 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-AC-052'},{label:'Ёмкость аккумулятора',value:'3574 mAh'},{label:'Выходное напряжение',value:'15.4 V'}] },
-  { id: 2, title: 'Аккумулятор Samsung AA-PB9NC6B', brand: 'Samsung', category: 'Аккумуляторы', price: 3290, article: 'BT-SA-014', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-SA-014'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
-  { id: 3, title: 'Аккумулятор Apple A1496 для MacBook Air', brand: 'Apple', category: 'Аккумуляторы', price: 7990, article: 'BT-AP-096', capacity: '7150 mAh', voltage: '7.6 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-AP-096'},{label:'Ёмкость аккумулятора',value:'7150 mAh'},{label:'Выходное напряжение',value:'7.6 V'}] },
-  { id: 4, title: 'Аккумулятор LG 2ICP5/60/80', brand: 'LG', category: 'Аккумуляторы', price: 3690, article: 'BT-LG-033', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-LG-033'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
-  { id: 5, title: 'Аккумулятор Dell 4-cell Type WDX0R', brand: 'Dell', category: 'Аккумуляторы', price: 4190, article: 'BT-DE-041', capacity: '5200 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-DE-041'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
-  { id: 6, title: 'Аккумулятор Xiaomi Mi Notebook', brand: 'Xiaomi', category: 'Аккумуляторы', price: 4890, article: 'BT-XI-026', capacity: '4600 mAh', voltage: '7.6 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-XI-026'},{label:'Ёмкость аккумулятора',value:'4600 mAh'},{label:'Выходное напряжение',value:'7.6 V'}] },
-  { id: 7, title: 'Аккумулятор Honor MagicBook', brand: 'Honor', category: 'Аккумуляторы', price: 4590, article: 'BT-HO-018', capacity: '4900 mAh', voltage: '11.4 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-HO-018'},{label:'Ёмкость аккумулятора',value:'4900 mAh'},{label:'Выходное напряжение',value:'11.4 V'}] },
-  { id: 8, title: 'Аккумулятор Fujitsu Siemens FPCBP176', brand: 'Fujitsu Siemens', category: 'Аккумуляторы', price: 3790, article: 'BT-FS-031', capacity: '5200 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-FS-031'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
-  { id: 9, title: 'Аккумулятор Lenovo L12S4A02', brand: 'Lenovo', category: 'Аккумуляторы', price: 3490, article: 'BT-LE-021', capacity: '4400 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-LE-021'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
-  { id: 10, title: 'Аккумулятор Clevo P150', brand: 'Clevo', category: 'Аккумуляторы', price: 4390, article: 'BT-CL-009', capacity: '4400 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-CL-009'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
-  { id: 11, title: 'Аккумулятор Toshiba PA3817U', brand: 'Toshiba', category: 'Аккумуляторы', price: 3190, article: 'BT-TO-027', capacity: '5200 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-TO-027'},{label:'Ёмкость аккумулятора',value:'5200 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
-  { id: 12, title: 'Аккумулятор Panasonic CF-VZSU', brand: 'Panasonic', category: 'Аккумуляторы', price: 6290, article: 'BT-PA-012', capacity: '5800 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-PA-012'},{label:'Ёмкость аккумулятора',value:'5800 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
-  { id: 13, title: 'Аккумулятор Sony VGP-BPS26', brand: 'Sony', category: 'Аккумуляторы', price: 3890, article: 'BT-SO-035', capacity: '4400 mAh', voltage: '10.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-SO-035'},{label:'Ёмкость аккумулятора',value:'4400 mAh'},{label:'Выходное напряжение',value:'10.8 V'}] },
-  { id: 14, title: 'Аккумулятор MSI BTY-M6H', brand: 'MSI', category: 'Аккумуляторы', price: 5690, article: 'BT-MS-043', capacity: '5700 mAh', voltage: '11.1 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-MS-043'},{label:'Ёмкость аккумулятора',value:'5700 mAh'},{label:'Выходное напряжение',value:'11.1 V'}] },
-  { id: 15, title: 'Аккумулятор DNS 4-cell', brand: 'DNS', category: 'Аккумуляторы', price: 2890, article: 'BT-DN-006', capacity: '4000 mAh', voltage: '14.8 V', art: 'batteries', specs: [{label:'Артикул',value:'BT-DN-006'},{label:'Ёмкость аккумулятора',value:'4000 mAh'},{label:'Выходное напряжение',value:'14.8 V'}] },
-  { id: 16, title: 'Материнская плата MSI B550-A PRO', brand: 'MSI', category: 'Материнские платы', price: 10990, article: 'MB-MSI-550', capacity: '—', voltage: '—', art: 'boards', specs: [{label:'Артикул',value:'MB-MSI-550'},{label:'Форм-фактор',value:'ATX'},{label:'Сокет',value:'AM4'},{label:'Чипсет',value:'AMD B550'}] },
-  { id: 17, title: 'Материнская плата ASUS PRIME B450M-K II', brand: 'ASUS', category: 'Материнские платы', price: 7290, article: 'MB-AS-452', capacity: '—', voltage: '—', art: 'boards', specs: [{label:'Артикул',value:'MB-AS-452'},{label:'Форм-фактор',value:'Micro-ATX'},{label:'Сокет',value:'AM4'},{label:'Чипсет',value:'AMD B450'}] },
-  { id: 18, title: 'Клавиатура Lenovo IdeaPad 330, чёрная', brand: 'Lenovo', category: 'Клавиатуры', price: 2190, article: 'KB-LE-330', capacity: '—', voltage: '—', art: 'keyboards', specs: [{label:'Артикул',value:'KB-LE-330'},{label:'Раскладка',value:'RU / EN'},{label:'Подсветка',value:'Без подсветки'},{label:'Цвет',value:'Чёрный'}] },
-  { id: 19, title: 'Клавиатура Acer Aspire A315', brand: 'Acer', category: 'Клавиатуры', price: 2490, article: 'KB-AC-A315', capacity: '—', voltage: '—', art: 'keyboards', specs: [{label:'Артикул',value:'KB-AC-A315'},{label:'Раскладка',value:'RU / EN'},{label:'Подсветка',value:'Без подсветки'},{label:'Цвет',value:'Чёрный'}] },
-  { id: 20, title: 'Вентилятор Acer Nitro 5 AN515', brand: 'Acer', category: 'Вентиляторы и кулеры', price: 1790, article: 'FN-AC-515', capacity: '—', voltage: '—', art: 'cooling', specs: [{label:'Артикул',value:'FN-AC-515'},{label:'Тип',value:'Система охлаждения'},{label:'Совместимость',value:'Acer Nitro 5 AN515'}] },
-  { id: 21, title: 'Вентилятор MSI GF63', brand: 'MSI', category: 'Вентиляторы и кулеры', price: 1890, article: 'FN-MS-GF63', capacity: '—', voltage: '—', art: 'cooling', specs: [{label:'Артикул',value:'FN-MS-GF63'},{label:'Тип',value:'Вентилятор CPU'},{label:'Совместимость',value:'MSI GF63'}] },
-  { id: 22, title: 'Шлейф матрицы Lenovo IdeaPad 320', brand: 'Lenovo', category: 'Шлейфы', price: 990, article: 'CB-LE-320', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'CB-LE-320'},{label:'Назначение',value:'Подключение дисплея'},{label:'Совместимость',value:'Lenovo IdeaPad 320'}] },
-  { id: 23, title: 'Шлейф дисплея Apple MacBook Pro', brand: 'Apple', category: 'Шлейфы', price: 3290, article: 'CB-AP-MBP', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'CB-AP-MBP'},{label:'Назначение',value:'Подключение дисплея'},{label:'Совместимость',value:'MacBook Pro'}] },
-  { id: 24, title: 'Нижняя крышка Dell Inspiron 15', brand: 'Dell', category: 'Корпусные детали', price: 2690, article: 'CS-DE-15', capacity: '—', voltage: '—', art: 'cases', specs: [{label:'Артикул',value:'CS-DE-15'},{label:'Материал',value:'ABS-пластик'},{label:'Совместимость',value:'Dell Inspiron 15'}] },
-  { id: 25, title: 'Крышка корпуса Lenovo IdeaPad 330', brand: 'Lenovo', category: 'Корпусные детали', price: 2990, article: 'CS-LE-330', capacity: '—', voltage: '—', art: 'cases', specs: [{label:'Артикул',value:'CS-LE-330'},{label:'Материал',value:'ABS-пластик'},{label:'Совместимость',value:'Lenovo IdeaPad 330'}] },
-  { id: 26, title: 'Блок питания Dell 65 W, 19.5 V', brand: 'Dell', category: 'Блоки питания', price: 2490, article: 'PS-DE-65', capacity: '—', voltage: '—', art: 'power', specs: [{label:'Артикул',value:'PS-DE-65'},{label:'Мощность',value:'65 W'},{label:'Выходное напряжение',value:'19.5 V'}] },
-  { id: 27, title: 'Блок питания Acer 90 W', brand: 'Acer', category: 'Блоки питания', price: 3290, article: 'PS-AC-90', capacity: '—', voltage: '—', art: 'power', specs: [{label:'Артикул',value:'PS-AC-90'},{label:'Мощность',value:'90 W'},{label:'Выходное напряжение',value:'19 V'}] },
-  { id: 28, title: 'Матрица Innolux 15.6″ Full HD IPS', brand: 'LG', category: 'Экраны и матрицы', price: 5490, article: 'LCD-IN-156', capacity: '—', voltage: '—', art: 'screens', specs: [{label:'Артикул',value:'LCD-IN-156'},{label:'Диагональ',value:'15.6″'},{label:'Разрешение',value:'1920 × 1080'},{label:'Тип матрицы',value:'IPS'}] },
-  { id: 29, title: 'Матрица Samsung 14″ HD', brand: 'Samsung', category: 'Экраны и матрицы', price: 4190, article: 'LCD-SA-140', capacity: '—', voltage: '—', art: 'screens', specs: [{label:'Артикул',value:'LCD-SA-140'},{label:'Диагональ',value:'14″'},{label:'Разрешение',value:'1366 × 768'},{label:'Тип матрицы',value:'TN'}] },
-  { id: 30, title: 'Разъём питания Acer 5.5 × 1.7 мм', brand: 'Acer', category: 'Разъёмы питания', price: 490, article: 'DC-AC-5517', capacity: '—', voltage: '—', art: 'cables', specs: [{label:'Артикул',value:'DC-AC-5517'},{label:'Диаметр',value:'5.5 × 1.7 мм'},{label:'Тип',value:'Разъём питания'}] },
-];
-
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'voltage' | 'filter' | 'sort' | 'sort-alphabet' | 'sort-popular' | 'back' | 'plus' | 'check';
@@ -78,7 +34,7 @@ function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (/^\/account\/orders\/[^/]+$/.test(path)) return 'order-detail';
   if (/^\/product\/[^/]+$/.test(path)) return 'product';
-  if (path.startsWith('/admin-preview')) return 'admin-preview';
+  if (path === '/admin-preview') return 'admin-preview';
   if (path === '/admin' || path.startsWith('/admin/')) return 'admin';
   const routes: Record<string, Page> = {
     '/': 'home', '/catalog': 'catalog', '/products': 'products',
@@ -92,10 +48,10 @@ function pageFromPath(pathname: string): Page {
   return routes[path] || 'not-found';
 }
 
-function routeForPage(page: Page, category: string, brand: string, productId: string | number, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
+function routeForPage(page: Page, category: string, brand: string, productId: string, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
   if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
   if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
-  if (page === 'product') return '/product/' + productId;
+  if (page === 'product') return '/product/' + encodeURIComponent(productId);
   if (page === 'account') return '/account?tab=' + accountTab;
   if (page === 'order-detail' && orderId) return '/account/orders/' + encodeURIComponent(orderId) + (paymentReturn ? '?payment=return' : '');
   if (page === 'search') return '/search' + (query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '');
@@ -110,13 +66,21 @@ function routeForPage(page: Page, category: string, brand: string, productId: st
   return routes[page] || '/';
 }
 
-function readStoredIds(key: string): number[] {
+function pathId(path: string, prefix: string): string {
+  const part = path.slice(prefix.length).replace(/\/+$/, '');
+  if (!path.startsWith(prefix) || !part || part.includes('/')) return '';
+  try { return decodeURIComponent(part); } catch { return ''; }
+}
+
+function readStoredIds(key: string): string[] {
   try {
     const value: unknown = JSON.parse(window.localStorage.getItem(key) || '[]');
-    return Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];
-  } catch {
-    return [];
-  }
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.filter((id: unknown) =>
+      (typeof id === 'string' && id.trim().length > 0) ||
+      (typeof id === 'number' && Number.isSafeInteger(id) && id > 0)
+    ).map(String))];
+  } catch { return []; }
 }
 
 function Icon({ name }: { name: IconName }) {
@@ -155,7 +119,7 @@ function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean
       <div className="battery-cable" />
       <div className="battery-body">
         <div className="battery-label"><i /><i /><i /><i /><i /></div>
-        <div className="battery-code">Li-ion · {voltage}</div>
+        <div className="battery-code">{voltage}</div>
       </div>
     </div>
   );
@@ -163,7 +127,10 @@ function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean
 
 
 function ProductArt({ product, compact = false }: { product: CatalogProduct; compact?: boolean }) {
-  if (product.art === 'batteries') return <BatteryArt compact={compact} voltage={product.voltage} />;
+  const image = product.images[0];
+  const [failedUrl, setFailedUrl] = useState('');
+  if (image?.url && image.url !== failedUrl) return <img className="catalog-product-photo" src={image.url} alt={image.alt || product.title} loading={compact ? 'lazy' : undefined} onError={() => setFailedUrl(image.url)} />;
+  if (product.art === 'batteries') return <BatteryArt compact={compact} voltage={product.specs.find(spec => /напряжение/i.test(spec.label))?.value || ''} />;
   return (
     <div className={'product-art product-art-' + product.art + (compact ? ' compact' : '')} aria-hidden="true">
       <CategoryIllustration type={product.art} />
@@ -243,207 +210,217 @@ function StatusChip({status}:{status:string}) {
 
 function App() {
   const initialUrl = new URL(window.location.href);
-  const initialOrderId = initialUrl.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
+  const initialOrderId = pathId(initialUrl.pathname, '/account/orders/');
   const initialPaymentReturn = initialUrl.searchParams.get('payment') === 'return';
-  const initialProductId = initialUrl.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '1';
-  const initialProduct = products.find(item => String(item.id) === initialProductId) || products[0];
-  const initialCategory = initialUrl.searchParams.get('category') || initialProduct.category || 'Аккумуляторы';
-  const initialBrand = initialUrl.searchParams.get('brand') || initialProduct.brand || 'Acer';
+  const initialProductId = pathId(initialUrl.pathname, '/product/');
+  const initialCategory = initialUrl.searchParams.get('category') || '';
+  const initialBrand = initialUrl.searchParams.get('brand') || '';
   const requestedTab = initialUrl.searchParams.get('tab') as AccountTab | null;
   const initialAccountTab = requestedTab && accountTabs.includes(requestedTab) ? requestedTab : 'overview';
   const [page, setPageState] = useState<Page>(() => pageFromPath(initialUrl.pathname));
   const setPage = (nextPage: Page) => setPageState(nextPage);
   const [category, setCategory] = useState(initialCategory);
   const [brand, setBrand] = useState(initialBrand);
-  const [selectedProduct, setSelectedProduct] = useState<CatalogProduct>(initialProduct);
-  const [cart, setCart] = useState<Array<string | number>>([]);
-  const [serverCartLines, setServerCartLines] = useState<Array<Record<string, any>>>([]);
+  const [productRouteId, setProductRouteId] = useState(initialProductId);
+  const [productDetail, setProductDetail] = useState<{ routeId: string; product: CatalogProduct; variants: Variant[] } | null>(null);
+  const [productError, setProductError] = useState<{ routeId: string; message: string; notFound: boolean } | null>(null);
+  const [productRetry, setProductRetry] = useState(0);
+  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [activeImage, setActiveImage] = useState(0);
+  const [serverCart, setServerCart] = useState<Cart | null>(null);
+  const [cartError, setCartError] = useState('');
   const [cartBusy, setCartBusy] = useState(false);
+  const [cartRetry, setCartRetry] = useState(0);
+  const cartLock = useRef(false);
   const [catalogProducts, setCatalogProducts] = useState<CatalogProduct[]>([]);
-  const [serverCategories, setServerCategories] = useState<Array<{id:string;name:string;parent_id?:string|null}>>([]);
+  const [serverCategories, setServerCategories] = useState<Category[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
-  const [productVariants, setProductVariants] = useState<Array<Record<string, any>>>([]);
-  const [selectedVariantId, setSelectedVariantId] = useState('');
-  const [favorites, setFavorites] = useState<Array<string | number>>(() => readStoredIds('binote-favorites-v1'));
-  const [compare, setCompare] = useState<Array<string | number>>(() => readStoredIds('binote-compare-v1'));
+  const [catalogRetry, setCatalogRetry] = useState(0);
+  const [knownDetails, setKnownDetails] = useState<Record<string, CatalogProduct>>({});
+  const [favorites, setFavorites] = useState(() => readStoredIds('binote-favorites-v1'));
+  const [compare, setCompare] = useState(() => readStoredIds('binote-compare-v1'));
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [showCookieConsent, setShowCookieConsent] = useState(() => {
     try { return window.localStorage.getItem('binote-cookie-choice') === null; }
     catch { return false; }
   });
-  const [feedbackMessage, setFeedbackMessage] = useState('');
   const [notice, setNotice] = useState('');
-  const [sort, setSort] = useState<'popular' | 'alphabet' | 'price'>('popular');
+  const [sort, setSort] = useState<'recent' | 'alphabet' | 'price'>('recent');
   const [showFilters, setShowFilters] = useState(false);
-  const [capacityFilter, setCapacityFilter] = useState('Любая ёмкость');
-  const [voltageFilter, setVoltageFilter] = useState('Любое напряжение');
-  const [delivery, setDelivery] = useState<'pickup' | 'courier'>('pickup');
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
-  const [serverCartCount, setServerCartCount] = useState<number|null>(null);
-  const [serverCartLoading, setServerCartLoading] = useState(false);
+  const checkoutLock = useRef(false);
+  const checkoutKey = useRef<{ cartId: string; key: string } | null>(null);
+  const paymentLock = useRef(false);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentError, setPaymentError] = useState('');
+  const [paymentUnavailable, setPaymentUnavailable] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
-  const [checkoutData, setCheckoutData] = useState({ fullName: '', email: '', phone: '', comment: '' });
-  const [orderNumber, setOrderNumber] = useState('');
+  const [checkoutData, setCheckoutData] = useState({ phone: '', comment: '' });
   const [activeOrderId, setActiveOrderId] = useState(initialOrderId);
   const [paymentReturn, setPaymentReturn] = useState(initialPaymentReturn);
-  const [orderDetails, setOrderDetails] = useState<{order:Record<string,unknown>;items:Array<Record<string,unknown>>;history:Array<Record<string,unknown>>}|null>(null);
-  const [orderLoading, setOrderLoading] = useState(false);
-  const [authToken, setAuthToken] = useState<string|null>(() => getAccessToken());
-  const [signedIn, setSignedIn] = useState(() => Boolean(getAccessToken()));
+  const [orderResult, setOrderResult] = useState<OrderDetails | null>(null);
+  const [orderError, setOrderError] = useState('');
+  const [orderRetry, setOrderRetry] = useState(0);
+  const [accountOrders, setAccountOrders] = useState<Order[] | null>(null);
+  const [accountOrdersError, setAccountOrdersError] = useState('');
+  const [accountOrdersRetry, setAccountOrdersRetry] = useState(0);
+  const [authToken, setAuthToken] = useState<string | null>(() => getAccessToken());
+  const signedIn = Boolean(authToken);
+  const [user, setUser] = useState<User | null>(null);
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
-  const [authCode, setAuthCode] = useState('');
+  const [authNext, setAuthNext] = useState<Page | null>(null);
   const [authName, setAuthName] = useState('');
   const [authConsent, setAuthConsent] = useState(false);
   const [registerErrors, setRegisterErrors] = useState<{ email?: string; password?: string; name?: string; consent?: string }>({});
-  const [profileData, setProfileData] = useState({firstName:'Иван',lastName:'Иванов',login:'ivanov',email:'ivanov@mail.ru',phone:'+7 (900) 000-00-00',birthday:''});
-  const [savedAddresses, setSavedAddresses] = useState([
-    {id:1,title:'Дом',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Тверская, д. 12, кв. 8',postal:'125009',primary:true},
-    {id:2,title:'Работа',recipient:'Иван Иванов',phone:'+7 (900) 000-00-00',address:'г. Москва, ул. Ленинградская, д. 9, офис 14',postal:'125040',primary:false}
-  ]);
-  const [addressDraft, setAddressDraft] = useState('');
-  const [showAddressForm, setShowAddressForm] = useState(false);
+  const [profileDraft, setProfileDraft] = useState('');
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState({currentPassword: '', newPassword: '', repeated: ''});
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const noticeTimer = useRef(0);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
+    const init = { signal: controller.signal };
     setCatalogLoading(true);
+    setCatalogError('');
     Promise.all([
-      apiRequest<{items:Array<Record<string,any>>}>('/catalog/categories'),
-      apiRequest<{items:Array<Record<string,any>>;pages:number}>('/products?limit=100&page=1')
+      apiRequest<{ items: Category[] }>('/catalog/categories', init),
+      apiRequest<{ items: ProductSummary[]; pages: number }>('/products?limit=100&page=1', init),
     ]).then(async ([categoryResult, productResult]) => {
-      if (!active) return;
-      const remainingPages=await Promise.all(Array.from({length:Math.max(0,Number(productResult.pages||1)-1)},(_,index)=>apiRequest<{items:Array<Record<string,any>>}>('/products?limit=100&page='+(index+2))));
-      const allProductItems=[...productResult.items,...remainingPages.flatMap(page=>page.items)];
-      setServerCategories(categoryResult.items.map(item => ({id:String(item.id),name:String(item.name),parent_id:item.parent_id ? String(item.parent_id) : null})));
-      const artFor = (name:string) => {
-        const value=name.toLowerCase();
-        if(value.includes('аккумулятор')||value.includes('батар'))return 'batteries';
-        if(value.includes('материн'))return 'boards';
-        if(value.includes('клавиатур'))return 'keyboards';
-        if(value.includes('вентилятор')||value.includes('кулер')||value.includes('охлажд'))return 'cooling';
-        if(value.includes('шлейф'))return 'cables';
-        if(value.includes('корпус'))return 'cases';
-        if(value.includes('питан'))return 'power';
-        if(value.includes('экран')||value.includes('матриц'))return 'screens';
-        return 'cases';
-      };
-      const mapped = allProductItems.map(item => {
-        const cat=String(item.category_name || 'Запчасти');
-        const sku=String(item.sku || '');
-        return {id:String(item.id),title:String(item.name),brand:String(item.brand_name || 'Без бренда'),category:cat,price:Number(item.price_kopecks || 0)/100,availableQuantity:Number(item.available_quantity||0),article:sku,capacity:'—',voltage:'—',art:artFor(cat),specs:[{label:'Артикул',value:sku}]};
-      });
-      setCatalogProducts(mapped);
-      setCatalogError('');
-            const requestedProductId=window.location.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '';
-      if(requestedProductId){
-        const requestedProduct=mapped.find(item=>String(item.id)===requestedProductId);
-        if(requestedProduct)setSelectedProduct(requestedProduct);
-        else setPage('catalog');
-      }else if(mapped.length && !mapped.some(item=>String(item.id)===String(selectedProduct.id))){
-        setSelectedProduct(mapped[0]);
+      if (controller.signal.aborted) return;
+      setServerCategories(categoryResult.items);
+      setCategory(current => current || categoryResult.items.find(item => !item.parent_id)?.name || '');
+      const items = [...productResult.items];
+      // Bound the number of simultaneous requests even in a large catalog.
+      for (let firstPage = 2; firstPage <= productResult.pages; firstPage += 4) {
+        const pages = await Promise.all(Array.from({ length: Math.min(4, productResult.pages - firstPage + 1) }, (_, index) =>
+          apiRequest<{ items: ProductSummary[] }>('/products?limit=100&page=' + (firstPage + index), init)
+        ));
+        if (controller.signal.aborted) return;
+        items.push(...pages.flatMap(result => result.items));
       }
-      if(mapped.length && !categoryResult.items.some(item=>item.name===category)) setCategory(mapped[0].category);
+      if (!controller.signal.aborted) setCatalogProducts(items.map(mapProduct));
     }).catch(error => {
-      if (active) setCatalogError(error instanceof Error ? error.message : 'Не удалось загрузить каталог');
-    }).finally(() => { if(active)setCatalogLoading(false); });
-    return () => {active=false;};
-  }, []);
+      if (!controller.signal.aborted) setCatalogError(error instanceof Error ? error.message : 'Не удалось загрузить каталог');
+    }).finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
+    return () => controller.abort();
+  }, [catalogRetry]);
+
+  useEffect(() => {
+    if (page !== 'product' || !productRouteId) return;
+    const controller = new AbortController();
+    setProductError(null);
+    setProductDetail(null);
+    setSelectedVariantId('');
+    setActiveImage(0);
+    apiRequest<ProductDetail>('/products/' + encodeURIComponent(productRouteId), { signal: controller.signal })
+      .then(detail => {
+        if (controller.signal.aborted) return;
+        const product = mapProductDetail(detail);
+        setProductDetail({ routeId: productRouteId, product, variants: detail.variants });
+        setKnownDetails(previous => ({ ...previous, [product.id]: product }));
+      }).catch(error => {
+        if (!controller.signal.aborted) setProductError({ routeId: productRouteId, message: error instanceof Error ? error.message : 'Не удалось загрузить товар', notFound: error instanceof ApiError && error.status === 404 });
+      });
+    return () => controller.abort();
+  }, [page, productRouteId, productRetry]);
 
   useEffect(() => {
     if (!authToken) return;
-    let active = true;
-    apiRequest<{user:{id:string;email:string;fullName:string}}>('/auth/me')
-      .then(({user}) => {
-        if (!active) return;
-        const names = user.fullName.trim().split(/\\s+/);
-        setProfileData(current => ({...current, firstName:names[0] || '', lastName:names.slice(1).join(' '), email:user.email || ''}));
-        setCheckoutData(current => ({...current,fullName:user.fullName,email:user.email || ''}));
-        setSignedIn(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        clearAccessToken();
-        setAuthToken(null);
-        setSignedIn(false);
+    const controller = new AbortController();
+    apiRequest<{ user: User }>('/auth/me', { signal: controller.signal })
+      .then(response => { if (!controller.signal.aborted) setUser(response.user); })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) {
+          clearAccessToken();
+          setAuthToken(null);
+          setUser(null);
+        } else toast('Не удалось загрузить профиль. Попробуйте обновить страницу.');
       });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!authToken) { setServerCartLines([]); setCart([]); return; }
-    let active = true;
-    apiRequest<{items:Array<Record<string,any>>}>('/cart')
-      .then(result => {
-        if (!active) return;
-        setServerCartLines(result.items);
-        setCart(result.items.flatMap(item => Array.from({length:Number(item.quantity)||0},()=>String(item.product_id))));
-      })
-      .catch(error => { if(active) toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); });
-    return () => {active=false;};
+    return () => controller.abort();
   }, [authToken]);
 
+  useEffect(() => { setProfileDraft(user?.fullName ?? ''); }, [user]);
+
   useEffect(() => {
-    if (page !== 'checkout' || !authToken) { setServerCartCount(null); return; }
-    let active = true;
-    setServerCartLoading(true);
-    apiRequest<{items:Array<Record<string,any>>}>('/cart')
-      .then(result => { if (active) setServerCartCount(result.items.reduce((sum,item:any)=>sum+Number(item.quantity||0),0)); })
-      .catch(error => { if (active) { setServerCartCount(0); toast(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); } })
-      .finally(() => { if (active) setServerCartLoading(false); });
-    return () => { active = false; };
-  }, [page, authToken]);
+    setServerCart(null);
+    setCartError('');
+    if (!authToken) return;
+    const controller = new AbortController();
+    apiRequest<Cart>('/cart', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setServerCart(result); })
+      .catch(error => { if (!controller.signal.aborted) setCartError(error instanceof Error ? error.message : 'Не удалось загрузить корзину'); });
+    return () => controller.abort();
+  }, [authToken, cartRetry]);
+
+  useEffect(() => {
+    if (page !== 'account' || !authToken) return;
+    const controller = new AbortController();
+    setAccountOrdersError('');
+    apiRequest<{ items: Order[] }>('/account/orders', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setAccountOrders(result.items); })
+      .catch(error => { if (!controller.signal.aborted) setAccountOrdersError(error instanceof Error ? error.message : 'Не удалось загрузить заказы'); });
+    return () => controller.abort();
+  }, [page, authToken, accountOrdersRetry]);
 
   useEffect(() => {
     if (page !== 'order-detail' || !activeOrderId || !authToken) return;
-    let active = true;
-    let attempts = 0;
+    const controller = new AbortController();
     let timer: number | undefined;
+    let attempts = 0;
     const loadOrder = async () => {
       try {
-        const result = await apiRequest<{order:Record<string,unknown>;items:Array<Record<string,unknown>>;history:Array<Record<string,unknown>>}>('/account/orders/' + encodeURIComponent(activeOrderId));
-        if (!active) return;
-        setOrderDetails(result);
-        setOrderLoading(false);
-        if (result.order.payment_status !== 'pending') {
+        const result = await apiRequest<OrderDetails>('/account/orders/' + encodeURIComponent(activeOrderId), { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setOrderResult(result);
+        setOrderError('');
+        if (result.order.status !== 'pending_payment' || result.order.payment_status !== 'pending') {
           setPaymentReturn(false);
-          if (timer) window.clearInterval(timer);
+          return;
         }
       } catch (error) {
-        if (!active) return;
-        setOrderLoading(false);
-        if (attempts === 0) toast(error instanceof Error ? error.message : 'Не удалось загрузить заказ');
+        if (controller.signal.aborted) return;
+        if (attempts === 0) setOrderError(error instanceof Error ? error.message : 'Не удалось загрузить заказ');
+        if (error instanceof ApiError && error.status < 500) return;
       }
+      if (paymentReturn && ++attempts < 24) timer = window.setTimeout(loadOrder, 5000);
     };
-    setOrderLoading(true);
+    setOrderError('');
     void loadOrder();
-    if (paymentReturn) {
-      timer = window.setInterval(() => {
-        attempts += 1;
-        if (attempts >= 24) { if (timer) window.clearInterval(timer); return; }
-        void loadOrder();
-      }, 5000);
-    }
-    return () => { active = false; if (timer) window.clearInterval(timer); };
-  }, [page, activeOrderId, authToken, paymentReturn]);
+    return () => { controller.abort(); if (timer !== undefined) window.clearTimeout(timer); };
+  }, [page, activeOrderId, authToken, paymentReturn, orderRetry]);
 
   useEffect(() => {
-    const nextUrl = routeForPage(page, category, brand, selectedProduct.id, accountTab, query, activeOrderId, paymentReturn);
+    const nextUrl = routeForPage(page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn);
     const currentUrl = window.location.pathname + window.location.search;
-    if (currentUrl !== nextUrl) {
+    if ((page !== 'product' || productRouteId) && currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
       if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
-  }, [page, category, brand, selectedProduct.id, accountTab, query, activeOrderId, paymentReturn]);
+  }, [page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn]);
+
+  const activeProduct = productDetail?.routeId === productRouteId ? productDetail : null;
+  const selectedProduct = activeProduct?.product;
+  const activeProductError = productError?.routeId === productRouteId ? productError : null;
+  const productVariants = activeProduct?.variants ?? [];
+  const selectedVariant = productVariants.find(variant => variant.id === selectedVariantId);
+  const orderDetails = signedIn && orderResult?.order.id === activeOrderId ? orderResult : null;
+  const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
+  const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
+  const cartTotal = signedIn ? (serverCart?.subtotalKopecks ?? 0) / 100 : 0;
+  const cartLoading = signedIn && !serverCart && !cartError;
 
   useEffect(() => {
     const pageTitles: Record<Page, string> = {
       home: 'Запчасти и комплектующие для ноутбуков — Бинот', catalog: 'Каталог запчастей — Бинот',
-      products: category + ' ' + brand + ' — Бинот', product: selectedProduct.title + ' — Бинот',
+      products: category + ' ' + brand + ' — Бинот', product: (selectedProduct?.title || 'Товар') + ' — Бинот',
       cart: 'Корзина — Бинот', checkout: 'Оформление заказа — Бинот', 'order-success': 'Заказ принят — Бинот', 'order-detail': 'Заказ — Бинот',
       auth: 'Вход в аккаунт — Бинот', login: 'Вход в аккаунт — Бинот', 'login-email': 'Вход по электронной почте — Бинот',
       'login-code': 'Подтверждение входа — Бинот', register: 'Регистрация — Бинот', 'recover-password': 'Восстановление пароля — Бинот',
@@ -456,13 +433,13 @@ function App() {
       home: 'Каталог запчастей и комплектующих для ноутбуков: аккумуляторы, клавиатуры, системы охлаждения и другие детали.',
       catalog: 'Каталог запчастей и комплектующих для ноутбуков. Выберите категорию и производителя.',
       products: 'Подборка ' + category + ' бренда ' + brand + '. Характеристики и цены товаров.',
-      product: selectedProduct.title + '. Характеристики, артикул и цена.',
+      product: selectedProduct ? selectedProduct.title + '. Характеристики, артикул и цена.' : undefined,
       search: 'Поиск запчастей и комплектующих для ноутбуков.',
       contacts: 'Контактная информация и способы связи с магазином Бинот.',
       warranty: 'Информация о возврате товаров и гарантийных условиях.',
       privacy: 'Информация об обработке персональных данных.',
     };
-    const noIndex = ['cart','checkout','order-success','auth','login','login-email','login-code','register','recover-password','favorites','compare','account','admin','admin-preview','not-found','search'].includes(page);
+    const noIndex = ['cart','checkout','order-success','order-detail','auth','login','login-email','login-code','register','recover-password','favorites','compare','account','admin','admin-preview','not-found','search'].includes(page) || (page === 'product' && !selectedProduct);
     document.title = pageTitles[page];
     const setMeta = (kind: 'name' | 'property', key: string, value: string) => {
       let element = document.head.querySelector('meta[' + kind + '="' + key + '"]') as HTMLMetaElement | null;
@@ -481,34 +458,26 @@ function App() {
       if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
       canonical.href = window.location.origin + window.location.pathname + window.location.search;
     } else if (canonical) canonical.remove();
-  }, [page, category, brand, selectedProduct.id, query]);
+  }, [page, category, brand, selectedProduct, query, activeOrderId]);
 
   useEffect(() => {
     const syncFromHistory = () => {
       const url = new URL(window.location.href);
       const nextPage = pageFromPath(url.pathname);
       setPageState(nextPage);
-      const nextCategory = url.searchParams.get('category');
-      const nextBrand = url.searchParams.get('brand');
-      if (nextCategory) setCategory(nextCategory);
-      if (nextBrand) setBrand(nextBrand);
-      if (url.pathname === '/search') setQuery(url.searchParams.get('q') || '');
+      setCategory(url.searchParams.get('category') || '');
+      setBrand(url.searchParams.get('brand') || '');
+      setQuery(url.searchParams.get('q') || '');
       const nextTab = url.searchParams.get('tab') as AccountTab | null;
-      if (nextTab && accountTabs.includes(nextTab)) setAccountTab(nextTab);
-      const orderIdFromPath = url.pathname.match(/^\/account\/orders\/([^/]+)$/)?.[1] || '';
-      setActiveOrderId(orderIdFromPath);
+      setAccountTab(nextTab && accountTabs.includes(nextTab) ? nextTab : 'overview');
+      setActiveOrderId(pathId(url.pathname, '/account/orders/'));
       setPaymentReturn(url.searchParams.get('payment') === 'return');
-      const productId = url.pathname.match(/^\/product\/([^/]+)$/)?.[1] || '';
-      const product = catalogProducts.find(item => String(item.id) === productId);
-      if (product) {
-        setSelectedProduct(product);
-        setCategory(product.category);
-        setBrand(product.brand);
-      }
+      setPaymentError('');
+      setProductRouteId(pathId(url.pathname, '/product/'));
     };
     window.addEventListener('popstate', syncFromHistory);
     return () => window.removeEventListener('popstate', syncFromHistory);
-  }, [catalogProducts]);
+  }, []);
   useEffect(() => {
     try { window.localStorage.setItem('binote-favorites-v1', JSON.stringify(favorites)); } catch { /* Storage is optional. */ }
   }, [favorites]);
@@ -516,45 +485,62 @@ function App() {
     try { window.localStorage.setItem('binote-compare-v1', JSON.stringify(compare)); } catch { /* Storage is optional. */ }
   }, [compare]);
 
+  const selectedCategory = serverCategories.find(item => item.name === category);
+  const categoryIds = useMemo(() => {
+    if (!selectedCategory) return new Set<string>();
+    const ids = new Set([selectedCategory.id]);
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const item of serverCategories) {
+        if (item.parent_id && ids.has(item.parent_id) && !ids.has(item.id)) { ids.add(item.id); changed = true; }
+      }
+    }
+    return ids;
+  }, [selectedCategory, serverCategories]);
+  const categoryProducts = useMemo(() => catalogProducts.filter(item => !category || categoryIds.has(item.categoryId) || item.category === category), [catalogProducts, categoryIds, category]);
   const visibleProducts = useMemo(() => {
-    let list = catalogProducts.filter(item =>
-      (page === 'search' || (item.category === category && item.brand === brand)) &&
-      (item.title + ' ' + item.article + ' ' + item.brand + ' ' + item.category).toLowerCase().includes(query.trim().toLowerCase())
-    );
-    if (capacityFilter === 'До 3000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) < 3000);
-    if (capacityFilter === '3000–4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) >= 3000 && Number.parseInt(item.capacity, 10) <= 4000);
-    if (capacityFilter === 'От 4000 mAh') list = list.filter(item => Number.parseInt(item.capacity, 10) > 4000);
-    if (voltageFilter !== 'Любое напряжение') list = list.filter(item => item.voltage === voltageFilter);
+    const search = query.trim().toLocaleLowerCase('ru');
+    let list = page === 'search'
+      ? catalogProducts.filter(item => [item.title, item.article, item.brand, item.category, item.description].join(' ').toLocaleLowerCase('ru').includes(search))
+      : categoryProducts.filter(item => !brand || item.brand === brand);
+    if (inStockOnly && page !== 'search') list = list.filter(item => item.availableQuantity > 0);
     if (sort === 'price') list = [...list].sort((a, b) => a.price - b.price);
     if (sort === 'alphabet') list = [...list].sort((a, b) => a.title.localeCompare(b.title, 'ru'));
     return list;
-  }, [page, category, brand, query, sort, capacityFilter, voltageFilter]);
+  }, [catalogProducts, categoryProducts, page, brand, query, sort, inStockOnly]);
 
-  const homeCategories = useMemo(() => serverCategories.filter(item=>!item.parent_id).map(item=>{
-    const value=item.name.toLowerCase();
-    const key=value.includes('аккумулятор')?'batteries':value.includes('материн')?'boards':value.includes('клавиатур')?'keyboards':value.includes('вентилятор')||value.includes('кулер')?'cooling':value.includes('шлейф')?'cables':value.includes('питан')?'power':value.includes('экран')||value.includes('матриц')?'screens':'cases';
-    return {title:item.name,key,tone:key};
-  }),[serverCategories]);
-
+  const homeCategories = serverCategories.filter(item => !item.parent_id).map(item => ({ ...item, art: categoryArt(item.name) }));
   const categoryBrands = useMemo(() => {
-    const brands = Array.from(new Set(catalogProducts.filter(item => item.category === category).map(item => item.brand)));
-    if (category === 'Аккумуляторы') {
-      const order = ['Acer', 'Apple', 'Dell', 'Honor', 'Lenovo', 'Toshiba', 'Panasonic', 'Sony', 'MSI', 'DNS', 'Samsung', 'LG', 'Xiaomi', 'Fujitsu Siemens', 'Clevo'];
-      return brands.sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    }
-    return brands.sort((a, b) => a.localeCompare(b, 'ru'));
-  }, [category, catalogProducts]);
+    const brands = Array.from(new Set(categoryProducts.map(item => item.brand)));
+    return sort === 'alphabet' ? brands.sort((a, b) => a.localeCompare(b, 'ru')) : brands;
+  }, [categoryProducts, sort]);
 
-  const comparedProducts = compare.map(id => catalogProducts.find(item => String(item.id) === String(id))).filter((item): item is CatalogProduct => Boolean(item));
-  const comparisonRows = Array.from(new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Артикул'))));
-  const comparisonRowsWithPrice = ['Цена', ...comparisonRows];
-  const comparisonRowsData = comparisonRowsWithPrice.map(label => ({ label }));
-  const cartTotal = serverCartLines.reduce((sum,item) => sum + Number(item.price_kopecks || 0) * Number(item.quantity || 0) / 100, 0);
-  const formatPrice = (value: number) => value.toLocaleString('ru-RU').replace(/\u00a0/g, '') + '₽';
+  useEffect(() => {
+    if (page !== 'compare') return;
+    const controller = new AbortController();
+    const ids = compare.filter(id => !knownDetails[id]);
+    if (!ids.length) return;
+    void Promise.allSettled(ids.map(async id => {
+      const detail = await apiRequest<ProductDetail>('/products/' + encodeURIComponent(id), { signal: controller.signal });
+      return mapProductDetail(detail);
+    })).then(results => {
+      if (controller.signal.aborted) return;
+      const updates = results.flatMap(result => result.status === 'fulfilled' ? [[result.value.id, result.value]] : []);
+      if (updates.length) setKnownDetails(current => ({ ...current, ...Object.fromEntries(updates) }));
+    });
+    return () => controller.abort();
+  }, [page, compare, knownDetails]);
+
+  const findCatalogProduct = (id: string) => knownDetails[id] ?? catalogProducts.find(item => item.id === id);
+  const comparedProducts = compare.map(findCatalogProduct).filter((item): item is CatalogProduct => Boolean(item));
+  const favoriteProducts = favorites.map(findCatalogProduct).filter((item): item is CatalogProduct => Boolean(item));
+  const comparisonRowsData = ['Цена', ...new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Цена')))].map(label => ({ label }));
+  const formatPrice = (value: number) => value.toLocaleString('ru-RU') + ' ₽';
 
   function toast(message: string) {
+    window.clearTimeout(noticeTimer.current);
     setNotice(message);
-    window.setTimeout(() => setNotice(''), 2300);
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 3500);
   }
 
   function saveCookieChoice(choice: 'necessary' | 'all') {
@@ -565,116 +551,135 @@ function App() {
 
   function openCategory(name: string) {
     setCategory(name);
-    setBrand(catalogProducts.find(item => item.category === name)?.brand || '');
+    setBrand('');
+    setInStockOnly(false);
     setPage('catalog');
   }
 
-  function openProducts(nextBrand: string) {
+  function openProducts(nextBrand: string, nextCategory = category) {
     setBrand(nextBrand);
+    setCategory(nextCategory);
+    setInStockOnly(false);
     setPage('products');
   }
 
-  async function addToCart(productId: string | number) {
-    if (!authToken || !signedIn) { setPage('auth'); toast('Войдите в аккаунт, чтобы добавить товар в корзину'); return; }
-    if (cartBusy) return;
-    const targetProduct=catalogProducts.find(item=>String(item.id)===String(productId));
-    if(!targetProduct)return;
-    if(String(selectedProduct.id)!==String(productId)){await chooseProduct(productId);toast('Проверьте характеристики и выберите вариант товара.');return;}
-    if (productVariants.length > 0 && !selectedVariantId) { toast('Сначала выберите вариант товара'); return; }
-    const chosenVariant=productVariants.find(variant=>String(variant.id)===selectedVariantId);
-    const stock=productVariants.length>0?Number(chosenVariant?.available_quantity||0):Number(targetProduct.availableQuantity||0);
-    if(stock<1){toast('Товара сейчас нет в наличии');return;}
-    setCartBusy(true);
-    try {
-      const result = await apiRequest<{items:Array<Record<string,any>>}>('/cart/items',{method:'POST',body:JSON.stringify({productId:String(productId),variantId:selectedVariantId || undefined,quantity:1})});
-      setServerCartLines(result.items);
-      setCart(result.items.flatMap(item => Array.from({length:Number(item.quantity)||0},()=>String(item.product_id))));
-      toast('Товар добавлен в корзину');
-    } catch(error) { toast(error instanceof Error ? error.message : 'Не удалось добавить товар'); }
-    finally {setCartBusy(false);}
+  function requireSignIn(next: Page) {
+    setAuthNext(next);
+    setPage('auth');
   }
 
-  function toggleFavorite(id: string | number) {
+  function chooseProduct(id: string) {
+    setProductRouteId(id);
+    setProductError(null);
+    setPage('product');
+  }
+
+  async function changeCart(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: object): Promise<boolean> {
+    if (cartLock.current || !authToken) return false;
+    cartLock.current = true;
+    setCartBusy(true);
+    try {
+      const result = await apiRequest<Cart>(path, { method, body: body && JSON.stringify(body) });
+      if (getAccessToken() !== authToken) return false;
+      setServerCart(result);
+      setCartError('');
+      return true;
+    } catch (error) {
+      if (getAccessToken() === authToken) toast(error instanceof Error ? error.message : 'Не удалось изменить корзину');
+      return false;
+    } finally { cartLock.current = false; setCartBusy(false); }
+  }
+
+  async function addToCart() {
+    if (!selectedProduct) return;
+    if (!signedIn) { requireSignIn('product'); return; }
+    const stock = selectedVariant?.available_quantity ?? selectedProduct.availableQuantity;
+    const quantityInCart = serverCartLines.find(item => item.product_id === selectedProduct.id && item.variant_id === (selectedVariant?.id ?? null))?.quantity ?? 0;
+    if ((productVariants.length && !selectedVariant) || quantityInCart >= Math.min(99, stock)) { toast('Доступное количество уже в корзине'); return; }
+    if (await changeCart('/cart/items', 'POST', { productId: selectedProduct.id, variantId: selectedVariant?.id, quantity: 1 })) toast('Товар добавлен в корзину');
+  }
+
+  function toggleFavorite(id: string) {
     setFavorites(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
-  function toggleCompare(id: string | number) {
+  function toggleCompare(id: string) {
     setCompare(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
-  async function chooseProduct(id: string | number) {
-    const item = catalogProducts.find(product => String(product.id) === String(id));
-    if (!item) return;
-    setSelectedProduct(item);
-    setSelectedVariantId('');
-    setProductVariants([]);
-    setPage('product');
-    try {
-      const detail = await apiRequest<{product:Record<string,any>;attributes:Array<Record<string,any>>;variants:Array<Record<string,any>>;availableQuantity:number}>('/products/'+encodeURIComponent(String(id)));
-      setProductVariants(detail.variants || []);
-      const specs=[{label:'Артикул',value:String(detail.product.sku || item.article)},...(detail.attributes||[]).map(attr=>({label:String(attr.name),value:String(attr.value)+(attr.unit?' '+attr.unit:'')}))];
-      setSelectedProduct({...item,specs,price:Number(detail.product.price_kopecks || item.price*100)/100,article:String(detail.product.sku || item.article),availableQuantity:Number(detail.availableQuantity||0)});
-    } catch(error) { toast(error instanceof Error ? error.message : 'Не удалось загрузить характеристики товара'); }
+  function signedInAs(result: { user: User; accessToken: string }) {
+    setAccessToken(result.accessToken);
+    setAuthToken(result.accessToken);
+    setUser(result.user);
+    setAuthPassword('');
+    if (authNext) { setPage(authNext); setAuthNext(null); }
+    else { setAccountTab('overview'); setPage('account'); }
   }
 
-  async function finishSignIn() {
+  async function finishSignIn(event: FormEvent) {
+    event.preventDefault();
     if (authBusy) return;
     setAuthBusy(true);
     try {
-      const result = await apiRequest<{user:{id:string;email:string;fullName:string};accessToken:string}>('/auth/login', {
-        method:'POST', body:JSON.stringify({email:authLogin.trim(),password:authPassword})
-      });
-      setAccessToken(result.accessToken);
-      setAuthToken(result.accessToken);
-      setSignedIn(true);
-      const names = result.user.fullName.trim().split(/\\s+/);
-      setProfileData(current => ({...current,firstName:names[0] || '',lastName:names.slice(1).join(' '),email:result.user.email || ''}));
-      setCheckoutData(current => ({...current,fullName:result.user.fullName,email:result.user.email || ''}));
-      setAccountTab('overview');
-      setPage('account');
+      signedInAs(await apiRequest('/auth/login', { method: 'POST', body: JSON.stringify({ email: authLogin.trim(), password: authPassword }) }));
       toast('Вы вошли в аккаунт');
-    } catch (error) {
-      toast(error instanceof Error ? error.message : 'Не удалось войти');
-    } finally { setAuthBusy(false); }
+    } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось войти'); }
+    finally { setAuthBusy(false); }
   }
 
-  async function registerAccount() {
+  async function registerAccount(event: FormEvent) {
+    event.preventDefault();
     if (authBusy) return;
+    const errors = {
+      email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authLogin.trim()) ? undefined : 'Введите корректный адрес электронной почты.',
+      password: authPassword.length >= 12 && authPassword.length <= 128 ? undefined : 'Введите от 12 до 128 символов.',
+      name: authName.trim().length >= 2 ? undefined : 'Укажите имя и фамилию.',
+      consent: authConsent ? undefined : 'Необходимо подтвердить согласие на обработку данных.',
+    };
+    setRegisterErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
     setAuthBusy(true);
     try {
-      const result = await apiRequest<{user:{id:string;email:string;fullName:string};accessToken:string}>('/auth/register', {
-        method:'POST', body:JSON.stringify({email:checkoutData.email.trim(),password:authPassword,fullName:authName.trim()})
-      });
-      setAccessToken(result.accessToken);
-      setAuthToken(result.accessToken);
-      setSignedIn(true);
-      const names = result.user.fullName.trim().split(/\\s+/);
-      setProfileData(current => ({...current,firstName:names[0] || '',lastName:names.slice(1).join(' '),email:result.user.email || ''}));
-      setAccountTab('overview');
-      setPage('account');
+      signedInAs(await apiRequest('/auth/register', { method: 'POST', body: JSON.stringify({ email: authLogin.trim(), password: authPassword, fullName: authName.trim() }) }));
       toast('Аккаунт создан');
     } catch (error) {
+      if (error instanceof ApiError && error.fields) setRegisterErrors({ email: error.fields.email, password: error.fields.password, name: error.fields.fullName });
       toast(error instanceof Error ? error.message : 'Не удалось зарегистрироваться');
     } finally { setAuthBusy(false); }
   }
 
   async function startOrderPayment(orderId: string) {
-    if (!orderId) return;
+    if (!orderId || paymentLock.current || !signedIn) return;
+    paymentLock.current = true;
+    setPaymentBusy(true);
+    setPaymentError('');
     try {
-      const result = await apiRequest<{confirmationUrl:string}>('/orders/' + encodeURIComponent(orderId) + '/payment', {method:'POST'});
+      const result = await apiRequest<{ confirmationUrl?: string; processed?: boolean }>('/orders/' + encodeURIComponent(orderId) + '/payment', { method: 'POST' });
+      if (result.processed) { setOrderRetry(value => value + 1); return; }
       if (!result.confirmationUrl || !result.confirmationUrl.startsWith('https://')) throw new Error('Платёжная ссылка недоступна');
       window.location.assign(result.confirmationUrl);
     } catch (error) {
-      toast(error instanceof Error ? error.message : 'Не удалось создать платёж');
-    }
+      const text = error instanceof Error ? error.message : 'Не удалось создать платёж';
+      if (error instanceof ApiError && error.code === 'PAYMENT_PROVIDER_NOT_CONFIGURED') setPaymentUnavailable(true);
+      setPaymentError(text);
+    } finally { paymentLock.current = false; setPaymentBusy(false); }
   }
 
   async function logout() {
-    try { await apiRequest('/auth/logout', {method:'POST'}); } catch { /* Local logout still completes. */ }
+    const request = apiRequest('/auth/logout', { method: 'POST' });
     clearAccessToken();
     setAuthToken(null);
-    setSignedIn(false);
+    setUser(null);
+    setAccountOrders(null);
+    setOrderResult(null);
+    setServerCart(null);
+    setCartError('');
+    setCheckoutData({ phone: '', comment: '' });
+    setAuthNext(null);
+    setPasswordDraft({ currentPassword: '', newPassword: '', repeated: '' });
+    checkoutKey.current = null;
     setPage('home');
+    try { await request; } catch { /* Local logout still completes. */ }
   }
 
   function goToAccount(tab: AccountTab) {
@@ -682,7 +687,28 @@ function App() {
     setPage('account');
   }
 
-  const totalUnits = serverCartLines.reduce((sum,item)=>sum+Number(item.quantity||0),0);
+  function openOrder(id: string) {
+    setActiveOrderId(id);
+    setOrderError('');
+    setPaymentError('');
+    setPaymentUnavailable(false);
+    setPaymentReturn(false);
+    setPage('order-detail');
+  }
+
+  function renderOrders(limit?: number) {
+    if (accountOrdersError) return <div className="shop-state" role="alert"><p>{accountOrdersError}</p><button onClick={() => setAccountOrdersRetry(value => value + 1)}>Повторить</button></div>;
+    if (!accountOrders) return <p role="status">Загружаем заказы…</p>;
+    if (!accountOrders.length) return <p className="account-empty">У вас пока нет заказов.</p>;
+    return (limit ? accountOrders.slice(0, limit) : accountOrders).map(order =>
+      <article className="account-order-card customer-order-card" key={order.id}>
+        <div><b>Заказ № {order.order_number}</b><small>{formatDate(order.created_at)}</small></div>
+        <strong>{formatPrice(order.total_kopecks / 100)}</strong>
+        <StatusChip status={orderStatus(order.status)} />
+        <button onClick={() => openOrder(order.id)}>Подробнее →</button>
+      </article>
+    );
+  }
 
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
@@ -690,7 +716,7 @@ function App() {
     <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="cart" />Вернуться на главную</button>
   </main>;
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode accessToken={authToken} />;
-  if (page === 'admin') return <AdminPanel onExit={() => setPage(authToken ? 'home' : 'login')} accessToken={authToken} />;
+  if (page === 'admin') return <AdminPanel onExit={() => authToken ? setPage('home') : requireSignIn('admin')} accessToken={authToken} />;
 
   const accountEntryPage = ['auth', 'login', 'login-email', 'login-code', 'register', 'recover-password'].includes(page);
 
@@ -710,7 +736,7 @@ function App() {
           <button className={'header-icon ' + (compare.length ? 'is-active' : '')} aria-label="Сравнение" onClick={() => setPage('compare')}><Icon name="compare" /></button>
           <button className={'header-icon ' + (favorites.length ? 'is-active' : '')} aria-label="Избранное" onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')}><Icon name="heart" /></button>
           <button className="header-icon" aria-label="Административная панель" title="Административная панель" onClick={() => setPage('admin')}><Icon name="settings" /></button>
-          <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? 'Иван' : 'Войти'}</span></button>
+          <button className="header-pill login-pill" onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}><Icon name="user" /><span>{signedIn ? (user?.fullName.split(/\s+/)[0] || 'Аккаунт') : 'Войти'}</span></button>
         </div>
       </header>}
       {accountEntryPage && <header className="auth-header"><button onClick={() => setPage('home')}>бинот аккаунт</button></header>}
@@ -719,11 +745,13 @@ function App() {
         {page === 'home' && (
           <section className="home-screen">
             <h1 className="visually-hidden">Запчасти и комплектующие для ноутбуков</h1>
+            {catalogLoading && !homeCategories.length && <p className="shop-state" role="status">Загружаем категории…</p>}
+            {catalogError && !homeCategories.length && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
             <div className="category-grid" aria-label="Категории товаров">
               {homeCategories.map(item => (
-                <button className={'category-card ' + item.tone} key={item.key} onClick={() => openCategory(item.title)}>
-                  <span className="category-title">{item.title}</span>
-                  <div className="category-art"><img src={homeCategoryAssets[item.key]} alt="" draggable={false} /></div>
+                <button className={'category-card ' + item.art} key={item.id} onClick={() => openCategory(item.name)}>
+                  <span className="category-title">{item.name}</span>
+                  <div className="category-art"><img src={homeCategoryAssets[item.art]} alt="" draggable={false} /></div>
                 </button>
               ))}
             </div>
@@ -740,13 +768,13 @@ function App() {
             <div className="catalog-columns">
               <nav className="catalog-sidebar" aria-label="Категории каталога">
                 {serverCategories.filter(item => !item.parent_id).map(item => (
-                  <button key={item.id} className={category === item.name ? 'selected' : ''} onClick={() => { setCategory(item.name); setBrand(catalogProducts.find(product => product.category === item.name)?.brand || ''); }}>{item.name}</button>
+                  <button key={item.id} className={category === item.name ? 'selected' : ''} onClick={() => openCategory(item.name)}>{item.name}</button>
                 ))}
               </nav>
               <div className="catalog-brands">
                 {catalogLoading && <p className="catalog-loading">Загружаем каталог…</p>}
-                {catalogError && <p className="catalog-error">{catalogError}</p>}
-                {!catalogLoading && !catalogError && catalogProducts.length===0 && <p className="catalog-error">Каталог пока пуст. Товары появятся после добавления в административной панели.</p>}
+                {catalogError && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
+                {!catalogLoading && !catalogError && categoryProducts.length === 0 && <p className="catalog-error">В этой категории пока нет товаров.</p>}
                 <div className="brand-list">
                   {categoryBrands.map(item => (
                     <button key={item} onClick={() => openProducts(item)}>{category} {item}</button>
@@ -759,7 +787,7 @@ function App() {
               <div className="catalog-sort">
                 <span>Сортировка</span>
                 <button className={sort === 'alphabet' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('alphabet')}><Icon name="sort-alphabet" />По алфавиту</button>
-                <button className={sort === 'popular' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('popular')}><Icon name="sort-popular" />По популярности</button>
+                <button className={sort === 'recent' ? 'sort-chip active' : 'sort-chip'} onClick={() => setSort('recent')}><Icon name="sort-popular" />Сначала новые</button>
               </div>
             </div>
           </section>
@@ -769,7 +797,9 @@ function App() {
           <section className="products-screen">
             <h1 className="listing-title">{category} {brand}</h1>
             <div className="listing-grid">
-              {visibleProducts.length === 0 && <p className="empty-cart">По выбранным параметрам товары не найдены.</p>}
+              {catalogLoading && <p className="shop-state" role="status">Загружаем товары…</p>}
+              {catalogError && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
+              {!catalogLoading && !catalogError && !visibleProducts.length && <p className="empty-cart">По выбранным параметрам товары не найдены.</p>}
               {visibleProducts.map(item => (
                 <article className="listing-card" key={item.id}>
                   <button className="listing-main" onClick={() => chooseProduct(item.id)}>
@@ -791,60 +821,67 @@ function App() {
                 <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина{totalUnits > 0 && <b className="counter">{totalUnits}</b>}</button>
               </div>
               <div className="filter-actions">
-                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="battery" />Ёмкость</button>
-                <button className="filter-chip" onClick={() => setShowFilters(!showFilters)}><Icon name="voltage" />Выходное напряжение</button>
+                <button className="filter-chip" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры и сортировка</button>
               </div>
-              <button className="mobile-filter-trigger" onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
+              <button className="mobile-filter-trigger" aria-expanded={showFilters} onClick={() => setShowFilters(!showFilters)}><Icon name="filter" />Фильтры</button>
             </div>
             {showFilters && (
               <div className="filter-popover">
                 <button className="popover-close" onClick={() => setShowFilters(false)} aria-label="Закрыть"><Icon name="close" /></button>
-                <label>Ёмкость<select value={capacityFilter} onChange={event => setCapacityFilter(event.target.value)}><option>Любая ёмкость</option><option>До 3000 mAh</option><option>3000–4000 mAh</option><option>От 4000 mAh</option></select></label>
-                <label>Напряжение<select value={voltageFilter} onChange={event => setVoltageFilter(event.target.value)}><option>Любое напряжение</option><option>10.8 V</option><option>11.1 V</option><option>15.4 V</option></select></label>
+                <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} />Только в наличии</label>
+                <label>Сортировка<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
                 <button className="action-button blue-button" onClick={() => setShowFilters(false)}>Применить</button>
               </div>
             )}
           </section>
         )}
 
-        {page === 'product' && (
+        {page === 'product' && (selectedProduct ? (
           <section className="detail-screen">
-            <div className="detail-image"><ProductArt product={selectedProduct} /></div>
+            <div className="detail-gallery">
+              <div className="detail-image"><ProductArt product={{ ...selectedProduct, images: selectedProduct.images.slice(activeImage, activeImage + 1) }} /></div>
+              {selectedProduct.images.length > 1 && <div className="detail-image-picker" aria-label="Фотографии товара">{selectedProduct.images.map((image, index) => <button key={image.url} type="button" aria-label={'Фотография ' + (index + 1)} aria-pressed={index === activeImage} onClick={() => setActiveImage(index)}><img src={image.url} alt="" loading="lazy" /></button>)}</div>}
+            </div>
             <div className="detail-content">
               <h1>{selectedProduct.title}</h1>
+              {selectedProduct.description && <p className="detail-description">{selectedProduct.description}</p>}
               <div className="spec-list">
-                {selectedProduct.specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
+                {selectedProduct.specs.map((spec, index) => <div key={index}><span>{spec.label}</span><b>{spec.value}</b></div>)}
               </div>
-              <strong className="detail-price">{formatPrice(selectedVariantId ? Number(productVariants.find(v=>String(v.id)===selectedVariantId)?.price_kopecks||selectedProduct.price*100)/100 : selectedProduct.price)}</strong>
-              <p className="product-stock-status">{productVariants.length>0?(selectedVariantId?(Number(productVariants.find(v=>String(v.id)===selectedVariantId)?.available_quantity||0)>0?'В наличии: '+String(productVariants.find(v=>String(v.id)===selectedVariantId)?.available_quantity)+' шт.':'Нет в наличии'):'Выберите вариант для проверки остатка'):(Number(selectedProduct.availableQuantity||0)>0?'В наличии: '+selectedProduct.availableQuantity+' шт.':'Нет в наличии')}</p>
-              {productVariants.length > 0 && <label className="product-variant-select">Вариант товара<select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}><option value="">Выберите вариант</option>{productVariants.map(variant=><option key={String(variant.id)} value={String(variant.id)}>{String(variant.name || variant.sku)} — {formatPrice(Number(variant.price_kopecks||0)/100)} · остаток {Number(variant.available_quantity||0)}</option>)}</select></label>}
+              <strong className="detail-price">{productVariants.length > 0 && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
+              <p className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант для проверки остатка' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</p>
               {productVariants.length > 0 && <label className="product-variant-select">Вариант товара
-                <select value={selectedVariantId} onChange={event=>setSelectedVariantId(event.target.value)}>
+                <select value={selectedVariantId} onChange={event => setSelectedVariantId(event.target.value)}>
                   <option value="">Выберите вариант</option>
-                  {productVariants.map(variant=><option key={String(variant.id)} value={String(variant.id)}>{String(variant.name || variant.sku)} — {formatPrice(Number(variant.price_kopecks||0)/100)} · остаток {Number(variant.available_quantity||0)}</option>)}
+                  {productVariants.map(variant => <option key={variant.id} value={variant.id}>{variant.name || variant.sku} — {formatPrice(variant.price_kopecks / 100)} · остаток {variant.available_quantity}</option>)}
                 </select>
               </label>}
-
+              {totalUnits > 0 && <button className="detail-cart-link" onClick={() => setPage('cart')}>Открыть корзину · {totalUnits} шт.</button>}
             </div>
             <div className="detail-bottom">
-              <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
+              <button className="action-button blue-button" onClick={() => openCategory(selectedProduct.category)}><Icon name="menu" />Открыть каталог</button>
               <div className="detail-actions">
-                <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand)}><Icon name="external" />Перейти к бренду {selectedProduct.brand}</button>
-                <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
-                <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
-                <button className="action-button dark-button" disabled={cartBusy || (productVariants.length>0 && !selectedVariantId)} onClick={() => void addToCart(selectedProduct.id)}><Icon name="cart" />{cartBusy ? 'Добавляем…' : 'Добавить в корзину'}</button>
+                <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}><Icon name="external" />Товары бренда {selectedProduct.brand}</button>
+                <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
+                <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
+                <button className="action-button dark-button" disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}><Icon name="cart" />{cartBusy ? 'Добавляем…' : 'Добавить в корзину'}</button>
               </div>
             </div>
           </section>
-        )}
+        ) : (
+          <section className="simple-screen"><div className="simple-card shop-state">
+            {!productRouteId || activeProductError?.notFound ? <h1>Товар не найден</h1> : activeProductError ? <><h1>Не удалось загрузить товар</h1><p role="alert">{activeProductError.message}</p><button onClick={() => setProductRetry(value => value + 1)}>Повторить</button></> : <h1 role="status">Загружаем товар…</h1>}
+            <button className="action-button blue-button" onClick={() => setPage('catalog')}>Открыть каталог</button>
+          </div></section>
+        ))}
 
         {page === 'cart' && (
-          cart.length === 0 ? (
+          cartLoading || cartError ? (
+            <section className="simple-screen"><div className="simple-card shop-state"><h1>Корзина</h1>{cartError ? <><p role="alert">{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></> : <p role="status">Загружаем корзину…</p>}</div></section>
+          ) : !totalUnits ? (
             <section className="cart-empty-screen">
               <h1>Корзина</h1>
-              <div className="cart-empty-art">
-                <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" aria-hidden="true" />
-              </div>
+              <div className="cart-empty-art"><img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" aria-hidden="true" /></div>
               <h2>Упс, тут пусто</h2>
               <button className="action-button blue-button cart-empty-catalog" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
             </section>
@@ -853,47 +890,46 @@ function App() {
               <h1>Корзина</h1>
               <div className="cart-layout">
                 <div className="cart-products">
-                  {serverCartLines.map((line, index) => {
-                    const item = catalogProducts.find(product => String(product.id) === String(line.product_id)) || {id:String(line.product_id),title:String(line.product_name || 'Товар'),brand:'',category:'',price:Number(line.price_kopecks || 0)/100,article:String(line.sku || ''),capacity:'—',voltage:'—',art:'cases',specs:[]};
+                  {serverCartLines.map(line => {
+                    const item = findCatalogProduct(line.product_id) || cartProduct(line);
+                    const itemPath = '/cart/items/' + encodeURIComponent(line.cart_line_id);
                     return (
-                      <article className="cart-product" key={String(line.cart_line_id || index)}>
-                        <button className="cart-product-main" onClick={() => void chooseProduct(String(line.product_id))} aria-label={'Открыть товар: ' + item.title}>
+                      <article className="cart-product customer-cart-product" key={line.cart_line_id}>
+                        <button className="cart-product-main" onClick={() => chooseProduct(line.product_id)} aria-label={'Открыть товар: ' + item.title}>
                           <div className="cart-product-image"><ProductArt product={item} compact /></div>
-                          <div className="cart-product-info"><strong>{item.title}</strong><small>{line.sku || item.article} · {line.quantity} шт.</small><b>{formatPrice(Number(line.price_kopecks || 0)/100)}</b></div>
+                          <div className="cart-product-info"><strong>{item.title}</strong><small>Артикул: {line.sku}</small><b>{formatPrice(line.price_kopecks * line.quantity / 100)}</b></div>
                         </button>
-                        <button className="remove-button" aria-label="Удалить товар" disabled={cartBusy} onClick={async () => {
-                          setCartBusy(true);
-                          try { const result=await apiRequest<{items:Array<Record<string,any>>}>('/cart/items/'+encodeURIComponent(String(line.cart_line_id)),{method:'DELETE'}); setServerCartLines(result.items); setCart(result.items.flatMap(row=>Array.from({length:Number(row.quantity)||0},()=>String(row.product_id)))); }
-                          catch(error){toast(error instanceof Error?error.message:'Не удалось удалить товар');}
-                          finally{setCartBusy(false);}
-                        }}><Icon name="close" /></button>
+                        <div className="cart-line-controls">
+                          <div className="cart-quantity" role="group" aria-label={'Количество: ' + line.sku}>
+                            <button type="button" aria-label={'Уменьшить количество: ' + line.sku} disabled={cartBusy || line.quantity <= 1} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity - 1 })}>−</button>
+                            <output aria-live="polite">{line.quantity}</output>
+                            <button type="button" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}>+</button>
+                          </div>
+                          <button className="remove-button" aria-label={'Удалить товар: ' + line.sku} disabled={cartBusy} onClick={() => void changeCart(itemPath, 'DELETE')}><Icon name="close" /></button>
+                          {line.quantity > line.available_quantity && <small className="cart-stock-warning">В наличии: {line.available_quantity} шт.</small>}
+                        </div>
                       </article>
                     );
                   })}
                 </div>
                 <aside className="cart-summary">
-                  <div className="summary-head"><h2>Ваша корзина</h2><span>{cart.length} {cart.length === 1 ? 'товар' : 'товаров'} · {formatPrice(cartTotal)}</span></div>
-                  <div className="summary-row"><span>Товары ({cart.length})</span><b>{formatPrice(cartTotal)}</b></div>
-                  <div className="summary-row"><span>Скидка</span><b>0₽</b></div>
+                  <div className="summary-head"><h2>Ваша корзина</h2><span>{totalUnits} шт.</span></div>
                   <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
-                  <h3>Способ доставки</h3>
-                  <button className={'delivery-option ' + (delivery === 'pickup' ? 'chosen' : '')} onClick={() => setDelivery('pickup')}>
+                  <h3>Способ получения</h3>
+                  <div className="delivery-option chosen">
                     <strong>Самовывоз</strong>
-                    <span>г. Москва, Пятницкое шоссе, д.18, пав.525, 2-й этаж, линия "Ж".</span>
-                    <small>Бесплатно <em>с 10:00 до 18:00</em></small>
-                  </button>
-                  <button type="button" className={'delivery-option unavailable ' + (delivery === 'courier' ? 'chosen' : '')} disabled aria-disabled="true">
-                    <strong>Доставка и ПВЗ</strong><span>Временно недоступно</span>
-                  </button>
+                    <span>г. Москва, Пятницкое шоссе, д. 18, пав. 525, 2-й этаж, линия «Ж».</span>
+                    <small>Бесплатно</small>
+                  </div>
+                  <p>Доставка пока недоступна.</p>
                   <div className="checkout-actions">
-                    <button className="promo-button" onClick={() => toast('Поле промокода появится после подключения оформления')}>Промокод</button>
-                    <button className="action-button dark-button" disabled={!cart.length} onClick={() => { if (!signedIn) { setPage('auth'); toast('Войдите в аккаунт для оформления заказа'); } else setPage('checkout'); }}><Icon name="external" />Оформить заказ</button>
+                    <button className="action-button dark-button" disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => setPage('checkout')}><Icon name="external" />Оформить заказ</button>
                   </div>
                 </aside>
               </div>
               <div className="cart-bottom">
                 <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="clear-button" onClick={() => setCart([])}><Icon name="trash" />Очистить</button>
+                <button className="clear-button" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}><Icon name="trash" />Очистить</button>
               </div>
             </section>
           )
@@ -902,79 +938,62 @@ function App() {
         {page === 'checkout' && (
           <section className="checkout-screen">
             <h1>Оформление заказа</h1>
-            {cart.length === 0 ? (
-              <div className="checkout-empty">
-                <p>В корзине пока нет товаров.</p>
-                <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-              </div>
+            {!signedIn ? <div className="checkout-empty"><p>Войдите, чтобы оформить заказ.</p><button className="action-button blue-button" onClick={() => requireSignIn('checkout')}>Войти</button></div>
+            : cartLoading ? <p role="status">Загружаем корзину…</p>
+            : cartError ? <div className="shop-state" role="alert"><p>{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></div>
+            : !totalUnits ? (
+              <div className="checkout-empty"><p>В корзине пока нет товаров.</p><button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button></div>
             ) : (
-              <form className="checkout-layout" onSubmit={async (event) => {
+              <form className="checkout-layout" onSubmit={async event => {
                 event.preventDefault();
-                if (!signedIn || !authToken) { setPage('auth'); toast('Войдите в аккаунт для оформления заказа'); return; }
-                if (checkoutBusy) return;
-                if (serverCartLoading || serverCartCount === null) { toast('Загружаем корзину…'); return; }
-                if (serverCartCount === 0) { toast('Корзина магазина пока пуста. Каталог и складские остатки ещё не загружены на сервер.'); return; }
+                if (!signedIn || !serverCart || checkoutLock.current) return;
+                checkoutLock.current = true;
                 setCheckoutBusy(true);
                 try {
-                  const checkoutBody = {deliveryMethod:'pickup',phone:checkoutData.phone,comment:checkoutData.comment};
-                  await apiRequest('/checkout/quote', {method:'POST',body:JSON.stringify(checkoutBody)});
-                  const order = await apiRequest<{orderId:string;orderNumber:string}>('/checkout/orders', {
-                    method:'POST',headers:{'Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(checkoutBody)
+                  // Retry a request with an uncertain result using the same cart's key.
+                  const attempt = checkoutKey.current?.cartId === serverCart.cartId ? checkoutKey.current : { cartId: serverCart.cartId, key: crypto.randomUUID() };
+                  checkoutKey.current = attempt;
+                  const order = await apiRequest<{ orderId: string; orderNumber: string }>('/checkout/orders', {
+                    method: 'POST', headers: { 'Idempotency-Key': attempt.key },
+                    body: JSON.stringify({ deliveryMethod: 'pickup', phone: checkoutData.phone, comment: checkoutData.comment }),
                   });
-                  setActiveOrderId(order.orderId);
-                  setOrderNumber(order.orderNumber);
-                  setCart([]);
-                  setOrderDetails(null);
-                  setPaymentReturn(false);
-                  setPage('order-detail');
-                  await startOrderPayment(order.orderId);
+                  if (getAccessToken() !== authToken) return;
+                  checkoutKey.current = null;
+                  setServerCart(null);
+                  setCartRetry(value => value + 1);
+                  setAccountOrders(null);
+                  setPaymentUnavailable(false);
+                  openOrder(order.orderId);
                 } catch (error) {
-                  const apiError = error as Error & {code?:string};
-                  toast(apiError.code === 'CART_EMPTY'
-                    ? 'Серверная корзина пока пуста: каталог и складские остатки ещё не загружены в базу магазина.'
-                    : (apiError.message || 'Не удалось оформить заказ'));
-                } finally { setCheckoutBusy(false); }
+                  if (getAccessToken() === authToken) toast(error instanceof Error ? error.message : 'Не удалось оформить заказ');
+                } finally { checkoutLock.current = false; setCheckoutBusy(false); }
               }}>
                 <div className="checkout-fields">
-                  <label>ФИО
-                    <input required autoComplete="name" value={checkoutData.fullName} onChange={event => setCheckoutData(current => ({ ...current, fullName: event.target.value }))} />
-                  </label>
-                  <label>E-mail
-                    <input required type="email" autoComplete="email" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))} />
-                  </label>
+                  {user && <div className="checkout-identity"><strong>Получатель</strong><span>{user.fullName}</span><span>{user.email}</span></div>}
                   <label>Телефон
-                    <input required type="tel" autoComplete="tel" value={checkoutData.phone} onChange={event => setCheckoutData(current => ({ ...current, phone: event.target.value }))} />
-                  </label>
-                  <label className="disabled-field">Адрес доставки
-                    <input disabled placeholder="Недоступно для вашего заказа" />
+                    <input required minLength={7} maxLength={32} type="tel" autoComplete="tel" value={checkoutData.phone} onChange={event => setCheckoutData(current => ({ ...current, phone: event.target.value }))} />
                   </label>
                   <label>Комментарий к заказу
-                    <textarea rows={2} value={checkoutData.comment} onChange={event => setCheckoutData(current => ({ ...current, comment: event.target.value }))} />
+                    <textarea rows={3} maxLength={1000} value={checkoutData.comment} onChange={event => setCheckoutData(current => ({ ...current, comment: event.target.value }))} />
                   </label>
                 </div>
                 <aside className="checkout-summary">
-                  <h2>Способ оплаты</h2>
-                  <div className="payment-options">
-                    <div className="payment-option chosen" aria-label="Онлайн-оплата через ЮKassa">
-                      <strong>Онлайн-оплата через ЮKassa</strong>
-                      <span>Банковская карта и СБП — доступные способы будут показаны на защищённой странице оплаты.</span>
-                    </div>
-                  </div>
-                  {serverCartCount === 0 && <p className="checkout-backend-notice">Добавьте товар в корзину, чтобы перейти к оформлению заказа.</p>}
-                  <h2 className="checkout-products-title">Товары:</h2>
+                  <h2>Оплата</h2>
+                  <div className="payment-options"><div className="payment-option chosen"><strong>Онлайн через ЮKassa</strong><span>После создания заказа можно перейти на защищённую страницу оплаты, если сервис подключён.</span></div></div>
+                  <h2 className="checkout-products-title">Товары</h2>
                   <div className="checkout-products">
-                    {serverCartLines.map((line,index) => {
-                      const item=catalogProducts.find(product=>String(product.id)===String(line.product_id)) || {id:String(line.product_id),title:String(line.product_name||'Товар'),brand:'',category:'',price:Number(line.price_kopecks||0)/100,article:String(line.sku||''),capacity:'—',voltage:'—',art:'cases',specs:[]};
-                      return <div className="checkout-product" key={String(line.cart_line_id||index)}>
+                    {serverCartLines.map(line => {
+                      const item = findCatalogProduct(line.product_id) || cartProduct(line);
+                      return <div className="checkout-product" key={line.cart_line_id}>
                         <div className="checkout-product-art"><ProductArt product={item} compact /></div>
-                        <div><strong>{formatPrice(Number(line.price_kopecks||0)*Number(line.quantity||0)/100)}</strong><span>{item.title} · {line.quantity} шт.</span></div>
+                        <div><strong>{formatPrice(line.price_kopecks * line.quantity / 100)}</strong><span>{item.title} · {line.sku} · {line.quantity} шт.</span></div>
                       </div>;
                     })}
                   </div>
                   <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
                   <div className="checkout-buttons">
-                    <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')}><Icon name="close" />Отмена</button>
-                    <button type="submit" disabled={checkoutBusy || serverCartLoading || serverCartCount === 0 || serverCartCount === null} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? "Оформляем…" : "Перейти к оплате"}</button>
+                    <button type="button" className="action-button cancel-button" onClick={() => setPage('cart')} disabled={checkoutBusy}><Icon name="close" />Назад</button>
+                    <button type="submit" disabled={checkoutBusy || cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} className="action-button dark-button"><Icon name="external" />{checkoutBusy ? 'Оформляем…' : 'Создать заказ'}</button>
                   </div>
                 </aside>
               </form>
@@ -983,38 +1002,37 @@ function App() {
         )}
 
         {page === 'order-success' && (
-          <section className="simple-screen">
-            <div className="simple-card success-card">
-              <div className="success-mark"><Icon name="check" /></div>
-              <p className="eyebrow">ЗАКАЗ СОЗДАН</p>
-              <h1>Заказ оформлен</h1>
-              <p>Номер заказа: <strong>№ {orderNumber}</strong></p>
-              <button className="action-button blue-button" onClick={() => setPage('order-detail')}>Перейти к оплате</button>
-            </div>
-          </section>
+          <section className="simple-screen"><div className="simple-card shop-state"><h1>Ваши заказы</h1><p>Проверить статус и оплату можно в личном кабинете.</p><button className="action-button blue-button" onClick={() => goToAccount('orders')}>Мои заказы</button></div></section>
         )}
 
         {page === 'order-detail' && (
           <section className="order-detail-screen">
             <div className="order-detail-heading">
-              <div><p className="eyebrow">ЛИЧНЫЙ КАБИНЕТ</p><h1>Заказ {orderDetails?.order?.order_number ? '№ ' + String(orderDetails.order.order_number) : orderNumber ? '№ ' + orderNumber : ''}</h1></div>
-              <button className="account-auth-back" onClick={() => setPage('account')}>В личный кабинет</button>
+              <h1>Заказ{orderDetails ? ' № ' + orderDetails.order.order_number : ''}</h1>
+              <button className="account-auth-back" onClick={() => goToAccount('orders')}>Мои заказы</button>
             </div>
-            {orderLoading && !orderDetails && <p className="order-detail-state">Загружаем данные заказа…</p>}
-            {!orderLoading && !orderDetails && <div className="order-detail-state"><p>Не удалось загрузить заказ. Проверьте авторизацию.</p><button className="action-button blue-button" onClick={() => {setOrderLoading(true);void apiRequest('/account/orders/'+encodeURIComponent(activeOrderId)).then((result:any)=>setOrderDetails(result)).catch((error:Error)=>toast(error.message)).finally(()=>setOrderLoading(false));}}>Повторить</button></div>}
-            {orderDetails && <>
-              <div className="order-detail-status"><span>Статус заказа</span><strong>{String(orderDetails.order.status)}</strong><span>Оплата</span><strong>{String(orderDetails.order.payment_status)}</strong></div>
+            {!signedIn ? <div className="order-detail-state"><p>Войдите, чтобы посмотреть заказ.</p><button className="action-button blue-button" onClick={() => requireSignIn('order-detail')}>Войти</button></div>
+            : !activeOrderId || orderError ? <div className="order-detail-state"><p role="alert">{orderError || 'Заказ не найден'}</p>{activeOrderId && <button className="action-button blue-button" onClick={() => setOrderRetry(value => value + 1)}>Повторить</button>}</div>
+            : !orderDetails ? <p className="order-detail-state" role="status">Загружаем данные заказа…</p>
+            : <>
+              <div className="order-detail-status"><span>Статус заказа</span><strong>{orderStatus(orderDetails.order.status)}</strong><span>Оплата</span><strong>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</strong></div>
               <div className="order-detail-content">
                 <div className="order-detail-items">
                   <h2>Состав заказа</h2>
-                  {orderDetails.items.map((item,index)=><article className="order-detail-item" key={String(item.id || index)}><div><b>{String(item.name_snapshot || 'Товар')}</b><small>Артикул: {String(item.sku_snapshot || '—')} · {String(item.quantity)} шт.</small></div><strong>{formatPrice(Number(item.line_total_kopecks || 0)/100)}</strong></article>)}
+                  {orderDetails.items.map(item => <article className="order-detail-item" key={item.id}><div><b>{item.name_snapshot}</b><small>Артикул: {item.sku_snapshot} · {item.quantity} шт.</small></div><strong>{formatPrice(item.line_total_kopecks / 100)}</strong></article>)}
                 </div>
                 <aside className="order-detail-total">
-                  <h2>Итого</h2><strong>{formatPrice(Number(orderDetails.order.total_kopecks || 0)/100)}</strong>
-                  {orderDetails.order.payment_status === 'pending' ? <><p>Заказ ожидает оплаты. После оплаты статус обновится автоматически.</p><button className="action-button dark-button" onClick={()=>void startOrderPayment(activeOrderId)}>Оплатить через ЮKassa</button></> : <p>{orderDetails.order.payment_status === 'paid' ? 'Оплата подтверждена.' : 'Текущий статус оплаты: ' + String(orderDetails.order.payment_status)}</p>}
+                  <h2>Итого</h2><strong>{formatPrice(orderDetails.order.total_kopecks / 100)}</strong>
+                  {orderDetails.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending' && <>
+                    <p>{paymentReturn ? 'Ожидаем подтверждение платежа. Статус обновится после ответа платёжного сервиса.' : 'Заказ создан и ожидает оплаты.'}</p>
+                    {paymentError && <p role="alert">{paymentError}</p>}
+                    {paymentReturn && <button className="action-button cancel-button" onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</button>}
+                    {!paymentUnavailable && <button className="action-button dark-button" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Подключаем оплату…' : 'Оплатить через ЮKassa'}</button>}
+                  </>}
                 </aside>
               </div>
-              <div className="order-detail-footer"><button className="action-button blue-button" onClick={() => setPage('account')}>Мои заказы</button><button className="action-button cancel-button" onClick={() => setPage('home')}>На главную</button></div>
+              {orderDetails.history.length > 0 && <div className="order-detail-items order-history"><h2>История заказа</h2>{orderDetails.history.map((event, index) => <div className="order-detail-item" key={index}><div><b>{orderStatus(event.new_status)}</b>{event.comment && <small>{event.comment}</small>}</div><time dateTime={new Date(event.created_at).toISOString()}>{formatDate(event.created_at)}</time></div>)}</div>}
+              <div className="order-detail-footer"><button className="action-button blue-button" onClick={() => goToAccount('orders')}>Мои заказы</button><button className="action-button cancel-button" onClick={() => setPage('home')}>На главную</button></div>
             </>}
           </section>
         )}
@@ -1024,34 +1042,18 @@ function App() {
             <h1 className="visually-hidden">Вход в аккаунт</h1>
             <div className="auth-card">
               <button className="auth-choice primary-choice" onClick={() => setPage('login')}>Войти по почте и паролю</button>
-              <button className="auth-choice" onClick={() => setPage('login-email')}>Войти с электронной почтой</button>
-              <button className="auth-choice" onClick={() => toast('Вход через VK ID подключим после настройки OAuth на backend')}>Войти с VK ID</button>
-              <button className="auth-choice" onClick={() => toast('Вход через Yandex ID подключим после настройки OAuth на backend')}>Войти с Yandex ID</button>
               <div className="auth-register"><span>Нет аккаунта?</span><button onClick={() => setPage('register')}>Зарегистрироваться</button></div>
             </div>
             <button className="auth-admin-link" onClick={() => setPage('admin')}>Для сотрудников — вход в админ-панель</button>
           </section>
         )}
 
-        {page === 'login-email' && (
-          <section className="account-auth-screen">
-            <div className="account-auth-card">
-              <h1>Электронная почта</h1>
-              <label className="auth-field-label" htmlFor="login-email-input">Электронная почта</label>
-              <input id="login-email-input" type="email" autoComplete="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event => setCheckoutData(current => ({ ...current, email: event.target.value }))}/>
-              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}setAuthLogin(checkoutData.email.trim());setPage('login');}}>Продолжить</button>
-              <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
-              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
-            </div>
-          </section>
-        )}
-
         {page === 'register' && (
           <section className="account-auth-screen">
-            <div className="account-auth-card register-auth-card">
+            <form noValidate className="account-auth-card register-auth-card" onSubmit={registerAccount}>
               <h1>Регистрация</h1>
               <label>Почта
-                <input id="register-email" type="email" autoComplete="email" aria-invalid={Boolean(registerErrors.email)} aria-describedby={registerErrors.email ? 'register-email-error' : undefined} value={checkoutData.email} onChange={e=>{setCheckoutData(current=>({...current,email:e.target.value}));setRegisterErrors(current=>({...current,email:undefined}));}} placeholder="example@mail.com"/>
+                <input id="register-email" type="email" autoComplete="email" aria-invalid={Boolean(registerErrors.email)} aria-describedby={registerErrors.email ? 'register-email-error' : undefined} value={authLogin} onChange={e=>{setAuthLogin(e.target.value);setRegisterErrors(current=>({...current,email:undefined}));}} placeholder="example@mail.com"/>
                 {registerErrors.email && <span className="field-error" id="register-email-error">{registerErrors.email}</span>}
               </label>
               <label>Пароль
@@ -1067,62 +1069,37 @@ function App() {
                 <span>Я даю отдельное согласие на обработку персональных данных (<button type="button" className="consent-link" onClick={()=>setPage('privacy')}>прочитать текст согласия</button>)</span>
               </label>
               {registerErrors.consent && <span className="field-error" id="register-consent-error">{registerErrors.consent}</span>}
-              <button className="account-auth-submit" disabled={authBusy} onClick={async ()=>{
-                const errors = {
-                  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(checkoutData.email) ? undefined : 'Введите корректный адрес электронной почты.',
-                  password: authPassword.length >= 12 ? undefined : 'Пароль должен содержать не менее 12 символов.',
-                  name: authName.trim().length >= 2 ? undefined : 'Укажите имя и фамилию.',
-                  consent: authConsent ? undefined : 'Необходимо подтвердить согласие на обработку данных.',
-                };
-                setRegisterErrors(errors);
-                if (Object.values(errors).some(Boolean)) return;
-                await registerAccount();
-              }}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>
-              <button className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
-            </div>
+              <button type="submit" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</button>
+              <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
+            </form>
           </section>
         )}
 
-        {page === 'recover-password' && (
-          <section className="account-auth-screen">
-            <div className="account-auth-card recovery-auth-card">
-              <h1>Восстановление пароля</h1>
-              <p>Введите адрес электронной почты, указанный при регистрации. Инструкции для восстановления пароля появятся после подключения сервиса авторизации.</p>
-              <label>Электронная почта<input type="email" placeholder="example@mail.com" value={checkoutData.email} onChange={event=>setCheckoutData(current=>({...current,email:event.target.value}))}/></label>
-              <button className="account-auth-submit" onClick={()=>{if(!checkoutData.email.includes('@')){toast('Введите корректную почту');return;}toast('Функция восстановления станет доступна после подключения backend');}}>Отправить ссылку</button>
-              <button className="account-auth-back" onClick={()=>setPage('login')}>Вернуться ко входу</button>
-            </div>
-          </section>
+        {(page === 'recover-password' || page === 'login-code') && (
+          <section className="account-auth-screen"><div className="account-auth-card recovery-auth-card">
+            <h1>{page === 'recover-password' ? 'Восстановление пароля' : 'Вход по коду'}</h1>
+            <p>{page === 'recover-password' ? 'Автоматическое восстановление пароля пока недоступно.' : 'Вход по коду пока недоступен.'} Для помощи со входом свяжитесь с магазином.</p>
+            <button className="account-auth-submit" onClick={() => setPage('contacts')}>Контакты магазина</button>
+            <button className="account-auth-back" onClick={() => setPage('login')}>Вернуться ко входу</button>
+          </div></section>
         )}
 
-        {page === 'login-code' && (
+        {(page === 'login' || page === 'login-email') && (
           <section className="account-auth-screen">
-            <div className="account-auth-card">
-              <h1>Код на {checkoutData.email||'вашу почту'}</h1>
-              <p>Введите четырёхзначный код из письма.</p>
-              <input className="account-code-input" inputMode="numeric" maxLength={4} value={authCode} onChange={e=>setAuthCode(e.target.value.replace(/\D/g,'').slice(0,4))} placeholder="0000"/>
-              <button className="account-auth-submit" onClick={()=>{if(authCode.length!==4){toast('Введите код из четырёх цифр');return;}finishSignIn();}}>Войти</button>
-              <button className="account-auth-back" onClick={()=>setPage('login-email')}>Изменить электронную почту</button>
-            </div>
-          </section>
-        )}
-
-        {page === 'login' && (
-          <section className="account-auth-screen">
-            <div className="account-auth-card">
-              <h1>Логин и пароль</h1>
-              <label>Электронная почта<input type="email" autoComplete="email" value={authLogin} onChange={e=>setAuthLogin(e.target.value)} placeholder="example@mail.com"/></label>
-              <label>Пароль<input type="password" value={authPassword} onChange={e=>setAuthPassword(e.target.value)} placeholder="Пароль"/></label>
-              <button className="account-auth-forgot" onClick={()=>setPage('login-email')}>Забыли пароль?</button>
-              <button className="account-auth-submit" disabled={authBusy} onClick={()=>{if(!authLogin.trim()||!authPassword){toast('Введите почту и пароль');return;}void finishSignIn();}}>{authBusy ? 'Входим…' : 'Войти'}</button>
-              <div className="account-auth-footer"><span>Нет аккаунта?</span><button onClick={()=>setPage('register')}>Зарегистрироваться</button></div>
-              <button className="account-auth-back" onClick={()=>setPage('auth')}>Назад к способам входа</button>
-            </div>
+            <form className="account-auth-card" onSubmit={finishSignIn}>
+              <h1>Вход в аккаунт</h1>
+              <label>Электронная почта<input type="email" autoComplete="username" required value={authLogin} onChange={event => setAuthLogin(event.target.value)} /></label>
+              <label>Пароль<input type="password" autoComplete="current-password" required maxLength={128} value={authPassword} onChange={event => setAuthPassword(event.target.value)} /></label>
+              <button type="button" className="account-auth-forgot" onClick={() => setPage('recover-password')}>Забыли пароль?</button>
+              <button type="submit" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</button>
+              <div className="account-auth-footer"><span>Нет аккаунта?</span><button type="button" onClick={() => setPage('register')}>Зарегистрироваться</button></div>
+              <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад</button>
+            </form>
           </section>
         )}
 
         {page === 'favorites' && (
-          favorites.length === 0 ? (
+          !favoriteProducts.length && !catalogLoading ? (
             <section className="favorites-empty-screen">
               <h1>Избранные</h1>
               <img className="favorites-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
@@ -1136,18 +1113,15 @@ function App() {
             <section className="favorites-products-page">
               <h1>Избранные</h1>
               <div className="favorites-products-grid">
-                {favorites.map(id => {
-                  const item = catalogProducts.find(product => String(product.id) === String(id));
-                  if (!item) return null;
-                  return (
-                    <button className="favorites-product-card" key={id} onClick={() => chooseProduct(id)} aria-label={`Открыть товар: ${item.title}`}>
+                {favoriteProducts.map(item => (
+                    <button className="favorites-product-card" key={item.id} onClick={() => chooseProduct(item.id)} aria-label={`Открыть товар: ${item.title}`}>
                       <span className="favorites-product-image"><ProductArt product={item} /></span>
                       <strong className="favorites-product-price">{formatPrice(item.price)}</strong>
                       <span className="favorites-product-name">{item.title}</span>
                     </button>
-                  );
-                })}
+                ))}
               </div>
+              {catalogLoading && !favoriteProducts.length && <p role="status">Загружаем избранное…</p>}
               <div className="favorites-empty-actions">
                 <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
                 <button className="action-button dark-button" onClick={() => setPage('cart')}><Icon name="cart" />Корзина</button>
@@ -1157,7 +1131,7 @@ function App() {
         )}
 
         {page === 'compare' && (
-          compare.length === 0 ? (
+          !comparedProducts.length && !catalogLoading ? (
             <section className="favorites-empty-screen">
               <h1>Сравнение</h1>
               <img className="favorites-empty-art" src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
@@ -1171,13 +1145,14 @@ function App() {
             <section className="comparison-page">
               <h1>Сравнение товаров</h1>
               <p className="comparison-subtitle">Сравните характеристики выбранных товаров.</p>
+              {catalogLoading && !comparedProducts.length && <p role="status">Загружаем товары…</p>}
               <div className="comparison-content">
                 <div className="comparison-toolbar">
                   <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
                   <button className="comparison-clear" onClick={() => setCompare([])}>Очистить сравнение</button>
                 </div>
-                <div className="comparison-scroll">
-                  <div className="comparison-table" style={{width: `${300 + 24 + comparedProducts.length * 496 + Math.max(0, comparedProducts.length - 1) * 24}px`}}>
+                <div className="comparison-scroll" tabIndex={0} role="region" aria-label="Таблица сравнения, прокручивается по горизонтали">
+                  <div className="comparison-table">
                     <div className="comparison-products-row">
                       <div className="comparison-label-spacer" />
                       {comparedProducts.map(item => (
@@ -1190,7 +1165,7 @@ function App() {
                             </div>
                           </div>
                           <div className="comparison-product-actions">
-                            <button className="comparison-add-cart" onClick={() => addToCart(item.id)}>В корзину</button>
+                            <button className="comparison-add-cart" onClick={() => chooseProduct(item.id)}>К товару</button>
                             <button className="comparison-remove" onClick={() => toggleCompare(item.id)}>Убрать</button>
                           </div>
                         </article>
@@ -1225,7 +1200,6 @@ function App() {
                 <p>Свяжитесь с нами — поможем с выбором комплектующих и вопросами по заказу.</p>
                 <div><small>Телефон</small><a href="tel:+79251859612">+7 (925) 185-96-12</a></div>
                 <div><small>Электронная почта</small><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></div>
-                <div><small>Мессенджер</small><a href="https://max.ru/" target="_blank" rel="noreferrer">Мы в MAX</a></div>
                 <div><small>График работы</small><b>Ежедневно, без выходных</b><span>10:00–19:00</span></div>
                 <div><small>Адрес магазина</small><b>125464, г. Москва, Пятницкое шоссе, д. 18<br/>Павильон 525, 2-й этаж, линия «Ж»</b></div>
               </article>
@@ -1239,11 +1213,11 @@ function App() {
                     <div className="map-road road-vertical"/><div className="map-road road-vertical road-second"/>
                     <div className="map-pin"><Icon name="pin"/></div><span className="map-caption">БИНОТЕ · Павильон 525</span>
                   </div>
-                  <div className="map-footer"><span>Схема условная, не в масштабе.</span><button onClick={()=>toast('Ссылка на карту появится после подключения адреса магазина')}>Открыть в Яндекс Картах</button></div>
+                  <div className="map-footer"><span>Схема условная, не в масштабе.</span><a className="map-link" href={'https://yandex.ru/maps/?text=' + encodeURIComponent('Москва, Пятницкое шоссе, 18')} target="_blank" rel="noreferrer">Открыть в Яндекс Картах</a></div>
                 </article>
                 <article className="contact-feedback-card">
-                  <div><b>Остались вопросы?</b><span>Оставьте сообщение и контактные данные — специалисты свяжутся с вами в ближайшее рабочее время.</span></div>
-                  <button onClick={()=>setFeedbackOpen(true)}>Обратная связь</button>
+                  <div><b>Остались вопросы?</b><span>Напишите в магазин по электронной почте.</span></div>
+                  <a className="feedback-link" href="mailto:binote.ru@yandex.ru">Написать в магазин</a>
                 </article>
               </div>
             </div>
@@ -1303,8 +1277,8 @@ function App() {
 
         {page === 'search' && (
           <section className="search-results-page">
-            <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {visibleProducts.length}</span></div>
-            {visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={()=>addToCart(item.id)}>В корзину</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
+            <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {catalogLoading ? '…' : visibleProducts.length}</span></div>
+            {catalogLoading ? <p className="shop-state" role="status">Ищем товары…</p> : catalogError ? <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div> : visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={() => chooseProduct(item.id)}>К товару</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
             : <div className="search-empty-state">
                 <img className="search-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-2.png" alt="" aria-hidden="true" />
                 <h2>Ничего не найдено</h2>
@@ -1316,50 +1290,75 @@ function App() {
         {page === 'account' && (
           <section className="account-screen">
             <h1>Личный кабинет</h1>
+            {!signedIn ? <div className="simple-card shop-state"><p>Войдите, чтобы посмотреть заказы и данные профиля.</p><button className="action-button blue-button" onClick={() => requireSignIn('account')}>Войти</button></div> :
             <div className="account-layout">
               <aside className="account-sidebar">
-                <div className="account-user-card"><div className="account-avatar">ИИ</div><div><b>{profileData.firstName} {profileData.lastName}</b><small>{profileData.email}</small></div></div>
-                {([{id:'overview',label:'Обзор'},{id:'orders',label:'Мои заказы'},{id:'profile',label:'Личные данные'},{id:'favorites',label:'Избранное'},{id:'addresses',label:'Адреса доставки'},{id:'security',label:'Безопасность'}] as {id:AccountTab;label:string}[]).map(t=><button key={t.id} className={accountTab===t.id||accountTab==='tracking'&&t.id==='orders'?'active':''} onClick={()=>setAccountTab(t.id)}>{t.label}</button>)}
-                <button className="account-logout" onClick={()=>{void logout();}}>Выйти из аккаунта</button>
+                <div className="account-user-card"><div className="account-avatar" aria-hidden="true">{(user?.fullName || '').split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase() || <Icon name="user" />}</div><div><b>{user?.fullName || 'Ваш аккаунт'}</b><small>{user?.email}</small></div></div>
+                {([{ id: 'overview', label: 'Обзор' }, { id: 'orders', label: 'Мои заказы' }, { id: 'profile', label: 'Личные данные' }, { id: 'favorites', label: 'Избранное' }, { id: 'security', label: 'Безопасность' }] as { id: AccountTab; label: string }[]).map(tab => <button key={tab.id} className={accountTab === tab.id || (accountTab === 'tracking' && tab.id === 'orders') ? 'active' : ''} onClick={() => setAccountTab(tab.id)}>{tab.label}</button>)}
+                <button className="account-logout" onClick={() => void logout()}>Выйти из аккаунта</button>
               </aside>
               <div className="account-main">
-                {accountTab==='overview'&&<>
-                  <div className="account-welcome"><b>Здравствуйте, {profileData.firstName}!</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
-                  <div className="account-stats"><div><span>Активных заказов</span><b>1</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div><div><span>Адресов доставки</span><b>{savedAddresses.length}</b></div></div>
-                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={()=>setAccountTab('orders')}>Все заказы →</button></div>{[{id:'10482',name:'Аккумулятор для Acer Aspire 5',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].map(o=><div className="account-order-row" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.name}</small></div><span>{o.date}</span><StatusChip status={o.status}/><strong>{o.price}</strong></div>)}</div>
+                {accountTab === 'overview' && <>
+                  <div className="account-welcome"><b>{user?.fullName ? 'Здравствуйте, ' + user.fullName.split(/\s+/)[0] + '!' : 'Ваш аккаунт'}</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
+                  <div className="account-stats"><div><span>Активных заказов</span><b>{accountOrders?.filter(order => ['pending_payment', 'confirmed', 'processing', 'shipped'].includes(order.status)).length ?? '—'}</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div></div>
+                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={() => setAccountTab('orders')}>Все заказы →</button></div>{renderOrders(3)}</div>
                 </>}
-                {accountTab==='orders'&&<>
-                  <div className="account-welcome"><b>История заказов</b><span>Все покупки и их статусы в одном месте.</span></div>
-                  {[{id:'10482',name:'Аккумулятор для Acer Aspire 5 — 1 шт.',date:'11 декабря 2026',status:'В пути',price:'5 490 ₽'},{id:'10473',name:'Материнская плата MSI B550 — 1 шт.',date:'8 декабря 2026',status:'Получен',price:'8 990 ₽'},{id:'10398',name:'Блок питания 650 W — 1 шт.',date:'2 декабря 2026',status:'Получен',price:'3 490 ₽'}].map(o=><article className="account-order-card" key={o.id}><div><b>Заказ №{o.id}</b><small>{o.date}</small></div><span>{o.name}</span><strong>{o.price}</strong><StatusChip status={o.status}/><button onClick={()=>setAccountTab('tracking')}>{o.status==='В пути'?'Отслеживать доставку →':'Подробнее →'}</button></article>)}
+                {(accountTab === 'orders' || accountTab === 'tracking') && <>
+                  <div className="account-welcome"><b>История заказов</b><span>Ваши заказы и их текущие статусы.</span></div>
+                  {renderOrders()}
                 </>}
-                {accountTab==='tracking'&&<>
-                  <div className="account-welcome tracking-banner"><b>Заказ №10482</b><span>Аккумулятор для Acer Aspire 5 · 1 шт. · 5 490 ₽</span><StatusChip status="В пути"/></div>
-                  <div className="tracking-panel"><h2>Статус доставки</h2><small>Последнее обновление: 11 декабря, 16:40</small>{[{n:'✓',title:'Заказ оформлен',desc:'Продавец подтвердил заказ',date:'9 декабря, 12:24',done:true},{n:'✓',title:'Передан в доставку',desc:'Заказ отправлен со склада',date:'10 декабря, 09:15',done:true},{n:'3',title:'В пути',desc:'Посылка направляется в пункт выдачи',date:'11 декабря, 16:40',done:true},{n:'4',title:'Готов к получению',desc:'Ожидаемая дата — 14 декабря',date:'Ожидается',done:false}].map(s=><div className={'tracking-step '+(s.done?'done':'')} key={s.title}><b>{s.n}</b><div><strong>{s.title}</strong><small>{s.desc}</small></div><span>{s.date}</span></div>)}</div>
-                  <div className="tracking-lower"><div><h3>Состав заказа</h3><span>Аккумулятор для Acer Aspire 5 · Артикул: AS16A5K</span><b>5 490 ₽</b></div><div><h3>Получение заказа</h3><span>Пункт выдачи · Москва, ул. Тверская, 12</span><b>Ожидаем 14 декабря</b></div></div>
+                {accountTab === 'profile' && <>
+                  <div className="account-welcome"><b>Данные профиля</b><span>Эти данные используются при оформлении заказа.</span></div>
+                  <div className="profile-content">
+                    <form className="account-form-card" onSubmit={async event => {
+                      event.preventDefault();
+                      if (profileBusy || !user) return;
+                      setProfileBusy(true);
+                      try {
+                        const result = await apiRequest<{ user: User }>('/auth/me', { method: 'PATCH', body: JSON.stringify({ fullName: profileDraft.trim() }) });
+                        if (getAccessToken() !== authToken) return;
+                        setUser(result.user);
+                        toast('Имя сохранено');
+                      } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось сохранить имя'); }
+                      finally { setProfileBusy(false); }
+                    }}>
+                      <label>Имя и фамилия<input required minLength={2} maxLength={120} autoComplete="name" value={profileDraft} onChange={event => setProfileDraft(event.target.value)} /></label>
+                      <label>Электронная почта<input type="email" autoComplete="email" value={user?.email || ''} readOnly /></label>
+                      <button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить имя'}</button>
+                    </form>
+                    <aside className="profile-help-card"><b>Ваши данные</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных →</button></aside>
+                  </div>
                 </>}
-                {accountTab==='profile'&&<>
-                  <div className="account-welcome"><b>Данные профиля</b><span>Укажите актуальную информацию — она будет подставляться при оформлении заказа.</span></div>
-                  <div className="profile-content"><div className="account-form-card"><h3>Основная информация</h3><div className="profile-input-grid"><label>Имя<input value={profileData.firstName} onChange={e=>setProfileData({...profileData,firstName:e.target.value})}/></label><label>Фамилия<input value={profileData.lastName} onChange={e=>setProfileData({...profileData,lastName:e.target.value})}/></label><label>Логин *<input value={profileData.login} onChange={e=>setProfileData({...profileData,login:e.target.value})}/></label><label>Электронная почта *<input value={profileData.email} onChange={e=>setProfileData({...profileData,email:e.target.value})}/></label><label>Телефон<input value={profileData.phone} onChange={e=>setProfileData({...profileData,phone:e.target.value})}/></label><label>Дата рождения<input type="text" placeholder="ДД.ММ.ГГГГ" value={profileData.birthday} onChange={e=>setProfileData({...profileData,birthday:e.target.value})}/></label></div><button className="account-save-button" onClick={()=>toast('Данные профиля сохранены в демонстрационной сессии')}>Сохранить изменения</button></div><aside className="profile-help-card"><b>Ваши данные</b><p>Binote использует персональные данные для регистрации пользователя, клиентской поддержки, информирования об акциях и выполнения обязательств перед покупателем.</p><b>Обработка персональных данных</b><button onClick={()=>toast('Документ будет добавлен в разделе контента')}>Подробнее о целях и правилах обработки данных →</button></aside></div>
+                {accountTab === 'favorites' && <>
+                  <div className="account-welcome"><b>Сохранённые товары</b><span>Избранное хранится в этом браузере.</span></div>
+                  {catalogLoading && !favoriteProducts.length ? <p role="status">Загружаем избранное…</p> : !favoriteProducts.length ? <p className="account-empty">Вы пока не добавили товары в избранное.</p> : <div className="account-favorite-grid">{favoriteProducts.map(item => <article key={item.id}><div className="account-favorite-art"><ProductArt product={item} compact /></div><small>{item.category}</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><button onClick={() => chooseProduct(item.id)}>К товару</button><button onClick={() => toggleFavorite(item.id)}>Убрать</button></article>)}</div>}
                 </>}
-                {accountTab==='favorites'&&<>
-                  <div className="account-welcome"><b>Сохранённые товары</b><span>Товары, которые вы отметили в каталоге, чтобы вернуться к ним позже.</span></div>
-                  {favorites.length===0?<p className="account-empty">Вы пока не добавили товары в избранное.</p>:<div className="account-favorite-grid">{favorites.map(id=>{const item=catalogProducts.find(p=>String(p.id)===String(id));if(!item)return null;return <article key={id}><div className="account-favorite-art"><ProductArt product={item} compact/></div><small>Аккумуляторы</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><div><button onClick={()=>addToCart(id)}>В корзину</button><button onClick={()=>toggleFavorite(id)}>Убрать</button></div></article>})}</div>}
-                </>}
-                {accountTab==='addresses'&&<>
-                  <div className="account-welcome"><b>Сохранённые адреса</b><span>Демонстрационные записи — здесь будут отображаться адреса пользователя.</span></div>
-                  <div className="account-address-toolbar"><span>Выберите адрес при оформлении заказа.</span><button onClick={()=>setShowAddressForm(v=>!v)}>Добавить адрес</button></div>
-                  {showAddressForm&&<div className="address-add-form"><input value={addressDraft} onChange={e=>setAddressDraft(e.target.value)} placeholder="Новый адрес доставки"/><button onClick={()=>{if(addressDraft.trim()){setSavedAddresses(old=>[...old,{id:Math.max(0,...old.map(a=>a.id))+1,title:'Новый адрес',recipient:profileData.firstName+' '+profileData.lastName,phone:profileData.phone,address:addressDraft,postal:'',primary:false}]);setAddressDraft('');setShowAddressForm(false);}}}>Сохранить адрес</button></div>}
-                  {savedAddresses.map(a=><article className="account-address-card" key={a.id}><div><b>{a.title}</b>{a.primary&&<em>По умолчанию</em>}</div><button onClick={()=>setSavedAddresses(old=>old.map(x=>({...x,primary:x.id===a.id})))}>Сделать основным</button><button onClick={()=>setSavedAddresses(old=>old.filter(x=>x.id!==a.id))}>Удалить</button><p>Получатель: {a.recipient}</p><p>Телефон: {a.phone}</p><strong>{a.address}</strong><small>Индекс: {a.postal}</small></article>)}
-                </>}
-                {accountTab==='security'&&<>
-                  <div className="account-welcome"><b>Безопасность аккаунта</b><span>Управляйте паролем, который используется для входа в Binote.</span></div>
-                  <div className="profile-content"><div className="account-form-card"><h3>Изменение пароля</h3><p>Для смены пароля укажите текущий пароль и придумайте новый.</p><label>Текущий пароль<input type="password" placeholder="Введите текущий пароль"/></label><label>Новый пароль<input type="password" placeholder="Не менее 8 символов"/></label><label>Повторите новый пароль<input type="password" placeholder="Повторите новый пароль"/></label><button className="account-save-button" onClick={()=>toast('Изменение пароля подключим к backend')}>Сохранить пароль</button></div><aside className="profile-help-card"><b>Требования к паролю</b><em>От 8 символов</em><p>Используйте пароль, который не применяете на других сайтах. Не сообщайте его другим лицам.</p><b>Данные для входа</b><p>Логин: {profileData.login}<br/>E-mail: {profileData.email}</p></aside></div>
+                {accountTab === 'addresses' && <div className="account-welcome"><b>Адреса доставки</b><span>Сейчас заказы доступны для самовывоза. Сохранение адресов доставки не требуется.</span></div>}
+                {accountTab === 'security' && <>
+                  <div className="account-welcome"><b>Безопасность аккаунта</b><span>Изменение пароля завершит остальные сеансы входа.</span></div>
+                  <form className="account-form-card" onSubmit={async event => {
+                    event.preventDefault();
+                    if (passwordBusy) return;
+                    if (passwordDraft.newPassword !== passwordDraft.repeated) { toast('Новые пароли не совпадают'); return; }
+                    setPasswordBusy(true);
+                    try {
+                      await apiRequest('/auth/password/change', { method: 'POST', body: JSON.stringify({ currentPassword: passwordDraft.currentPassword, newPassword: passwordDraft.newPassword }) });
+                      if (getAccessToken() !== authToken) return;
+                      setPasswordDraft({ currentPassword: '', newPassword: '', repeated: '' });
+                      toast('Пароль изменён');
+                    } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось изменить пароль'); }
+                    finally { setPasswordBusy(false); }
+                  }}>
+                    <label>Текущий пароль<input required type="password" autoComplete="current-password" maxLength={128} value={passwordDraft.currentPassword} onChange={event => setPasswordDraft(current => ({ ...current, currentPassword: event.target.value }))} /></label>
+                    <label>Новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={passwordDraft.newPassword} onChange={event => setPasswordDraft(current => ({ ...current, newPassword: event.target.value }))} /></label>
+                    <label>Повторите новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={passwordDraft.repeated} onChange={event => setPasswordDraft(current => ({ ...current, repeated: event.target.value }))} /></label>
+                    <button className="account-save-button" disabled={passwordBusy}>{passwordBusy ? 'Сохраняем…' : 'Изменить пароль'}</button>
+                  </form>
                 </>}
               </div>
-            </div>
+            </div>}
           </section>
         )}
-
 
       </main>
 
@@ -1394,21 +1393,7 @@ function App() {
             <p className="eyebrow menu-secondary-heading">ИНФОРМАЦИЯ И ПОМОЩЬ</p>
             {[{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
             <button className="staff-menu-link" onClick={()=>{setSiteMenuOpen(false);setPage('admin');}}>Для сотрудников — административная панель<span>→</span></button>
-            <button onClick={()=>{setSiteMenuOpen(false);setPage('admin-preview');}}>Посмотреть админ-панель (демо)</button>
             <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
-          </div>
-        </div>
-      )}
-
-      {feedbackOpen && (
-        <div className="modal-backdrop" onClick={()=>setFeedbackOpen(false)}>
-          <div className="feedback-modal" onClick={event=>event.stopPropagation()}>
-            <button className="popover-close" onClick={()=>setFeedbackOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
-            <p className="eyebrow">ОБРАТНАЯ СВЯЗЬ</p><h2>Оставить сообщение</h2>
-            <label>Ваше имя<input placeholder="Имя и фамилия"/></label>
-            <label>Электронная почта<input type="email" placeholder="example@mail.com"/></label>
-            <label>Сообщение<textarea value={feedbackMessage} onChange={event=>setFeedbackMessage(event.target.value)} placeholder="Напишите ваш вопрос"/></label>
-            <button className="action-button dark-button" onClick={()=>{if(!feedbackMessage.trim()){toast('Напишите сообщение');return;}setFeedbackOpen(false);setFeedbackMessage('');toast('Форма будет отправляться после подключения backend');}}>Отправить</button>
           </div>
         </div>
       )}
