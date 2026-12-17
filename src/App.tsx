@@ -150,6 +150,25 @@ function PickupDetails({ details = PICKUP }: { details?: { address: string; loca
   </div>;
 }
 
+function useViewportOverflow<T extends HTMLElement>(axis: 'horizontal' | 'vertical', active: boolean) {
+  const ref = useRef<T>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  useEffect(() => {
+    const viewport = ref.current;
+    if (!active || !viewport) { setOverflowing(false); return; }
+    const measure = () => setOverflowing(axis === 'horizontal'
+      ? viewport.scrollWidth > viewport.clientWidth + 1
+      : viewport.scrollHeight > viewport.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    // Intrinsic content size can change (products added/removed, wrapping or fonts).
+    for (const child of viewport.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [axis, active]);
+  return [ref, active && overflowing] as const;
+}
+
 function CategoryArtwork({ src, eager, label }: { src?: string; eager: boolean; label: string }) {
   const [decoded, setDecoded] = useState(false);
   const name = specKey(label);
@@ -700,6 +719,8 @@ function App() {
   const comparedProducts = compare.map(findCatalogProduct).filter((item): item is CatalogProduct => Boolean(item));
   const favoriteProducts = favorites.map(findCatalogProduct).filter((item): item is CatalogProduct => Boolean(item));
   const comparisonRowsData = ['Цена', ...new Set(comparedProducts.flatMap(item => item.specs.map(spec => spec.label).filter(label => label !== 'Цена')))].map(label => ({ label }));
+  const [comparisonViewport, comparisonOverflows] = useViewportOverflow<HTMLDivElement>('horizontal', page === 'compare' && comparedProducts.length > 0);
+  const [menuViewport, menuOverflows] = useViewportOverflow<HTMLElement>('vertical', siteMenuOpen);
   const formatPrice = (value: number) => value.toLocaleString('ru-RU') + ' ₽';
 
   function toast(message: string) {
@@ -724,6 +745,7 @@ function App() {
   function navigateFromMenu(next: Page) {
     closeSiteMenu();
     setPage(next);
+    if (next === 'warranty') window.scrollTo(0, 0);
   }
 
   function openCategory(name: string) {
@@ -965,10 +987,13 @@ function App() {
     if (!accountOrders.length) return <p className="account-empty">У вас пока нет заказов.</p>;
     return (limit ? accountOrders.slice(0, limit) : accountOrders).map(order =>
       <article className="account-order-card customer-order-card" key={order.id}>
-        <div><b>Заказ № {order.order_number}</b><small>{formatDate(order.created_at)}</small></div>
-        <strong>{formatPrice(order.total_kopecks / 100)}</strong>
+        <div className="customer-order-reference">
+          <b id={'customer-order-number-' + order.id}>Заказ № {order.order_number}</b>
+          <time dateTime={new Date(order.created_at).toISOString()}>{formatDate(order.created_at)}</time>
+        </div>
+        <strong className="customer-order-price">{formatPrice(order.total_kopecks / 100)}</strong>
         <StatusChip status={orderStatus(order.status)} />
-        <StoreButton tone="quiet" onClick={() => openOrder(order.id)}>Подробнее →</StoreButton>
+        <StoreButton tone="quiet" aria-describedby={'customer-order-number-' + order.id} onClick={() => openOrder(order.id)}>Подробнее →</StoreButton>
       </article>
     );
   }
@@ -1458,8 +1483,11 @@ function App() {
                   <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
                   <StoreButton tone="danger" icon="trash" onClick={() => setCompare([])}>Очистить сравнение</StoreButton>
                 </div>
-                {comparedProducts.length > 1 && <p className="comparison-scroll-hint">Прокрутите таблицу, чтобы увидеть другие товары.</p>}
-                <div className="comparison-scroll" tabIndex={0} role="region" aria-label="Таблица сравнения, прокручивается по горизонтали">
+                {comparisonOverflows && <p className="comparison-scroll-hint" id="comparison-scroll-hint">
+                  <span aria-hidden="true">↔</span> Прокрутите таблицу вбок, чтобы увидеть все товары.
+                </p>}
+                <div ref={comparisonViewport} className="comparison-scroll" tabIndex={comparisonOverflows ? 0 : undefined} role="region" aria-label="Таблица сравнения"
+                  aria-describedby={comparisonOverflows ? 'comparison-scroll-hint' : undefined}>
                   <div className="comparison-table">
                     <div className="comparison-products-row">
                       <div className="comparison-label-spacer" />
@@ -1534,9 +1562,19 @@ function App() {
         )}
 
         {page === 'warranty' && (
-          <section className="info-page">
+          <section className="info-page warranty-page">
             <h1>Возврат и гарантия</h1>
             <div className="warranty-layout">
+              <aside className="warranty-aside">
+                <article className="warranty-blue-card warranty-return-start"><h2>Как оформить возврат</h2><ol><li>Обратитесь к продавцу по телефону или e-mail.</li><li>Запросите актуальный адрес и согласуйте передачу товара.</li><li>Подготовьте товар, документы и опишите причину обращения.</li></ol>
+                  <div className="warranty-contact-actions">
+                    <a href="tel:+79251859612">Позвонить в магазин</a>
+                    <a href="mailto:binote.ru@yandex.ru">Написать в магазин</a>
+                  </div>
+                  <small>Перед возвратом свяжитесь с продавцом и согласуйте адрес и способ отправки. Нельзя ограничивать дистанционного покупателя только личным визитом, если это лишает его практически доступного способа возврата.</small></article>
+                <article className="info-outline-card"><h2>Гарантийные сроки</h2><p>Если гарантийный срок установлен, требования по недостаткам заявляются в течение этого срока. При дистанционной продаже он обычно исчисляется со дня передачи товара покупателю.</p><p>Если гарантийный срок не установлен, требования по недостаткам в общем случае могут предъявляться в разумный срок, но в пределах двух лет со дня передачи товара, если более длительный срок не установлен законом или договором. Для проверки причины недостатка может потребоваться экспертиза.</p></article>
+                <article className="info-outline-card"><h2>Контакты магазина</h2><a href="tel:+79251859612">+7 (925) 185-96-12</a><p><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></p><p>{PICKUP.address}. {PICKUP.location}.</p><p>{PICKUP.hours}</p></article>
+              </aside>
               <div className="warranty-main">
                 <article className="info-outline-card">
                   <h2>Возврат товара надлежащего качества</h2>
@@ -1551,11 +1589,7 @@ function App() {
                   <p>Сроки предъявления требований зависят от гарантии на конкретный товар. Условия и процедура рассмотрения обращения уточняются при оформлении заявки.</p>
                 </article>
               </div>
-              <aside className="warranty-aside">
-                <article className="warranty-blue-card"><h2>Как оформить возврат</h2><ol><li>Обратитесь к продавцу по телефону или e-mail.</li><li>Запросите актуальный адрес и согласуйте передачу товара.</li><li>Подготовьте товар, документы и опишите причину обращения.</li></ol><small>Перед возвратом свяжитесь с продавцом и согласуйте адрес и способ отправки. Нельзя ограничивать дистанционного покупателя только личным визитом, если это лишает его практически доступного способа возврата.</small></article>
-                <article className="info-outline-card"><h2>Гарантийные сроки</h2><p>Если гарантийный срок установлен, требования по недостаткам заявляются в течение этого срока. При дистанционной продаже он обычно исчисляется со дня передачи товара покупателю.</p><p>Если гарантийный срок не установлен, требования по недостаткам в общем случае могут предъявляться в разумный срок, но в пределах двух лет со дня передачи товара, если более длительный срок не установлен законом или договором. Для проверки причины недостатка может потребоваться экспертиза.</p></article>
-                <article className="info-outline-card"><h2>Контакты магазина</h2><a href="tel:+79251859612">+7 (925) 185-96-12</a><p><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></p><p>{PICKUP.address}. {PICKUP.location}.</p><p>{PICKUP.hours}</p></article>
-              </aside>
+
             </div>
             <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
           </section>
@@ -1694,7 +1728,8 @@ function App() {
           <header className="store-menu-heading"><h2 id="site-menu-title">Разделы сайта</h2>
             <StoreButton tone="quiet" icon="close" aria-label="Закрыть меню" onClick={closeSiteMenu} />
           </header>
-          <nav className="store-menu-links" aria-label="Разделы магазина">
+          <nav ref={menuViewport} className="store-menu-links" aria-label="Разделы магазина"
+            aria-describedby={menuOverflows ? 'store-menu-scroll-hint' : undefined}>
             <StoreButton tone="quiet" onClick={() => navigateFromMenu('catalog')}>Каталог</StoreButton>
             <StoreButton tone="quiet" onClick={() => navigateFromMenu('contacts')}>Контакты</StoreButton>
             <StoreButton tone="quiet" onClick={() => navigateFromMenu(signedIn ? 'account' : 'auth')}>{signedIn ? 'Личный кабинет' : 'Войти'}</StoreButton>
@@ -1707,6 +1742,7 @@ function App() {
             )}
             <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setShowCookieConsent(true); }}>Настройки cookie</StoreButton>
           </nav>
+          {menuOverflows && <p className="store-menu-scroll-hint" id="store-menu-scroll-hint"><span aria-hidden="true">↕</span> Прокрутите меню, чтобы увидеть все разделы.</p>}
         </div>
       </dialog>
 
