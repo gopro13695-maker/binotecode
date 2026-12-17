@@ -14,7 +14,7 @@ sqlite.prepare('UPDATE product_variants SET attributes_json=? WHERE id=?')
 const apiServer = await startFixtureServer();
 const api = `http://127.0.0.1:${apiServer.address().port}/api/v1`;
 let storefront, browser;
-const viewportCases = [[320,568], [390,844], [667,375], [768,1024], [850,800], [851,800], [1024,768], [1280,900], [1440,900], [1900,800], [1920,1080]];
+const viewportCases = [[320,568], [390,844], [568,320], [667,375], [768,1024], [850,800], [851,800], [1024,768], [1280,900], [1440,900], [1900,800], [1920,1080]];
 const userMail = 'storefront@example.test';
 const password = 'local test password 2026';
 const ready = (page, locator) => page.locator(locator).first().waitFor({ state: 'visible', timeout: 8000 });
@@ -112,7 +112,12 @@ async function checkProductControls(page) {
     const area = await page.locator('.detail-actions').boundingBox();
     assert.ok(Math.abs(primary.width - area.width) < 1, 'phone purchase action takes its own complete row');
   }
-  const inCart = await checkStoreControl(actions.getByRole('button', { name: /^Открыть корзину/ }));
+  const inCartAction = actions.getByRole('button', { name: /^Открыть корзину/ });
+  assert.equal(await inCartAction.count(), 0, 'quantity in a different SKU must not be attributed to the selected SKU');
+  assert.ok(await page.getByRole('button', { name: 'Корзина, 1 шт.' }).isVisible(), 'header continues to show all cart items');
+  await select.selectOption('fixture_variant_small');
+  assert.match(await inCartAction.innerText(), /В корзине: 1 шт\./);
+  const inCart = await checkStoreControl(inCartAction);
   const catalog = await checkStoreControl(actions.getByRole('button', { name: 'Каталог', exact: true }));
   assert.ok(inCart.top < catalog.top, 'existing cart status belongs to the purchase group rather than a separate navigation row');
   for (const name of ['Сравнить', 'В избранное']) await checkStoreControl(actions.getByRole('button', { name, exact: true }));
@@ -147,6 +152,8 @@ async function checkHeader(page) {
   assert.ok(search.gap >= 8 && search.gap <= 12 && ['left','start'].includes(search.alignment), 'search glyph and input should begin together on one rail');
   assert.equal(search.rows, page.viewportSize().width > 620 ? 1 : 2, 'store header should have no unused row');
   for (const control of await page.locator('.store-header-tools .store-button:visible').all()) await checkStoreControl(control);
+  const [wordmark, heading] = await Promise.all([page.locator('.store-header .wordmark').boundingBox(), page.locator('.home-intro h1').boundingBox()]);
+  assert.ok(Math.abs(wordmark.x - heading.x) <= 1, 'store rail and homepage content share the same left edge');
 }
 
 async function checkKeyboardFocus(page, control) {
@@ -189,12 +196,12 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error' && !message.text().includes('Failed to load resource')) errors.push(message.text()); });
   await page.goto(origin + '/search?q=FIXTURE-100-B');
-  await ready(page, '.search-result-card');
-  assert.equal(await page.locator('.search-result-card').count(), 1);
-  await page.locator('.search-result-title').click();
+  await ready(page, '.search-hit');
+  assert.equal(await page.locator('.search-hit').count(), 1);
+  await page.locator('.search-hit-main').click();
   await ready(page, '.detail-content h1');
   await page.goBack();
-  await ready(page, '.search-result-card');
+  await ready(page, '.search-hit');
   await page.goForward();
   await ready(page, '.product-variant-select select');
   await page.goto(origin + '/product/test-acer-battery');
@@ -206,9 +213,9 @@ try {
   await page.getByRole('button', { name: 'В избранное', exact: true }).click();
   await page.getByRole('button', { name: 'Сравнить', exact: true }).click();
   await page.goto(origin + '/favorites');
-  await ready(page, '.favorites-product-card');
+  await ready(page, '.saved-hit');
   await page.reload();
-  await ready(page, '.favorites-product-card');
+  await ready(page, '.saved-hit');
   await page.goto(origin + '/compare');
   await ready(page, '.comparison-product');
   await page.getByText('4000 mAh', { exact: true }).waitFor();
@@ -328,7 +335,8 @@ try {
   await putInCart();
 
   const routes = [
-    ['/', '.category-grid .category-card'], ['/catalog', '.catalog-sidebar button'], ['/products', '.listing-card'],
+    ['/', '.category-grid .category-card'], ['/catalog', '.brand-list .store-button'], ['/products', '.listing-card'],
+    ['/search?q=FIXTURE-100-B', '.search-hit'], ['/search?q=ZZZ-no-match', '.store-state'],
     ['/product/test-acer-battery', '.product-variant-select'], ['/cart', '.customer-cart-product'],
     ['/checkout', '.checkout-fields'], [orderPath, '.order-detail-status'], ['/account?tab=profile', '.account-form-card'],
     ['/account?tab=orders', '.account-order-card'], ['/login', '.auth-admin-link'], ['/login/password', '.account-auth-submit'], ['/register', '.register-auth-card'],
@@ -381,6 +389,8 @@ try {
       if (path === '/products') {
         const target = tab.locator('.listing-controls button').first();
         await checkStoreControl(target);
+        const [art, strip] = await Promise.all([tab.locator('.listing-image').first().boundingBox(), tab.locator('.listing-controls').first().boundingBox()]);
+        assert.ok(strip.y >= art.y + art.height, 'product-card actions must not cover the photograph');
         await checkKeyboardFocus(tab, target);
         const initial = await controlBox(target);
         await target.hover();
@@ -403,12 +413,160 @@ try {
         await checkHeader(tab);
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).scrollIntoViewIfNeeded();
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).click();
-        await ready(tab, '.catalog-sidebar');
+        await ready(tab, '.catalog-choices');
+        assert.ok(await tab.getByRole('heading', { name: 'Бренды' }).isVisible());
       }
       if(path === '/login') await tab.locator('.auth-admin-link').click({ trial: true });
     }
     await viewport.close();
   }
+  for (const [width, height] of [[320,568], [568,320], [1440,900]]) {
+    const drawer = await open({ width, height });
+    const tab = await drawer.newPage();
+    await tab.goto(origin);
+    const trigger = tab.getByRole('button', { name: 'Открыть меню' });
+    await trigger.focus();
+    await tab.keyboard.press('Enter');
+    const menu = tab.getByRole('dialog', { name: 'Разделы сайта' });
+    const close = menu.getByRole('button', { name: 'Закрыть меню' });
+    await close.waitFor();
+    assert.ok(await close.evaluate(node => document.activeElement === node), 'opening moves focus into menu');
+    for (let step = 0; step < 14; step++) {
+      await tab.keyboard.press('Tab');
+      assert.ok(await menu.evaluate(node => node.contains(document.activeElement) || document.activeElement === document.body), 'no keyboard focus behind modal');
+    }
+    const top = (await close.boundingBox()).y;
+    await menu.getByRole('button', { name: 'Настройки cookie' }).scrollIntoViewIfNeeded();
+    assert.equal((await close.boundingBox()).y, top, 'menu header remains reachable');
+    await tab.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    await tab.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Открыть меню');
+    await trigger.click();
+    await menu.getByRole('button', { name: 'Настройки cookie' }).click();
+    await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor();
+    await tab.getByRole('button', { name: 'Только необходимые' }).click();
+    await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor({ state: 'hidden' });
+    await drawer.close();
+  }
+
+  const edges = await open({ width: 320, height: 568 });
+  await edges.addInitScript(() => localStorage.setItem('binote-compare-v1', JSON.stringify(['fixture_battery', 'fixture_legacy'])));
+  const edge = await edges.newPage();
+  await edge.goto(origin + '/catalog');
+  const picker = edge.locator('.catalog-picker');
+  await picker.click();
+  const long = edge.getByRole('button', { name: 'Дополнительные аксессуары для рабочих станций' });
+  assert.ok(await long.evaluate(node => {
+    const text = node.querySelector('.control-label').firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 'Дополнительные'.length);
+    return range.getClientRects().length === 1;
+  }), 'long category wraps between words');
+  const active = edge.locator('.catalog-sidebar [aria-pressed=true]');
+  assert.equal(await active.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(233, 235, 228)');
+  await long.click();
+  assert.equal(await picker.getAttribute('aria-expanded'), 'false');
+  assert.match(await picker.innerText(), /Дополнительные аксессуары/);
+  await edge.goto(origin + '/compare');
+  await ready(edge, '.comparison-product');
+  assert.equal(await edge.locator('.comparison-product').count(), 2);
+  const [firstCard, comparisonRegion] = await Promise.all([edge.locator('.comparison-product').first().boundingBox(), edge.locator('.comparison-scroll').boundingBox()]);
+  assert.ok(firstCard.x + firstCard.width <= comparisonRegion.x + comparisonRegion.width - 6, 'the first comparison card fits the narrow viewport');
+  assert.equal(await edge.locator('.comparison-category').first().isVisible(), false, 'narrow comparison does not split the category heading');
+  const firstArt = edge.locator('.comparison-product-art').first();
+  assert.ok(await firstArt.evaluate(frame => {
+    const parent = frame.getBoundingClientRect();
+    const child = frame.querySelector('img,.battery-product,.product-art').getBoundingClientRect();
+    return child.left >= parent.left && child.right <= parent.right && child.top >= parent.top && child.bottom <= parent.bottom;
+  }), 'comparison thumbnails fit their own frame');
+  const remove = edge.getByRole('button', { name: /Убрать из сравнения: Аккумулятор Acer запасной/ });
+  await remove.scrollIntoViewIfNeeded();
+  assert.ok(await remove.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const card = node.closest('.comparison-product').getBoundingClientRect();
+    const point = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return box.height >= 44 && box.bottom <= card.bottom && point && node.contains(point);
+  }), 'a comparison removal control is not cut off by its card');
+  await remove.click();
+  assert.equal(await edge.locator('.comparison-product').count(), 1);
+  const longBrand = 'LongBrandForCompatibilityTestingWithoutBreaks-Совместимость';
+  sqlite.prepare("UPDATE brands SET name=? WHERE id='fixture_acer'").run(longBrand);
+  await edge.goto(origin + '/products?brand=' + encodeURIComponent(longBrand));
+  await ready(edge, '.listing-card');
+  assert.ok(await edge.locator('.listing-title').evaluate(node => {
+    const contents = document.createRange();
+    contents.selectNodeContents(node);
+    return [...contents.getClientRects()].every(box => box.right <= document.documentElement.clientWidth + 1);
+  }), 'a long actual brand name cannot extend the title offscreen');
+  await edges.close();
+  sqlite.prepare("UPDATE brands SET name='Acer' WHERE id='fixture_acer'").run();
+
+  const images = await open({ width: 1440, height: 900 });
+  const home = await images.newPage();
+  let allowKeyboardImage;
+  const keyboardDelay = new Promise(resolve => { allowKeyboardImage = resolve; });
+  await home.route(url => decodeURIComponent(url.pathname).endsWith('Иллюстрация_ клавиатуры.png'), async route => {
+    await keyboardDelay;
+    await route.continue();
+  });
+  await home.goto(origin, { waitUntil: 'domcontentloaded' });
+  const keyboard = home.getByRole('button', { name: 'Клавиатуры' });
+  await keyboard.locator('.category-art-fallback').waitFor();
+  assert.equal(await keyboard.locator('img').getAttribute('loading'), 'eager');
+  allowKeyboardImage();
+  await keyboard.locator('.category-art[data-ready=true]').waitFor();
+  assert.ok(await keyboard.locator('img').evaluate(node => node.complete && node.naturalWidth > 0));
+  const connector = home.getByRole('button', { name: 'Разъёмы питания' });
+  assert.equal(await connector.locator('img').count(), 0);
+  const [tileBox, cueBox] = await Promise.all([connector.boundingBox(), connector.locator('.category-cue').boundingBox()]);
+  assert.ok(Math.abs(tileBox.x + tileBox.width / 2 - cueBox.x - cueBox.width / 2) <= 1, 'fallback glyph is centered in its tile');
+  await images.close();
+
+  const offline = await open({ width: 390, height: 844 });
+  for (const [path, match, restored] of [
+    ['/catalog', '/api/v1/catalog/categories', '.brand-list .store-button'],
+    ['/product/test-acer-battery', '/api/v1/products/test-acer-battery', '.product-variant-select select'],
+  ]) {
+    const tab = await offline.newPage();
+    let interrupted = false;
+    await tab.route(url => url.pathname === match, route => {
+      if (!interrupted) { interrupted = true; return route.abort(); }
+      return route.continue();
+    });
+    await tab.goto(origin + path);
+    const alert = tab.getByRole('alert');
+    await alert.waitFor();
+    assert.match(await alert.innerText(), /Не удалось связаться с магазином/);
+    assert.doesNotMatch(await alert.innerText(), /Failed to fetch/i);
+    await tab.getByRole('button', { name: 'Повторить', exact: true }).click();
+    await ready(tab, restored);
+    await tab.close();
+  }
+  await offline.close();
+
+  const saved = await open({ width: 320, height: 568 }, token);
+  await saved.addInitScript(() => localStorage.setItem('binote-favorites-v1', JSON.stringify(['fixture_battery'])));
+  for (const path of ['/favorites', '/account?tab=favorites']) {
+    const tab = await saved.newPage();
+    let interrupted = false;
+    await tab.route(url => url.pathname === '/api/v1/products', route => {
+      if (!interrupted) { interrupted = true; return route.abort(); }
+      return route.continue();
+    });
+    await tab.goto(origin + path);
+    const error = tab.getByRole('alert');
+    await error.waitFor();
+    assert.match(await error.innerText(), /Не удалось загрузить избранное/);
+    await tab.getByRole('button', { name: 'Повторить' }).click();
+    const favorite = tab.locator('.saved-hit .listing-name');
+    await favorite.waitFor();
+    const box = await favorite.boundingBox();
+    assert.ok(box.width > 100 && box.height > 10, 'a saved item must be readable after retry');
+    await tab.close();
+  }
+  await saved.close();
+
   // An admin can give two variants the same title; preserve their unique SKUs and native keyboard selection.
   sqlite.prepare("UPDATE product_variants SET name=? WHERE product_id=?").run('Аккумулятор повышенной ёмкости для совместимой серии', 'fixture_battery');
   const duplicateContext = await open({ width: 320, height: 568 }, token);

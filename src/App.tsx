@@ -121,7 +121,7 @@ type StoreButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 function StoreButton({ tone = 'secondary', icon, badge, children, className = '', type = 'button', ...props }: StoreButtonProps) {
-  return <button {...props} type={type} className={'store-button ' + className} data-tone={tone} data-icon-only={children == null || undefined}>
+  return <button {...props} type={type} className={'store-button ' + className} data-glyph={icon} data-tone={tone} data-icon-only={children == null || undefined}>
     <span className="control-group">
       {icon && <span className="control-icon"><Icon name={icon} /></span>}
       {children != null && <span className="control-label">{children}</span>}
@@ -130,6 +130,39 @@ function StoreButton({ tone = 'secondary', icon, badge, children, className = ''
   </button>;
 }
 
+
+function StoreState({ title, message, action, onAction, pending, error }: {
+  title: string; message?: string; action?: string; onAction?: () => void; pending?: boolean; error?: boolean;
+}) {
+  return <div className="store-state">
+    <div role={error ? 'alert' : pending ? 'status' : undefined}><h2>{title}</h2>{message && <p>{message}</p>}</div>
+    {action && <StoreButton onClick={onAction}>{action}</StoreButton>}
+  </div>;
+}
+
+function CategoryArtwork({ src, eager, label }: { src?: string; eager: boolean; label: string }) {
+  const [decoded, setDecoded] = useState(false);
+  const name = specKey(label);
+  const glyph = /разъем|гнездо|штекер/.test(name) ? 'connector' : /переходник|адаптер/.test(name) ? 'adapter' : /аксессуар/.test(name) ? 'accessories' : 'category';
+  const outlines = {
+    connector: 'M5 8h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2Z M9 12h6',
+    adapter: 'M3 5h7v5H3z M14 14h7v5h-7z M6.5 10v3a4 4 0 0 0 4 4H14 M16 14v-3m3 3v-3',
+    accessories: 'M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z',
+    category: 'M5 6h14v12H5z M8 10h8m-8 4h5',
+  };
+  return <div className="category-art" data-ready={decoded || undefined}>
+    {!decoded && <span className="category-art-fallback" aria-hidden="true">
+      <span className="category-cue" data-cue={glyph}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"><path d={outlines[glyph]} /></svg></span>
+      <span className="category-cue-link">Открыть раздел <i className="store-chevron" /></span>
+    </span>}
+    {src && <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
+      onLoad={event => {
+        const image = event.currentTarget;
+        void image.decode().then(() => setDecoded(image.naturalWidth > 0)).catch(() => setDecoded(false));
+      }}
+      onError={() => setDecoded(false)} />}
+  </div>;
+}
 
 function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
   return (
@@ -266,6 +299,8 @@ function App() {
   const [compare, setCompare] = useState(() => readStoredIds('binote-compare-v1'));
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
+  const siteMenu = useRef<HTMLDialogElement>(null);
+  const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
   const [showCookieConsent, setShowCookieConsent] = useState(() => {
     try { return window.localStorage.getItem('binote-cookie-choice') === null; }
     catch { return false; }
@@ -274,6 +309,7 @@ function App() {
   const [sort, setSort] = useState<'recent' | 'alphabet' | 'price'>('recent');
   const [showFilters, setShowFilters] = useState(false);
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<{ sort: typeof sort; inStockOnly: boolean }>({ sort: 'recent', inStockOnly: false });
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const checkoutLock = useRef(false);
   const checkoutKey = useRef<{ cartId: string; key: string } | null>(null);
@@ -411,7 +447,7 @@ function App() {
       } catch (error) {
         if (controller.signal.aborted) return;
         if (attempts === 0) setOrderError(error instanceof Error ? error.message : 'Не удалось загрузить заказ');
-        if (error instanceof ApiError && error.status < 500) return;
+        if (error instanceof ApiError && error.status >= 400 && error.status < 500) return;
       }
       if (paymentReturn && ++attempts < 24) timer = window.setTimeout(loadOrder, 5000);
     };
@@ -446,6 +482,9 @@ function App() {
   const orderDetails = signedIn && orderResult?.order.id === activeOrderId ? orderResult : null;
   const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
+  const selectedUnits = selectedProduct && (!productVariants.length || selectedVariant)
+    ? serverCartLines.filter(line => line.product_id === selectedProduct.id && line.variant_id === (selectedVariant?.id ?? null)).reduce((sum, line) => sum + line.quantity, 0)
+    : 0;
   const cartTotal = signedIn ? (serverCart?.subtotalKopecks ?? 0) / 100 : 0;
   const cartLoading = signedIn && !serverCart && !cartError;
 
@@ -541,11 +580,15 @@ function App() {
     return list;
   }, [catalogProducts, categoryProducts, page, brand, query, sort, inStockOnly]);
 
-  const homeCategories = serverCategories.filter(item => !item.parent_id).map(item => ({ ...item, art: categoryArt(item.name) }));
-  const categoryBrands = useMemo(() => {
-    const brands = Array.from(new Set(categoryProducts.map(item => item.brand)));
-    return sort === 'alphabet' ? brands.sort((a, b) => a.localeCompare(b, 'ru')) : brands;
-  }, [categoryProducts, sort]);
+  const rootCategories = serverCategories.filter(item => !item.parent_id);
+  const homeCategories = rootCategories.map(item => {
+    const art = categoryArt(item.name);
+    const label = specKey(item.name);
+    // These exports depict specific parts. Don't substitute a charger for a connector or a laptop case for accessories.
+    const illustrated = !(art === 'power' && /разъем|гнездо|штекер|переходник/.test(label)) && !(art === 'cases' && !label.includes('корпус'));
+    return { ...item, artwork: illustrated ? homeCategoryAssets[art] : undefined };
+  });
+  const categoryBrands = useMemo(() => Array.from(new Set(categoryProducts.map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')), [categoryProducts]);
 
   useEffect(() => {
     if (page !== 'compare') return;
@@ -581,7 +624,18 @@ function App() {
     setShowCookieConsent(false);
   }
 
+  function closeSiteMenu() {
+    siteMenu.current?.close();
+    setSiteMenuOpen(false);
+  }
+
+  function navigateFromMenu(next: Page) {
+    closeSiteMenu();
+    setPage(next);
+  }
+
   function openCategory(name: string) {
+    setCatalogPickerOpen(false);
     setCategory(name);
     setBrand('');
     setInStockOnly(false);
@@ -592,6 +646,7 @@ function App() {
     setBrand(nextBrand);
     setCategory(nextCategory);
     setInStockOnly(false);
+    setShowFilters(false);
     setPage('products');
   }
 
@@ -742,6 +797,21 @@ function App() {
     );
   }
 
+  function renderProductCard(item: CatalogProduct, surface: 'catalog' | 'search' | 'saved' = 'catalog') {
+    return <article className={'listing-card' + (surface === 'catalog' ? '' : ' ' + surface + '-hit')} key={item.id}>
+      <button className={'listing-main' + (surface === 'search' ? ' search-hit-main' : '')} onClick={() => chooseProduct(item.id)}>
+        <div className="listing-image"><ProductArt product={item} /></div>
+        <strong className="listing-price">{formatPrice(item.price)}</strong>
+        <span className="listing-stock">{item.availableQuantity > 0 ? 'В наличии' : 'Нет в наличии'}</span>
+        <span className="listing-name">{item.title}</span>
+      </button>
+      <div className="listing-controls" role="group" aria-label={'Действия с товаром: ' + item.title}>
+        <StoreButton tone="quiet" icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
+        <StoreButton tone="quiet" icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(item.id)} onClick={() => toggleCompare(item.id)} />
+      </div>
+    </article>;
+  }
+
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
     <h1>Страница не найдена</h1>
@@ -758,16 +828,16 @@ function App() {
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
           <Icon name="search" />
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по каталогу" aria-label="Поиск товаров" />
+          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по каталогу" aria-label="Поиск товаров" />
         </form>
         <div className="store-header-tools">
           <span className="store-city" aria-label="Город доставки: Москва"><Icon name="pin" />Москва</span>
           <StoreButton className="desktop-tool" icon="phone" tone="quiet" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')} />
           <StoreButton className="desktop-tool" icon="compare" tone="quiet" aria-label="Сравнение" title="Сравнение" data-selected={compare.length > 0 || undefined} onClick={() => setPage('compare')} />
           <StoreButton className="desktop-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
-          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={totalUnits > 0 ? totalUnits : undefined} aria-label={'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '')} title="Корзина" onClick={() => setPage('cart')} />
+          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={totalUnits > 99 ? '99+' : totalUnits > 0 ? totalUnits : undefined} aria-label={'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '')} title="Корзина" onClick={() => setPage('cart')} />
           <StoreButton className="store-account-button" icon="user" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
-          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-expanded={siteMenuOpen} onClick={() => setSiteMenuOpen(true)} />
+          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={() => { siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
         </div>
       </header>}
       {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
@@ -779,13 +849,14 @@ function App() {
               <div><p className="store-kicker">Запчасти для ноутбуков</p><h1>Комплектующие</h1><p>Выберите раздел каталога, чтобы найти нужную деталь.</p></div>
               <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
             </div>
-            {catalogLoading && !homeCategories.length && <p className="shop-state" role="status">Загружаем категории…</p>}
-            {catalogError && !homeCategories.length && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
+            {catalogLoading && !homeCategories.length && <StoreState pending title="Загружаем категории…" />}
+            {catalogError && !homeCategories.length && <StoreState title="Не удалось загрузить категории" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />}
+            {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" message="Каталог пополнится, когда появятся товары." />}
             <div className="category-grid" aria-label="Категории товаров">
-              {homeCategories.map(item => (
-                <button className={'category-card ' + item.art} key={item.id} onClick={() => openCategory(item.name)}>
+              {homeCategories.map((item, index) => (
+                <button className={'category-card' + (item.artwork ? '' : ' category-card-generic')} key={item.id} onClick={() => openCategory(item.name)}>
                   <span className="category-title">{item.name}</span>
-                  <div className="category-art"><img src={homeCategoryAssets[item.art]} alt="" draggable={false} /></div>
+                  <CategoryArtwork key={item.artwork || 'fallback'} src={item.artwork} eager={index < 8} label={item.name} />
                 </button>
               ))}
             </div>
@@ -794,26 +865,31 @@ function App() {
 
         {page === 'catalog' && (
           <section className="catalog-screen shop-width">
-            <div className="store-page-heading">
-              <div><p className="store-kicker">Комплектующие</p><h1>Каталог</h1></div>
-              <label className="store-field catalog-order">Сортировка<select value={sort === 'alphabet' ? 'alphabet' : 'recent'} onChange={event => setSort(event.target.value as 'alphabet' | 'recent')}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option></select></label>
-            </div>
+            <div className="store-page-heading"><div><p className="store-kicker">Комплектующие</p><h1>Каталог</h1></div></div>
             <div className="catalog-columns">
-              <nav className="catalog-sidebar" aria-label="Категории каталога">
-                {serverCategories.filter(item => !item.parent_id).map(item => (
-                  <StoreButton key={item.id} tone="quiet" aria-pressed={category === item.name} onClick={() => openCategory(item.name)}>{item.name}</StoreButton>
-                ))}
-              </nav>
-              <div className="catalog-brands">
-                {catalogLoading && <p className="catalog-loading">Загружаем каталог…</p>}
-                {catalogError && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
-                {!catalogLoading && !catalogError && categoryProducts.length === 0 && <p className="catalog-error">В этой категории пока нет товаров.</p>}
-                <div className="brand-list">
-                  {categoryBrands.map(item => (
-                    <StoreButton key={item} onClick={() => openProducts(item)}>{item}</StoreButton>
-                  ))}
-                </div>
+              <div className="catalog-choices">
+                <h2 className="catalog-sidebar-title">Категории</h2>
+                {rootCategories.length > 0 && <StoreButton className="catalog-picker" aria-expanded={catalogPickerOpen} aria-controls="catalog-categories" onClick={() => setCatalogPickerOpen(!catalogPickerOpen)}>
+                  <span className="catalog-picker-caption">Категория</span>{selectedCategory?.name || 'Выбрать категорию'}
+                </StoreButton>}
+                <nav className="catalog-sidebar" id="catalog-categories" aria-label="Категории каталога" data-expanded={catalogPickerOpen}>
+                  {rootCategories.map(item => <StoreButton key={item.id} tone="quiet" aria-pressed={category === item.name} onClick={() => {
+                    openCategory(item.name);
+                    if (window.matchMedia('(max-width: 620px)').matches) document.querySelector<HTMLButtonElement>('.catalog-picker')?.focus({ preventScroll: true });
+                  }}>{item.name}</StoreButton>)}
+                </nav>
               </div>
+              <section className="catalog-brands" aria-labelledby="catalog-brand-heading">
+                <h2 id="catalog-brand-heading">Бренды</h2>
+                {selectedCategory && <p className="catalog-current-category">{selectedCategory.name}</p>}
+                {catalogLoading ? <StoreState pending title="Загружаем каталог…" />
+                  : catalogError ? <StoreState title="Не удалось загрузить каталог" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+                  : !categoryProducts.length ? <StoreState title="В этой категории пока нет товаров" message="Выберите другую категорию или воспользуйтесь поиском." />
+                  : <div className="brand-list">
+                    {categoryBrands.length > 1 && <StoreButton onClick={() => openProducts('')}>Все бренды</StoreButton>}
+                    {categoryBrands.map(item => <StoreButton key={item} onClick={() => openProducts(item)}>{item}</StoreButton>)}
+                  </div>}
+              </section>
             </div>
           </section>
         )}
@@ -823,32 +899,20 @@ function App() {
             <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
             <div className="store-page-heading listing-heading">
               <div><h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>{!catalogLoading && !catalogError && <p>Товаров: {visibleProducts.length}</p>}</div>
-              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={inStockOnly || undefined} onClick={() => setShowFilters(!showFilters)}>Фильтры</StoreButton>
+              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => { if (!showFilters) setDraftFilters({ inStockOnly, sort }); setShowFilters(!showFilters); }}>Фильтры</StoreButton>
             </div>
             <div id="listing-filters" className="listing-filters" hidden={!showFilters}>
-              <label className="store-field">Сортировка<select value={sort} onChange={event => setSort(event.target.value as typeof sort)}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
-              <label className="listing-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={event => setInStockOnly(event.target.checked)} />Только в наличии</label>
-              <StoreButton tone="primary" onClick={() => { setShowFilters(false); document.getElementById('listing-filter-toggle')?.focus(); }}>Применить</StoreButton>
+              <label className="store-field">Сортировка<select value={draftFilters.sort} onChange={event => setDraftFilters(current => ({ ...current, sort: event.target.value as typeof sort }))}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
+              <label className="listing-stock-filter"><input type="checkbox" checked={draftFilters.inStockOnly} onChange={event => setDraftFilters(current => ({ ...current, inStockOnly: event.target.checked }))} />Только в наличии</label>
+              <StoreButton tone="primary" onClick={() => { setSort(draftFilters.sort); setInStockOnly(draftFilters.inStockOnly); setShowFilters(false); document.getElementById('listing-filter-toggle')?.focus(); }}>Применить</StoreButton>
             </div>
-            <div className="listing-grid">
-              {catalogLoading && <p className="shop-state" role="status">Загружаем товары…</p>}
-              {catalogError && <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div>}
-              {!catalogLoading && !catalogError && !visibleProducts.length && <p className="empty-cart">По выбранным параметрам товары не найдены.</p>}
-              {visibleProducts.map(item => (
-                <article className="listing-card" key={item.id}>
-                  <button className="listing-main" onClick={() => chooseProduct(item.id)}>
-                    <div className="listing-image"><ProductArt product={item} /></div>
-                    <strong className="listing-price">{formatPrice(item.price)}</strong>
-                    <span className="listing-stock">{Number(item.availableQuantity||0)>0?'В наличии':'Нет в наличии'}</span>
-                    <span className="listing-name">{item.title}</span>
-                  </button>
-                  <div className="listing-controls">
-                    <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
-                    <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(item.id)} onClick={() => toggleCompare(item.id)} />
-                  </div>
-                </article>
-              ))}
-            </div>
+            {catalogLoading ? <StoreState pending title="Загружаем товары…" />
+              : catalogError ? <StoreState title="Не удалось загрузить товары" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+              : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item))}</div>
+              : <StoreState title="Товары не найдены" message="Измените фильтры или выберите другую категорию."
+                  action={inStockOnly ? 'Сбросить фильтры' : 'Открыть каталог'}
+                  onAction={inStockOnly ? () => { setInStockOnly(false); setSort('recent'); } : () => setPage('catalog')} />}
+
           </section>
         )}
 
@@ -888,7 +952,7 @@ function App() {
                     <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
                       <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
                       <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
-                      {totalUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + totalUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {totalUnits} шт.</StoreButton>}
+                      {selectedUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + selectedUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {selectedUnits} шт.</StoreButton>}
                     </div>
                   </div>
                   <div className="detail-navigation">
@@ -1134,7 +1198,11 @@ function App() {
         )}
 
         {page === 'favorites' && (
-          !favoriteProducts.length && !catalogLoading ? (
+          !favoriteProducts.length && favorites.length > 0 && catalogError ? (
+            <section className="products-screen shop-width"><h1>Избранное</h1>
+              <StoreState title="Не удалось загрузить избранное" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+            </section>
+          ) : !favoriteProducts.length && !catalogLoading ? (
             <section className="store-empty shop-width">
               <div><p className="store-kicker">Избранное</p><h1>В избранном пока пусто</h1><p>Нажмите на сердечко у товара, чтобы сохранить его здесь.</p>
                 <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
@@ -1142,28 +1210,20 @@ function App() {
               <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
             </section>
           ) : (
-            <section className="favorites-products-page">
-              <h1>Избранные</h1>
-              <div className="favorites-products-grid">
-                {favoriteProducts.map(item => (
-                    <button className="favorites-product-card" key={item.id} onClick={() => chooseProduct(item.id)} aria-label={`Открыть товар: ${item.title}`}>
-                      <span className="favorites-product-image"><ProductArt product={item} /></span>
-                      <strong className="favorites-product-price">{formatPrice(item.price)}</strong>
-                      <span className="favorites-product-name">{item.title}</span>
-                    </button>
-                ))}
-              </div>
-              {catalogLoading && !favoriteProducts.length && <p role="status">Загружаем избранное…</p>}
-              <div className="favorites-empty-actions">
-                <StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
-                <StoreButton icon="cart" onClick={() => setPage('cart')}>Корзина</StoreButton>
-              </div>
+            <section className="products-screen shop-width">
+              <div className="store-page-heading"><h1>Избранное</h1></div>
+              {!favoriteProducts.length && catalogLoading ? <StoreState pending title="Загружаем избранное…" />
+                : <div className="listing-grid">{favoriteProducts.map(item => renderProductCard(item, 'saved'))}</div>}
             </section>
           )
         )}
 
         {page === 'compare' && (
-          !comparedProducts.length && !catalogLoading ? (
+          !comparedProducts.length && compare.length > 0 && catalogError ? (
+            <section className="products-screen shop-width"><h1>Сравнение</h1>
+              <StoreState title="Не удалось загрузить сравнение" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+            </section>
+          ) : !comparedProducts.length && !catalogLoading ? (
             <section className="store-empty shop-width">
               <div><p className="store-kicker">Сравнение</p><h1>Список сравнения пуст</h1><p>Добавьте товары, чтобы сопоставить их характеристики и цены.</p>
                 <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
@@ -1171,15 +1231,16 @@ function App() {
               <img src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
             </section>
           ) : (
-            <section className="comparison-page">
+            <section className="comparison-page shop-width">
               <h1>Сравнение товаров</h1>
               <p className="comparison-subtitle">Сравните характеристики выбранных товаров.</p>
               {catalogLoading && !comparedProducts.length && <p role="status">Загружаем товары…</p>}
               <div className="comparison-content">
                 <div className="comparison-toolbar">
                   <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
-                  <button className="comparison-clear" onClick={() => setCompare([])}>Очистить сравнение</button>
+                  <StoreButton tone="danger" icon="trash" onClick={() => setCompare([])}>Очистить сравнение</StoreButton>
                 </div>
+                {comparedProducts.length > 1 && <p className="comparison-scroll-hint">Прокрутите таблицу, чтобы увидеть другие товары.</p>}
                 <div className="comparison-scroll" tabIndex={0} role="region" aria-label="Таблица сравнения, прокручивается по горизонтали">
                   <div className="comparison-table">
                     <div className="comparison-products-row">
@@ -1189,13 +1250,13 @@ function App() {
                           <div className="comparison-product-main">
                             <div className="comparison-product-art"><ProductArt product={item} compact /></div>
                             <div className="comparison-product-description">
-                              <span>{item.category.toUpperCase()} · {item.brand.toUpperCase()}</span>
+                              <span><span className="comparison-category">{item.category}<span aria-hidden="true"> · </span></span>{item.brand}</span>
                               <strong>{item.title}</strong>
                             </div>
                           </div>
                           <div className="comparison-product-actions">
-                            <button className="comparison-add-cart" onClick={() => chooseProduct(item.id)}>К товару</button>
-                            <button className="comparison-remove" onClick={() => toggleCompare(item.id)}>Убрать</button>
+                            <StoreButton onClick={() => chooseProduct(item.id)}>К товару</StoreButton>
+                            <StoreButton tone="danger" aria-label={'Убрать из сравнения: ' + item.title} onClick={() => toggleCompare(item.id)}>Убрать</StoreButton>
                           </div>
                         </article>
                       ))}
@@ -1305,14 +1366,14 @@ function App() {
         )}
 
         {page === 'search' && (
-          <section className="search-results-page">
-            <div className="search-results-heading"><h1>Результаты поиска</h1><span>Найдено: {catalogLoading ? '…' : visibleProducts.length}</span></div>
-            {catalogLoading ? <p className="shop-state" role="status">Ищем товары…</p> : catalogError ? <div className="shop-state" role="alert"><p>{catalogError}</p><button onClick={() => setCatalogRetry(value => value + 1)}>Повторить</button></div> : visibleProducts.length ? <div className="search-results-grid">{visibleProducts.map(item=><article className="search-result-card" key={item.id}><button className="search-result-image" onClick={()=>chooseProduct(item.id)}><ProductArt product={item}/></button><strong>{formatPrice(item.price)}</strong><button className="search-result-title" onClick={()=>chooseProduct(item.id)}>{item.title}</button><div><button onClick={() => chooseProduct(item.id)}>К товару</button><button onClick={()=>toggleFavorite(item.id)}>В избранное</button></div></article>)}</div>
-            : <div className="search-empty-state">
-                <img className="search-empty-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-2.png" alt="" aria-hidden="true" />
-                <h2>Ничего не найдено</h2>
-              </div>}
-            <div className="bottom-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
+          <section className="products-screen shop-width">
+            <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
+            <div className="store-page-heading listing-heading"><div><h1>Результаты поиска</h1>{!catalogLoading && !catalogError && query.trim() && <p>Найдено: {visibleProducts.length}</p>}</div></div>
+            {!query.trim() ? <StoreState title="Введите поисковый запрос" message="Можно искать по названию, бренду или артикулу." />
+              : catalogLoading ? <StoreState pending title="Ищем товары…" />
+              : catalogError ? <StoreState title="Не удалось выполнить поиск" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+              : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item, 'search'))}</div>
+              : <StoreState title="По запросу ничего не найдено" message="Проверьте написание или попробуйте искать по артикулу." action="Открыть каталог" onAction={() => setPage('catalog')} />}
           </section>
         )}
 
@@ -1363,7 +1424,10 @@ function App() {
                 </>}
                 {accountTab === 'favorites' && <>
                   <div className="account-welcome"><b>Сохранённые товары</b><span>Избранное хранится в этом браузере.</span></div>
-                  {catalogLoading && !favoriteProducts.length ? <p role="status">Загружаем избранное…</p> : !favoriteProducts.length ? <p className="account-empty">Вы пока не добавили товары в избранное.</p> : <div className="account-favorite-grid">{favoriteProducts.map(item => <article key={item.id}><div className="account-favorite-art"><ProductArt product={item} compact /></div><small>{item.category}</small><b>{item.title}</b><strong>{formatPrice(item.price)}</strong><button onClick={() => chooseProduct(item.id)}>К товару</button><button onClick={() => toggleFavorite(item.id)}>Убрать</button></article>)}</div>}
+                  {catalogLoading && !favoriteProducts.length && favorites.length ? <StoreState pending title="Загружаем избранное…" />
+                    : !favoriteProducts.length && favorites.length > 0 && catalogError ? <StoreState title="Не удалось загрузить избранное" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+                    : !favoriteProducts.length ? <p className="account-empty">Вы пока не добавили товары в избранное.</p>
+                    : <div className="listing-grid account-saved-grid">{favoriteProducts.map(item => renderProductCard(item, 'saved'))}</div>}
                 </>}
                 {accountTab === 'addresses' && <div className="account-welcome"><b>Адреса доставки</b><span>Сейчас заказы доступны для самовывоза. Сохранение адресов доставки не требуется.</span></div>}
                 {accountTab === 'security' && <>
@@ -1406,24 +1470,27 @@ function App() {
         </dialog>
       )}
 
-      {siteMenuOpen && (
-        <div className="modal-backdrop" onClick={()=>setSiteMenuOpen(false)}>
-          <div className="site-menu-modal" onClick={event=>event.stopPropagation()}>
-            <button className="popover-close" onClick={()=>setSiteMenuOpen(false)} aria-label="Закрыть"><Icon name="close"/></button>
-            <p className="eyebrow">НАВИГАЦИЯ</p><h2>Разделы сайта</h2>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('catalog'); }}>Каталог<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('contacts'); }}>Контакты<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage(signedIn ? 'account' : 'auth'); }}>{signedIn ? 'Личный кабинет' : 'Войти'}<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('favorites'); }}>Избранное<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('compare'); }}>Сравнение<span>→</span></button>
-            <button onClick={() => { setSiteMenuOpen(false); setPage('cart'); }}>Корзина<span>→</span></button>
-            <p className="eyebrow menu-secondary-heading">ИНФОРМАЦИЯ И ПОМОЩЬ</p>
-            {[{label:'Возврат и гарантия',page:'warranty' as Page},{label:'Согласие на обработку данных',page:'privacy' as Page},{label:'Восстановить пароль',page:'recover-password' as Page}].map(item=><button key={item.page} onClick={()=>{setSiteMenuOpen(false);setPage(item.page);}}>{item.label}<span>→</span></button>)}
-            <button className="staff-menu-link" onClick={()=>{setSiteMenuOpen(false);setPage('admin');}}>Для сотрудников — административная панель<span>→</span></button>
-            <button onClick={()=>{setSiteMenuOpen(false);setShowCookieConsent(true);}}>Настройки cookie</button>
-          </div>
+      <dialog ref={siteMenu} id="site-menu" className="store-menu" aria-labelledby="site-menu-title" onClose={() => setSiteMenuOpen(false)}
+        onClick={event => { if (event.target === event.currentTarget) closeSiteMenu(); }}>
+        <div className="store-menu-panel">
+          <header className="store-menu-heading"><h2 id="site-menu-title">Разделы сайта</h2>
+            <StoreButton tone="quiet" icon="close" aria-label="Закрыть меню" onClick={closeSiteMenu} />
+          </header>
+          <nav className="store-menu-links" aria-label="Разделы магазина">
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu('catalog')}>Каталог</StoreButton>
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu('contacts')}>Контакты</StoreButton>
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu(signedIn ? 'account' : 'auth')}>{signedIn ? 'Личный кабинет' : 'Войти'}</StoreButton>
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu('favorites')}>Избранное</StoreButton>
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu('compare')}>Сравнение</StoreButton>
+            <StoreButton tone="quiet" onClick={() => navigateFromMenu('cart')}>Корзина</StoreButton>
+            <p className="store-kicker">Информация и помощь</p>
+            {[{ label: 'Возврат и гарантия', page: 'warranty' }, { label: 'Согласие на обработку данных', page: 'privacy' }, { label: 'Восстановить пароль', page: 'recover-password' }, { label: 'Для сотрудников', page: 'admin' }].map(item =>
+              <StoreButton key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>
+            )}
+            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); setShowCookieConsent(true); }}>Настройки cookie</StoreButton>
+          </nav>
         </div>
-      )}
+      </dialog>
 
       {notice && <div className="toast" role="status" aria-live="polite">{notice}</div>}
     </div>

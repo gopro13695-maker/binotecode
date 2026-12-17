@@ -32,7 +32,13 @@ export async function apiRequest<T = unknown>(path: string, init: RequestInit = 
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   const token = getAccessToken();
   if (token) headers.set('Authorization', 'Bearer ' + token);
-  const response = await fetch(API_BASE_URL + path, { ...init, headers, credentials: 'omit' });
+  let response: Response;
+  try {
+    response = await fetch(API_BASE_URL + path, { ...init, headers, credentials: 'omit' });
+  } catch (error) {
+    if (init.signal?.aborted || (error instanceof DOMException && error.name === 'AbortError')) throw error;
+    throw new ApiError(0, 'NETWORK_ERROR', 'Не удалось связаться с магазином. Проверьте подключение и повторите попытку.');
+  }
   if (response.status === 204) return undefined as T;
   const payload = await response.json().catch(() => null) as { requestId?: string; error?: { code?: string; message?: string; fields?: Record<string, string> } } | null;
   const requestId = payload?.requestId || response.headers.get('X-Request-Id') || undefined;
