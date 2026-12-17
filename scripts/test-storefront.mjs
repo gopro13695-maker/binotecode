@@ -16,6 +16,63 @@ const userMail = 'storefront@example.test';
 const password = 'local test password 2026';
 const ready = (page, locator) => page.locator(locator).first().waitFor({ state: 'visible', timeout: 8000 });
 
+async function iconInkWidth(control) {
+  return control.locator('.app-icon svg').evaluate(svg => {
+    const transform = svg.getScreenCTM();
+    return svg.getBBox().width * Math.hypot(transform.a, transform.b);
+  });
+}
+
+async function checkProductControls(page) {
+  const select = page.locator('.product-variant-select select');
+  const actions = page.locator('.detail-bottom');
+  const [before, after] = await Promise.all([select.boundingBox(), actions.boundingBox()]);
+  assert.ok(before.y + before.height <= after.y, 'SKU selector must precede the purchase toolbar without overlap');
+  assert.equal(await actions.evaluate(node => getComputedStyle(node).position), 'static');
+  for (const block of ['start', 'center', 'end']) {
+    const usable = await select.evaluate((node, block) => {
+      node.scrollIntoView({ block, behavior: 'instant' });
+      const box = node.getBoundingClientRect();
+      const isClickable = (y) => document.elementFromPoint(box.left + box.width / 2, y) === node;
+      return [box.top + 3, box.top + box.height / 2, box.bottom - 3].every(isClickable);
+    }, block);
+    assert.ok(usable, `${page.viewportSize().width}px: SKU selector receives direct hits after scrolling ${block}`);
+  }
+  await select.click();
+  await page.keyboard.press('Escape');
+  assert.ok(await select.evaluate(node => document.activeElement === node));
+  const purchase = actions.getByRole('button', { name: 'Добавить в корзину' });
+  const skus = await select.locator('option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+  assert.equal(skus.length, 2);
+  for (const sku of skus) {
+    await select.selectOption(sku);
+    await purchase.click({ trial: true });
+  }
+  // Secondary actions must remain available in the narrow layout as well.
+  const buttons = actions.getByRole('button');
+  assert.equal(await buttons.count(), 5);
+  for (const button of await buttons.all()) {
+    const size = await button.boundingBox();
+    assert.ok(size.width >= 44 && size.height >= 44, 'product action below 44px');
+    await button.click({ trial: true });
+  }
+}
+
+async function checkCartActions(page, width) {
+  const boxes = await page.locator('.cart-bottom button').evaluateAll(buttons => buttons.map(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return { x, y, width, height, font: getComputedStyle(button).fontSize };
+  }));
+  assert.equal(boxes.length, 2);
+  const [catalog, clear] = boxes;
+  assert.equal(catalog.y, clear.y, `${width}px: cart action top edges`);
+  assert.equal(catalog.height, clear.height, `${width}px: cart action heights`);
+  assert.equal(catalog.font, clear.font, `${width}px: cart action text sizes`);
+  assert.ok(catalog.height >= 44 && catalog.x + catalog.width <= clear.x, 'cart controls must not overlap');
+  if (width >= 1900) assert.equal(catalog.height, 84, 'archived desktop button height');
+  if (width <= 850) assert.ok(Math.abs(catalog.width - clear.width) <= 1, 'phone actions should share available space');
+}
+
 try {
   execFileSync(process.execPath, [process.env.npm_execpath, 'run', 'prebuild'], { stdio: 'inherit' });
   process.env.VITE_API_BASE_URL = api;
@@ -206,7 +263,44 @@ try {
         });
       });
       assert.deepEqual(clipped, [], `${width}×${height} ${path}: clipped controls`);
+      if (path.startsWith('/product/')) {
+        if (width <= 850) await checkProductControls(tab);
+        const buy = tab.locator('.detail-actions .dark-button');
+        if (width === 1920) {
+          const box = await buy.boundingBox();
+          assert.equal(box.height, 84, 'desktop purchase action height');
+          assert.ok(box.y + box.height <= height - 24, 'standard desktop product actions should fit without scrolling');
+        }
+        const bag = await iconInkWidth(buy);
+        assert.ok(bag >= (width >= 1900 ? 33 : width > 850 ? 25 : 19), `${width}px: visible bag width ${bag}`);
+      }
+      if (path === '/cart') await checkCartActions(tab, width);
+      if (path === '/products' && width <= 850) {
+        for (const target of await tab.locator('.listing-controls button').all()) {
+          const box = await target.boundingBox();
+          assert.ok(box.width >= 44 && box.height >= 44, 'listing icon buttons need 44px targets');
+          await target.click({ trial: true });
+        }
+        const filter = tab.getByRole('button', { name: 'Фильтры', exact: true });
+        assert.ok((await filter.boundingBox()).height >= 44);
+        assert.ok(await iconInkWidth(filter) >= 17, 'visible filter glyph is too small');
+        await filter.click();
+        await tab.getByRole('button', { name: 'Применить', exact: true }).click();
+      }
       if (path === '/') {
+        if (width === 1440 || width === 1920) {
+          const phone = await tab.getByRole('button', { name: 'Контакты', exact: true }).evaluate(node => {
+            const svg = node.querySelector('svg');
+            return svg.getBBox().width * svg.getScreenCTM().a / node.getBoundingClientRect().width;
+          });
+          assert.ok(phone >= 0.41 && phone <= 0.48, `${width}px: phone icon optical width ${phone}`);
+        }
+        if (width === 1920) {
+          const searchGlyph = await tab.locator('.site-header .search-field svg').boundingBox();
+          const wordmark = await tab.locator('.site-header .wordmark').boundingBox();
+          assert.equal(searchGlyph.width, 32);
+          assert.ok(wordmark.width >= 194 && wordmark.width <= 208, `1920px wordmark width: ${wordmark.width}`);
+        }
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).scrollIntoViewIfNeeded();
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).click();
         await ready(tab, '.catalog-sidebar');

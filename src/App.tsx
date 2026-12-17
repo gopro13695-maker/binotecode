@@ -110,7 +110,7 @@ function Icon({ name }: { name: IconName }) {
   if (originalIcons[name]) {
     return <span className="app-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: originalIcons[name] || '' }} />;
   }
-  return <svg className="app-icon-fallback" viewBox="0 0 24 24" aria-hidden="true"><path d={paths[name]} /></svg>;
+  return <span className="app-icon" aria-hidden="true"><svg className="app-icon-fallback" viewBox="0 0 24 24"><path d={paths[name]} /></svg></span>;
 }
 
 function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
@@ -809,8 +809,8 @@ function App() {
                     <span className="listing-name">{item.title}</span>
                   </button>
                   <div className="listing-controls">
-                    <button aria-label="В избранное" className={favorites.includes(item.id) ? 'active' : ''} onClick={() => toggleFavorite(item.id)}><Icon name="heart" /></button>
-                    <button aria-label="Сравнить" className={compare.includes(item.id) ? 'active' : ''} onClick={() => toggleCompare(item.id)}><Icon name="compare" /></button>
+                    <button aria-label="В избранное" aria-pressed={favorites.includes(item.id)} className={favorites.includes(item.id) ? 'active' : ''} onClick={() => toggleFavorite(item.id)}><Icon name="heart" /></button>
+                    <button aria-label="Сравнить" aria-pressed={compare.includes(item.id)} className={compare.includes(item.id) ? 'active' : ''} onClick={() => toggleCompare(item.id)}><Icon name="compare" /></button>
                   </div>
                 </article>
               ))}
@@ -859,9 +859,11 @@ function App() {
               {totalUnits > 0 && <button className="detail-cart-link" onClick={() => setPage('cart')}>Открыть корзину · {totalUnits} шт.</button>}
             </div>
             <div className="detail-bottom">
-              <button className="action-button blue-button" onClick={() => openCategory(selectedProduct.category)}><Icon name="menu" />Открыть каталог</button>
-              <div className="detail-actions">
+              <div className="detail-navigation">
+                <button className="action-button blue-button" onClick={() => openCategory(selectedProduct.category)}><Icon name="menu" />Открыть каталог</button>
                 <button className="action-button outline-button" onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}><Icon name="external" />Товары бренда {selectedProduct.brand}</button>
+              </div>
+              <div className="detail-actions">
                 <button className={'round-action ' + (compare.includes(selectedProduct.id) ? 'active' : '')} aria-label="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)}><Icon name="compare" /></button>
                 <button className={'round-action ' + (favorites.includes(selectedProduct.id) ? 'active' : '')} aria-label="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)}><Icon name="heart" /></button>
                 <button className="action-button dark-button" disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}><Icon name="cart" />{cartBusy ? 'Добавляем…' : 'Добавить в корзину'}</button>
@@ -929,7 +931,7 @@ function App() {
               </div>
               <div className="cart-bottom">
                 <button className="action-button blue-button" onClick={() => setPage('catalog')}><Icon name="menu" />Открыть каталог</button>
-                <button className="clear-button" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}><Icon name="trash" />Очистить</button>
+                <button className="action-button clear-button" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}><Icon name="trash" />Очистить</button>
               </div>
             </section>
           )
