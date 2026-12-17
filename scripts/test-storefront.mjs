@@ -217,7 +217,19 @@ async function checkHeader(page) {
     }));
     assert.ok(rails.every((node, index) => node.left >= 0 && node.right <= width && (index === 0 || node.left - rails[index - 1].right >= 12)),
       'wide controls respect DOM order and offer at least 12px of non-overlapping clearance');
-    for (const control of await page.locator('.store-header-tools .store-button:visible').all()) await checkStoreControl(control);
+    for (const control of await page.locator('.store-header-tools .store-button:visible').all()) {
+      await checkStoreControl(control);
+      const clipped = await control.evaluate(button => {
+        const edge = button.getBoundingClientRect();
+        const label = button.querySelector('.control-label');
+        const text = document.createRange();
+        if (label) text.selectNodeContents(label);
+        const badge = button.querySelector('.control-badge');
+        const pieces = [...(label ? text.getClientRects() : []), ...(badge ? [badge.getBoundingClientRect()] : [])];
+        return pieces.some(rect => rect.left < edge.left + 8 || rect.right > edge.right - 8 || rect.top < edge.top + 8 || rect.bottom > edge.bottom - 8);
+      });
+      assert.ok(!clipped, `wide pill content must clear its outline: ${await control.getAttribute('aria-label') || await control.innerText()}`);
+    }
     return;
   }
   assert.ok(search.gap >= 8 && search.gap <= 12 && ['left','start'].includes(search.alignment), 'compact search glyph and input should begin together on one rail');
@@ -881,6 +893,28 @@ try {
   await checkHeader(wideTab);
   await checkWideHome(wideTab);
   await wideDesktop.close();
+
+  const wideBadges = await open({ width: 1900, height: 1080 }, token);
+  const wideBadgesTab = await wideBadges.newPage();
+  await wideBadgesTab.route(api + '/cart', async route => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const cart = await response.json();
+    assert.ok(cart.items.length > 0);
+    // Isolate the display of 99+; no stock, order or commercial state changes.
+    await route.fulfill({ response, json: { ...cart, items: [{ ...cart.items[0], quantity: 105 }] } });
+  });
+  await wideBadgesTab.goto(origin);
+  await wideBadgesTab.locator('.store-header .control-badge').getByText('99+', { exact: true }).waitFor();
+  assert.equal(await wideBadgesTab.locator('.store-header .store-cart-button').getAttribute('aria-label'), 'Корзина, 105 шт.');
+  for (const width of [1900, 1920]) {
+    await wideBadgesTab.setViewportSize({ width, height: 1080 });
+    assert.equal(await wideBadgesTab.locator('.store-account-button .control-label').innerText(), 'Аккаунт');
+    await checkHeader(wideBadgesTab);
+    const signIn = wideBadgesTab.getByRole('button', { name: 'Личный кабинет' });
+    await signIn.click({ trial: true });
+  }
+  await wideBadges.close();
 
   for (const width of [1500, 1501, 1920]) {
     const browse = await open({ width, height: 1080 });

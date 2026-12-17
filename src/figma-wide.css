@@ -91,7 +91,7 @@
     font-size: 28px;
   }
   .store-header-tools > .store-account-button {
-    width: 174px;
+    min-width: 174px;
     margin: 0;
     padding-inline: 12px;
     letter-spacing: 0;
@@ -105,6 +105,7 @@
     font-size: 24px;
     white-space: nowrap;
   }
+  .store-header-tools .store-cart-button .control-badge { position: static; }
 
   .storefront .home-screen {
     width: min(100%, 1920px);
