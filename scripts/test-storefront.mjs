@@ -446,6 +446,23 @@ try {
     await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor();
     await tab.getByRole('button', { name: 'Только необходимые' }).click();
     await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate(node => node === document.activeElement), 'applying cookie choices restores the menu opener');
+
+    // Exercise the handoff entirely by keyboard; a pointer click can change the browser's focus behavior.
+    await tab.keyboard.press('Enter');
+    await menu.waitFor();
+    const settings = menu.getByRole('button', { name: 'Настройки cookie' });
+    for (let step = 0; step < 14 && !(await settings.evaluate(node => node === document.activeElement)); step++) {
+      await tab.keyboard.press('Tab');
+    }
+    assert.ok(await settings.evaluate(node => node === document.activeElement), 'Settings is reachable by Tab');
+    await tab.keyboard.press('Enter');
+    const cookie = tab.getByRole('dialog', { name: 'Мы используем куки' });
+    await cookie.waitFor();
+    await menu.waitFor({ state: 'hidden' });
+    await tab.keyboard.press('Escape');
+    await cookie.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate(node => node === document.activeElement), 'Escape from menu-opened cookie settings restores the menu opener');
     await drawer.close();
   }
 

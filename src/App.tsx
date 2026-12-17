@@ -300,6 +300,8 @@ function App() {
   const [query, setQuery] = useState(initialUrl.searchParams.get('q') || '');
   const [siteMenuOpen, setSiteMenuOpen] = useState(false);
   const siteMenu = useRef<HTMLDialogElement>(null);
+  const siteMenuOpener = useRef<HTMLButtonElement>(null);
+  const cookieDialog = useRef<HTMLDialogElement>(null);
   const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
   const [showCookieConsent, setShowCookieConsent] = useState(() => {
     try { return window.localStorage.getItem('binote-cookie-choice') === null; }
@@ -621,6 +623,8 @@ function App() {
   function saveCookieChoice(choice: 'necessary' | 'all') {
     try { window.localStorage.setItem('binote-cookie-choice', choice); }
     catch { /* The preference remains session-only when storage is disabled. */ }
+    // Close before unmounting so the dialog restores the active element from when it opened.
+    cookieDialog.current?.close();
     setShowCookieConsent(false);
   }
 
@@ -837,7 +841,7 @@ function App() {
           <StoreButton className="desktop-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
           <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={totalUnits > 99 ? '99+' : totalUnits > 0 ? totalUnits : undefined} aria-label={'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '')} title="Корзина" onClick={() => setPage('cart')} />
           <StoreButton className="store-account-button" icon="user" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
-          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={() => { siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
+          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
         </div>
       </header>}
       {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
@@ -1459,7 +1463,7 @@ function App() {
       </main>
 
       {showCookieConsent && (
-        <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => { event.preventDefault(); saveCookieChoice('necessary'); }}>
+        <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { cookieDialog.current = node; if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => { event.preventDefault(); saveCookieChoice('necessary'); }}>
           <h2 id="cookie-title" tabIndex={-1}>Мы используем куки</h2>
           <p>Необходимые файлы помогают сайту работать. Вы можете ограничиться ими или разрешить все файлы.</p>
           <a className="cookie-policy" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</a>
@@ -1487,7 +1491,7 @@ function App() {
             {[{ label: 'Возврат и гарантия', page: 'warranty' }, { label: 'Согласие на обработку данных', page: 'privacy' }, { label: 'Восстановить пароль', page: 'recover-password' }, { label: 'Для сотрудников', page: 'admin' }].map(item =>
               <StoreButton key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>
             )}
-            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); setShowCookieConsent(true); }}>Настройки cookie</StoreButton>
+            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setShowCookieConsent(true); }}>Настройки cookie</StoreButton>
           </nav>
         </div>
       </dialog>
