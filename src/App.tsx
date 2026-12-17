@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
 import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from '../shared/store-details.ts';
 import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
@@ -8,6 +8,7 @@ import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
 import './storefront.css';
+import './figma-wide.css';
 import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
 import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
@@ -24,6 +25,25 @@ const homeCategoryAssets: Record<string, string> = {
   batteries: '/assets/illustrations/illustrations/Иллюстрация_ аккумуляторы.png',
 };
 
+
+// The archive is a 1920px desktop frame. Keep the existing layout below this range,
+// including the server category order, and keep the wide visual order in keyboard order.
+const figmaWideMedia = '(min-width: 1900px)'; // Same breakpoint as figma-wide.css.
+const figmaHomeOrder = [
+  'материнские платы', 'клавиатуры', 'вентиляторы и кулеры', 'шлейфы',
+  'корпусные детали', 'блоки питания', 'экраны и матрицы', 'аккумуляторы',
+];
+const figmaHomeRank = (name: string) => {
+  const position = figmaHomeOrder.indexOf(specKey(name));
+  return position < 0 ? figmaHomeOrder.length : position;
+};
+function subscribeToFigmaWidth(onChange: () => void) {
+  const media = window.matchMedia(figmaWideMedia);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+const getFigmaWidth = () => window.matchMedia(figmaWideMedia).matches;
+const compactWidth = () => false;
 
 
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
@@ -295,6 +315,32 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
+  const widthFocus = useRef<{ origin: HTMLElement; fallback?: 'catalog' | 'cart' | 'search' } | null>(null);
+  const subscribeToWidth = useCallback((onChange: () => void) => subscribeToFigmaWidth(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) {
+      if (active.matches('.store-catalog-shortcut, .home-intro .store-button, .home-reference-catalog')) widthFocus.current = { origin: active, fallback: 'catalog' };
+      else if (active.matches('.home-reference-cart')) widthFocus.current = { origin: active, fallback: 'cart' };
+      else if (active.matches('.store-search-submit')) widthFocus.current = { origin: active, fallback: 'search' };
+      else if (active.matches('.home-screen .category-card')) widthFocus.current = { origin: active };
+    }
+    onChange();
+  }), []);
+  const figmaWide = useSyncExternalStore(subscribeToWidth, getFigmaWidth, compactWidth);
+  useLayoutEffect(() => {
+    const former = widthFocus.current;
+    widthFocus.current = null;
+    if (!former || document.activeElement !== document.body) return;
+    const catalogSelector = figmaWide ? '.store-catalog-shortcut' : '.home-intro .store-button';
+    const target = former.origin.isConnected ? former.origin
+      : former.fallback === 'catalog' ? document.querySelector<HTMLElement>(catalogSelector) || document.querySelector<HTMLElement>('.store-menu-button')
+      : former.fallback === 'cart' ? document.querySelector<HTMLElement>('.store-header .store-cart-button')
+      : former.fallback === 'search' ? document.querySelector<HTMLElement>('.store-search input') : null;
+    if (!target) return;
+    const area = target.getBoundingClientRect();
+    const center = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
+    target.focus({ preventScroll: target.contains(center) });
+  }, [figmaWide]);
   const initialUrl = new URL(window.location.href);
   const initialOrderId = pathId(initialUrl.pathname, '/account/orders/');
   const initialPaymentReturn = initialUrl.searchParams.get('payment') === 'return';
@@ -563,6 +609,8 @@ function App() {
   const awaitingPayment = orderDetails?.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending';
   const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
+  const cartBadge = totalUnits > 99 ? '99+' : totalUnits || undefined;
+  const cartLabel = 'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '');
   const selectedUnits = selectedProduct && (!productVariants.length || selectedVariant)
     ? serverCartLines.filter(line => line.product_id === selectedProduct.id && line.variant_id === (selectedVariant?.id ?? null)).reduce((sum, line) => sum + line.quantity, 0)
     : 0;
@@ -693,10 +741,11 @@ function App() {
     // These exports depict specific parts. Don't substitute a charger for a connector or a laptop case for accessories.
     const illustrated = !(art === 'power' && /разъем|гнездо|штекер|переходник/.test(label)) && !(art === 'cases' && !label.includes('корпус'));
     return {
-      ...item, artwork: illustrated ? homeCategoryAssets[art] : undefined,
+      ...item, artwork: illustrated && homeCategoryAssets[art] ? { kind: art, src: homeCategoryAssets[art] } : undefined,
       compactTitle: label === 'дополнительные аксессуары для рабочих станций' ? 'Аксессуары для рабочих станций' : undefined,
     };
   });
+  if (figmaWide) homeCategories.sort((a, b) => figmaHomeRank(a.name) - figmaHomeRank(b.name));
   const categoryBrands = useMemo(() => Array.from(new Set(categoryProducts.map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')), [categoryProducts]);
 
   useEffect(() => {
@@ -998,6 +1047,25 @@ function App() {
     );
   }
 
+  function renderHomeCategory(item: (typeof homeCategories)[number], index: number) {
+    return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic') + (item.compactTitle ? ' category-card-compact-title' : '')}
+      data-artwork={item.artwork?.kind} key={'category-' + item.id} aria-label={item.name} onClick={() => openCategory(item.name)}>
+      <span className="category-title"><span className="category-title-full">{item.name}</span>{item.compactTitle && <span className="category-title-compact" aria-hidden="true">{item.compactTitle}</span>}</span>
+      <CategoryArtwork key={item.artwork?.src || 'fallback'} src={item.artwork?.src} eager={index < figmaHomeOrder.length} label={item.name} />
+    </button>;
+  }
+
+  function renderHomeCategories() {
+    // Stable sibling keys keep the same category node through reordering at 1900px.
+    const tiles: ReactNode[] = homeCategories.map(renderHomeCategory);
+    if (figmaWide) tiles.splice(figmaHomeOrder.length, 0,
+      <nav className="home-reference-actions" aria-label="Быстрые действия" key="reference-actions">
+        <StoreButton className="home-reference-catalog" tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+        <StoreButton className="home-reference-cart" tone="primary" icon="cart" badge={cartBadge} aria-label={cartLabel} onClick={() => setPage('cart')}>Корзина</StoreButton>
+      </nav>);
+    return tiles;
+  }
+
   function renderProductCard(item: CatalogProduct, surface: 'catalog' | 'search' | 'saved' = 'catalog') {
     const exact = surface === 'search' && item.id === exactSearchProductId;
     const matchingDetails = exact && searchVariantDetails?.productId === item.id && searchVariantDetails.sku === searchSku ? searchVariantDetails : null;
@@ -1041,15 +1109,17 @@ function App() {
       {!accountEntryPage && <header className="site-header store-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
-          <Icon name="search" />
-          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск по каталогу" aria-label="Поиск товаров" />
+          {!figmaWide && <Icon name="search" />}
+          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={figmaWide ? 'Поиск' : 'Поиск по каталогу'} aria-label="Поиск товаров" />
+          {figmaWide && <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /></button>}
         </form>
         <div className="store-header-tools">
+          {figmaWide && <StoreButton className="store-catalog-shortcut" onClick={() => setPage('catalog')}>Каталог</StoreButton>}
           <span className="store-city" aria-label="Город доставки: Москва"><Icon name="pin" />Москва</span>
           <StoreButton className="desktop-tool" icon="phone" tone="quiet" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')} />
           <StoreButton className="desktop-tool" icon="compare" tone="quiet" aria-label="Сравнение" title="Сравнение" data-selected={compare.length > 0 || undefined} onClick={() => setPage('compare')} />
           <StoreButton className="desktop-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
-          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={totalUnits > 99 ? '99+' : totalUnits > 0 ? totalUnits : undefined} aria-label={'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '')} title="Корзина" onClick={() => setPage('cart')} />
+          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={cartBadge} aria-label={cartLabel} title="Корзина" onClick={() => setPage('cart')}>{figmaWide ? 'Корзина' : undefined}</StoreButton>
           <StoreButton className="store-account-button" icon="user" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
           <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
         </div>
@@ -1059,20 +1129,15 @@ function App() {
       <main>
         {page === 'home' && (
           <section className="home-screen shop-width">
-            <div className="home-intro">
+            {figmaWide ? <h1 className="home-reference-title">Комплектующие</h1> : <div className="home-intro">
               <div><p className="store-kicker">Запчасти для ноутбуков</p><h1>Комплектующие</h1><p>Выберите раздел каталога, чтобы найти нужную деталь.</p></div>
               <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
-            </div>
+            </div>}
             {catalogLoading && !homeCategories.length && <StoreState pending title="Загружаем категории…" />}
             {catalogError && !homeCategories.length && <StoreState title="Не удалось загрузить категории" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />}
             {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" message="Каталог пополнится, когда появятся товары." />}
             <div className="category-grid" aria-label="Категории товаров">
-              {homeCategories.map((item, index) => (
-                <button className={'category-card' + (item.artwork ? '' : ' category-card-generic') + (item.compactTitle ? ' category-card-compact-title' : '')} key={item.id} aria-label={item.name} onClick={() => openCategory(item.name)}>
-                  <span className="category-title"><span className="category-title-full">{item.name}</span>{item.compactTitle && <span className="category-title-compact" aria-hidden="true">{item.compactTitle}</span>}</span>
-                  <CategoryArtwork key={item.artwork || 'fallback'} src={item.artwork} eager={index < 8} label={item.name} />
-                </button>
-              ))}
+              {renderHomeCategories()}
             </div>
           </section>
         )}

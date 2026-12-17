@@ -1,0 +1,185 @@
+/* The archived 1920px Figma exports define the wide public header and home only.
+   Keep the compact layouts, the other screens, and the live data in place. */
+@media (min-width: 1900px) {
+  .storefront .store-header {
+    --frame-gutter: max(30px, calc((100% - 1860px) / 2));
+    --control-height: 76px;
+    --control-glyph: 44px;
+    --control-gap: 14px;
+    grid-template-columns: 230px minmax(0, 1fr) auto;
+    column-gap: 30px;
+    height: 100px;
+    min-height: 100px;
+    padding: 12px var(--frame-gutter);
+    border: 0;
+    color: var(--ink);
+  }
+  .storefront .store-header .wordmark {
+    position: static;
+    height: 76px;
+    line-height: 1;
+    font-size: 72px;
+    letter-spacing: 0;
+  }
+  .storefront .store-search {
+    --icon-size: 32px;
+    position: relative;
+    height: 76px;
+    min-height: 76px;
+    padding: 0;
+    border: 2px solid currentColor;
+    border-radius: 999px;
+    background: white;
+  }
+  .storefront .store-search:focus-within { border-color: var(--shop-focus); }
+  .storefront .store-search input[type='search'] {
+    height: 100%;
+    padding-inline: 68px;
+    font-size: 32px;
+    line-height: 1;
+    font-weight: 700;
+    text-align: center;
+    color: var(--ink);
+  }
+  .storefront .store-search input::placeholder { color: var(--ink); }
+  .store-search-submit {
+    position: absolute;
+    inset-inline-start: 9px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    background: transparent;
+  }
+  .store-search-submit:hover { background: #f2f2f2; }
+  .store-search-submit:focus-visible { outline: 3px solid var(--shop-focus); outline-offset: 0; }
+  .store-header-tools { gap: 20px; }
+  .store-header-tools > :is(.store-city, .store-button) {
+    --button-bg: white;
+    --button-line: var(--ink);
+    --button-color: var(--ink);
+    --button-hover: #f2f2f2;
+    --button-pressed: #e8e8e8;
+    border: 2px solid var(--button-line);
+    border-radius: 999px;
+    height: var(--control-height);
+    color: var(--button-color);
+  }
+  .store-header-tools > .store-button[data-selected='true'] {
+    --button-bg: #f1f7ff;
+    --button-line: #195ec9;
+    --button-color: #195ec9;
+  }
+  /* Keep both everyday destinations visible above the fold. Like the other
+     controls, these full pills are in reading/tab order, not atop the search. */
+  .store-header-tools > .store-catalog-shortcut {
+    min-width: 132px;
+    font-size: 24px;
+  }
+  .store-header-tools > .store-city {
+    --icon-size: 44px;
+    justify-content: center;
+    gap: 12px;
+    min-width: 190px;
+    white-space: nowrap;
+    font-size: 28px;
+  }
+  .store-header-tools > .store-account-button {
+    width: 174px;
+    margin: 0;
+    padding-inline: 12px;
+    letter-spacing: 0;
+    font-size: 28px;
+    white-space: nowrap;
+  }
+  .store-header-tools > .store-cart-button {
+    --control-gap: 10px;
+    --control-pad: 12px;
+    min-width: 150px;
+    font-size: 24px;
+    white-space: nowrap;
+  }
+
+  .storefront .home-screen {
+    width: min(100%, 1920px);
+    padding: 30px;
+  }
+  .home-reference-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    margin: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .storefront .home-screen .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .storefront .home-screen .category-card {
+    aspect-ratio: 1;
+    border-radius: 60px;
+    border: 0;
+    padding: 30px;
+    background: #ebeaea;
+    color: var(--ink);
+  }
+  .storefront .home-screen .category-title { font-size: 48px; line-height: 1; }
+  .storefront .home-screen .category-card.category-card-generic { background: var(--shop-soft); }
+  .storefront .home-screen .category-card-generic .category-title { font-size: 38px; line-height: 1.1; }
+
+  /* Match the original art crops as percentages of the square tiles. Leave the
+     usable small-screen loading/fallback composition until these assets decode. */
+  .home-screen .category-card[data-artwork='boards'] { --art-x: -6%; --art-y: 13.11%; }
+  .home-screen .category-card[data-artwork='keyboards'] { --art-x: 0%; --art-y: 16.89%; --art-size: 100%; }
+  .home-screen .category-card[data-artwork='cooling'] { --art-x: -3.89%; }
+  .home-screen .category-card[data-artwork='cables'] { --art-y: 5.33%; }
+  .home-screen .category-card[data-artwork='cases'] { --art-y: 7.11%; }
+  .home-screen .category-card[data-artwork='screens'] { --art-y: 8.89%; }
+  .home-screen .category-card[data-artwork='batteries'] { --art-y: 9.56%; }
+  .storefront .home-screen .category-card[data-artwork] .category-art[data-ready='true'] {
+    position: absolute;
+    inset: var(--art-y, 0%) auto auto var(--art-x, -4%);
+    width: var(--art-size, 107.78%);
+    height: var(--art-size, 107.78%);
+  }
+  .storefront .home-screen .category-card[data-artwork] .category-art img { width: 100%; height: 100%; max-width: none; object-fit: cover; mask-image: none; }
+  /* Only the cooler's two red rays sit under its title; preserve the fan crop. */
+  .storefront .home-screen .category-card[data-artwork='cooling'] .category-art img {
+    mask-image: radial-gradient(ellipse 12% 13% at 25.5% 25.5%, transparent 79%, #000 100%);
+  }
+
+  .home-reference-actions {
+    --control-height: 84px;
+    --control-glyph: 44px;
+    --control-gap: 20px;
+    --control-pad: 20px;
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 30px;
+    margin-top: 10px;
+  }
+  .home-reference-actions .store-button {
+    border: 0;
+    border-radius: 999px;
+    font-size: 32px;
+    letter-spacing: 0;
+  }
+  .home-reference-actions .home-reference-catalog {
+    --button-bg: var(--blue);
+    --button-hover: #0069e6;
+    --button-pressed: #005fcf;
+    min-width: 358px;
+  }
+  .home-reference-actions .home-reference-cart { --button-bg: var(--ink); min-width: 232px; }
+  .home-reference-cart .control-badge { color: var(--ink); background: white; }
+}
+@media (min-width: 1900px) and (min-height: 561px) {
+  :root:has(.storefront .store-header) { scroll-padding-block-start: 112px; }
+}
