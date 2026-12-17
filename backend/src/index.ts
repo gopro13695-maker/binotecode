@@ -1,3 +1,5 @@
+import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from "../../shared/store-details.ts";
+
 interface D1Result<T = unknown> {
   success: boolean;
   results?: T[];
@@ -418,7 +420,11 @@ async function products(ctx: Context) {
   const page=intParam(url.searchParams.get("page"),1,1,100000), limit=intParam(url.searchParams.get("limit"),24,1,100);
   const clauses=["p.status='active'"], args:unknown[]=[];
   const q=asString(url.searchParams.get("q"));
-  if(q){clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ?)");args.push(`%${q.slice(0,100)}%`,`%${q.slice(0,100)}%`,`%${q.slice(0,100)}%`);}
+  if(q){
+    const pattern=`%${q.slice(0,100)}%`;
+    clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ? OR EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active' AND v.sku LIKE ?))");
+    args.push(pattern,pattern,pattern,pattern);
+  }
   const category=url.searchParams.get("category");
   if(category){clauses.push("(p.category_id=? OR p.category_id IN (SELECT id FROM categories WHERE parent_id=? AND is_active=1))");args.push(category,category);}
   const brand=url.searchParams.get("brand");
@@ -434,6 +440,8 @@ async function products(ctx: Context) {
   const count=await first<{total:number}>(ctx.env.DB,`SELECT COUNT(*) AS total FROM products p WHERE ${where}`,...args);
   const items=await all<Record<string,unknown>>(ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
+      (SELECT json_group_array(v.sku) FROM product_variants v WHERE v.product_id=p.id AND v.status='active') AS variant_skus_json,
+      COALESCE((SELECT MAX(v.price_kopecks) > MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),0) AS price_from,
       (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_id,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
@@ -736,7 +744,7 @@ async function ensureActiveCart(ctx:Context):Promise<string>{
 }
 async function cartLines(ctx:Context,cartId:string):Promise<CartLineRow[]>{
   return all<CartLineRow>(ctx.env.DB,
-    `SELECT cl.id AS cart_line_id,cl.product_id,cl.variant_id,cl.quantity,p.name AS product_name,
+    `SELECT cl.id AS cart_line_id,cl.product_id,cl.variant_id,cl.quantity,p.name AS product_name,v.name AS variant_name,
       CASE WHEN cl.variant_id IS NULL THEN p.sku ELSE v.sku END AS sku,
       CASE WHEN cl.variant_id IS NULL THEN p.price_kopecks ELSE v.price_kopecks END AS price_kopecks,
       CASE WHEN cl.variant_id IS NULL THEN p.old_price_kopecks ELSE v.old_price_kopecks END AS old_price_kopecks,
@@ -824,7 +832,7 @@ async function buildCheckoutQuote(ctx:Context,body:Record<string,unknown>){
   if(method==="pickup"){
     const enabled=await settingValue(ctx,"delivery.pickup.enabled");
     if(enabled===false)throw new HttpError(422,"DELIVERY_METHOD_DISABLED","Самовывоз временно недоступен");
-    deliverySnapshot={method:"pickup",city:"Москва"};
+    deliverySnapshot={method:"pickup",...PICKUP};
   }else if(method==="courier"){
     const enabled=await settingValue(ctx,"delivery.courier.enabled");
     const configuredPrice=await settingValue(ctx,"delivery.courier.price_kopecks");
@@ -844,7 +852,7 @@ async function buildCheckoutQuote(ctx:Context,body:Record<string,unknown>){
 async function checkoutQuote(ctx:Context){
   await authenticate(ctx);
   const body=await bodyJson(ctx.request),quote=await buildCheckoutQuote(ctx,body);
-  return json({items:quote.items,subtotalKopecks:quote.subtotal,deliveryKopecks:quote.delivery,totalKopecks:quote.total,currency:"RUB",delivery:quote.deliverySnapshot});
+  return json({cartId:quote.cartId,cartVersion:quote.cartVersion,items:quote.items,subtotalKopecks:quote.subtotal,deliveryKopecks:quote.delivery,totalKopecks:quote.total,currency:"RUB",delivery:quote.deliverySnapshot});
 }
 async function checkoutCreateOrder(ctx:Context){
   await authenticate(ctx);
@@ -857,9 +865,17 @@ async function checkoutCreateOrder(ctx:Context){
     throw new HttpError(409,"REQUEST_IN_PROGRESS","Запрос с таким ключом уже выполняется");
   }
   if(existing)await run(ctx.env.DB,"DELETE FROM idempotency_keys WHERE key_hash=? AND expires_at<=?",keyHash,now());
-  const body=await bodyJson(ctx.request),quote=await buildCheckoutQuote(ctx,body);
-  const phone=asString(body.phone),comment=asString(body.comment).slice(0,1000);
-  if(phone.length<7||phone.length>32)throw new HttpError(422,"VALIDATION_ERROR","Укажите контактный телефон",{phone:"Некорректный телефон"});
+  const body=await bodyJson(ctx.request),phone=normalizeCheckoutPhone(asString(body.phone)),comment=asString(body.comment).slice(0,1000);
+  if(!phone)throw new HttpError(422,"VALIDATION_ERROR","Проверьте контактный телефон",{phone:CHECKOUT_PHONE_ERROR});
+  if(!onlinePaymentAvailable(ctx))throw new HttpError(503,"CHECKOUT_PAYMENT_UNAVAILABLE","Онлайн-оплата временно недоступна. Товары остаются в корзине.");
+  const quote=await buildCheckoutQuote(ctx,body);
+  if(typeof body.expectedCartId!=="string"||!Number.isSafeInteger(body.expectedCartVersion)||!Number.isSafeInteger(body.expectedTotalKopecks))
+    throw new HttpError(409,"CHECKOUT_QUOTE_REQUIRED","Перед оформлением проверьте актуальную корзину и сумму заказа.");
+  if(body.expectedCartId!==quote.cartId||body.expectedCartVersion!==quote.cartVersion)
+    throw new HttpError(409,"CHECKOUT_CART_CHANGED","Корзина изменилась. Проверьте обновлённый заказ перед оформлением.");
+  if(body.expectedTotalKopecks!==quote.total)
+    throw new HttpError(409,"CHECKOUT_TOTAL_CHANGED","Цена заказа изменилась. Проверьте обновлённый итог перед оформлением.");
+  if(quote.total<=0)throw new HttpError(422,"ORDER_AMOUNT_INVALID","Для онлайн-оплаты сумма заказа должна быть больше нуля.");
   const orderId=id(),timestamp=now(),orderNumber=`BN-${timestamp}-${randomToken(4).toUpperCase()}`;
   const customerSnapshot={userId:ctx.user!.id,email:ctx.user!.email,fullName:ctx.user!.full_name,phone};
   const deliverySnapshot={...quote.deliverySnapshot,deliveryKopecks:quote.delivery};
@@ -1003,12 +1019,22 @@ async function applyPaymentEvent(ctx:Context,provider:string,eventId:string,paym
 }
 function yookassaAmount(kopecks:number){return (kopecks/100).toFixed(2);}
 function yookassaConfigured(ctx:Context){
-  const shopId=ctx.env.YOOKASSA_SHOP_ID??"",secret=ctx.env.YOOKASSA_SECRET_KEY??"",appUrl=ctx.env.PUBLIC_APP_URL??"";
+  const shopId=ctx.env.YOOKASSA_SHOP_ID?.trim()??"",secret=ctx.env.YOOKASSA_SECRET_KEY?.trim()??"",appUrl=ctx.env.PUBLIC_APP_URL?.trim()??"";
   if(ctx.env.PAYMENT_PROVIDER!=="yookassa"||!shopId||!secret||!appUrl)
     throw new HttpError(503,"PAYMENT_PROVIDER_NOT_CONFIGURED","Платёжный провайдер не настроен");
   let url:URL;try{url=new URL(appUrl);}catch{throw new HttpError(503,"PAYMENT_RETURN_URL_INVALID","Некорректен адрес возврата после оплаты");}
   if(url.protocol!=="https:")throw new HttpError(503,"PAYMENT_RETURN_URL_INVALID","Адрес возврата должен использовать HTTPS");
   return {shopId,secret,appUrl:url.origin};
+}
+function onlinePaymentAvailable(ctx:Context):boolean{
+  try{yookassaConfigured(ctx);return true;}
+  catch(error){if(error instanceof HttpError)return false;throw error;}
+}
+async function storefrontCapabilities(ctx:Context){
+  return json({
+    onlinePaymentAvailable:onlinePaymentAvailable(ctx),
+    pickupAvailable:(await settingValue(ctx,"delivery.pickup.enabled"))!==false,
+  });
 }
 async function yookassaRequest(ctx:Context,path:string,options:{method?:string;body?:unknown;idempotenceKey?:string}={}){
   const {shopId,secret}=yookassaConfigured(ctx);
@@ -1447,6 +1473,7 @@ async function route(ctx:Context):Promise<Response>{
   const cartItemMatch=new RegExp("^/cart/items/([^/]+)$").exec(path);
   if(cartItemMatch&&method==="PATCH")return cartUpdateItem(ctx,decodeURIComponent(cartItemMatch[1]));
   if(cartItemMatch&&method==="DELETE")return cartDeleteItem(ctx,decodeURIComponent(cartItemMatch[1]));
+  if(path==="/storefront/capabilities"&&method==="GET")return storefrontCapabilities(ctx);
   if(path==="/checkout/quote"&&method==="POST")return checkoutQuote(ctx);
   if(path==="/checkout/orders"&&method==="POST")return checkoutCreateOrder(ctx);
   const paymentStartMatch=/^\/orders\/([^/]+)\/payment$/.exec(path);

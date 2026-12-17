@@ -46,7 +46,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - Expiry processing is batched in D1; reservation rows are transitioned from active only once, so repeated scheduled invocations do not release the same quantity twice.
 
 ### Orders, payments and fulfilment foundations
-- The API is authoritative for cart lines and totals. `GET /cart` returns the active cart, `POST /cart/items` adds a product or SKU, and `PATCH`/`DELETE /cart/items/:id` update or remove a line. `DELETE /cart` clears only the authenticated customer's active cart. Checkout requires all units in each line to be reservable at one active warehouse. An order saves the customer's comment and only converts an unchanged cart, so concurrent updates or repeated checkout cannot silently consume a stale cart.
+- The API is authoritative for cart lines and totals. `GET /cart` returns the active cart, `POST /cart/items` adds a product or SKU, and `PATCH`/`DELETE /cart/items/:id` update or remove a line. `DELETE /cart` clears only the authenticated customer's active cart. Retail checkout requires configured online payment; no pay-on-pickup or manual payment flow is exposed. The unauthenticated `GET /api/v1/storefront/capabilities` endpoint returns two booleans, not credentials or proof of a live payment session. Checkout requires valid customer phone and all units in each line to be reservable at one active warehouse. An order saves the customer's comment and only converts an unchanged cart, so concurrent updates or repeated checkout cannot silently consume a stale cart.
 - A YooKassa hosted-checkout adapter is implemented behind Worker secrets: `PAYMENT_PROVIDER=yookassa`, `YOOKASSA_SHOP_ID`, `YOOKASSA_SECRET_KEY`, and `PUBLIC_APP_URL`. Authenticated customers can start payment with `POST /api/v1/orders/:id/payment`; amount and order metadata are read from D1, the redirect URL is returned by YooKassa, and a stable internal idempotency key prevents duplicate provider payments. The adapter fails closed until credentials and an HTTPS public app URL are configured.
 - YooKassa notifications are not trusted as signed HMAC payloads: the handler reads the notification object ID, fetches the authoritative payment from YooKassa API using merchant credentials, verifies order metadata, amount and currency, then delegates to the atomic payment state/stock transaction. Configure `payment.succeeded`, `payment.canceled`, `refund.succeeded`, and `refund.canceled` notifications in the YooKassa merchant cabinet to `/api/v1/payments/webhook/yookassa`.
 - Admin order list and guarded status transitions: confirmed → processing → shipped → delivered.
@@ -70,7 +70,7 @@ Cloudflare Worker API for Binote. The implementation is a modular monolith with 
 - `GET/PATCH /api/v1/auth/me`
 - `POST /api/v1/auth/password/change`
 - `GET/DELETE /api/v1/cart`, `POST /api/v1/cart/items`, `PATCH/DELETE /api/v1/cart/items/:id`
-- `POST /api/v1/checkout/quote`, `POST /api/v1/checkout/orders`
+- `GET /api/v1/storefront/capabilities`, `POST /api/v1/checkout/quote`, `POST /api/v1/checkout/orders` (new checkout attempts require the quoted cart ID `expectedCartId`, version `expectedCartVersion`, and total in kopecks `expectedTotalKopecks`; changes require a new confirmation before stock is reserved)
 - `GET /api/v1/account/orders`, `GET /api/v1/account/orders/:id`, `POST /api/v1/orders/:id/cancel`
 - `GET /api/v1/admin/orders`, `GET /api/v1/admin/orders/:id` and `PATCH /api/v1/admin/orders/:id/status` (staff permissions required)
 - `GET /api/v1/catalog/categories`

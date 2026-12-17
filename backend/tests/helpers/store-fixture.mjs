@@ -90,6 +90,12 @@ const env={
   BOOTSTRAP_ADMIN_SECRET: 'local-fixture-not-a-production-secret',
   CORS_ORIGINS: 'http://127.0.0.1:39100',
 };
+export const fixtureHostedCheckout = Object.freeze({
+  PAYMENT_PROVIDER: 'yookassa',
+  YOOKASSA_SHOP_ID: 'synthetic-shop',
+  YOOKASSA_SECRET_KEY: 'invalid-local-fixture-only',
+  PUBLIC_APP_URL: 'https://return.example.invalid',
+});
 export {sqlite,worker,env};
 // A localhost-only HTTP adapter; this test fixture has no deploy path or merchant credentials.
 export async function startFixtureServer(port = 0) {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { build, preview } from 'vite';
-import { env, sqlite, startFixtureServer } from '../backend/tests/helpers/store-fixture.mjs';
+import { env, sqlite, startFixtureServer, fixtureHostedCheckout } from '../backend/tests/helpers/store-fixture.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'binote-store-test-'));
 // Only one SKU supplies structured capacity; the other must not inherit the base model's capacity.
@@ -13,7 +13,7 @@ sqlite.prepare('UPDATE product_variants SET attributes_json=? WHERE id=?')
   .run(JSON.stringify({ 'Емкость аккумулятора': { value: 5200, unit: 'mAh' } }), 'fixture_variant_large');
 const apiServer = await startFixtureServer();
 const api = `http://127.0.0.1:${apiServer.address().port}/api/v1`;
-let storefront, browser;
+let storefront, browser, paymentAttempts = 0;
 const viewportCases = [[320,568], [390,844], [568,320], [667,375], [768,1024], [850,800], [851,800], [1024,768], [1280,900], [1440,900], [1900,800], [1920,1080]];
 const userMail = 'storefront@example.test';
 const password = 'local test password 2026';
@@ -182,6 +182,10 @@ try {
     const context = await browser.newContext({ viewport });
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
+      if (url.origin === new URL(api).origin && /\/orders\/[^/]+\/payment$/.test(url.pathname) && route.request().method() === 'POST') {
+        paymentAttempts++;
+        return route.abort();
+      }
       return url.origin === origin || url.origin === new URL(api).origin ? route.continue() : route.abort();
     });
     await context.addInitScript(({ accessToken, withCookie }) => {
@@ -252,18 +256,84 @@ try {
     assert.equal(result.status, 200);
   };
   await putInCart();
+  await page.goto(origin + '/cart');
+  await page.getByRole('button', { name: /Открыть товар: .*FIXTURE-101/ }).click();
+  const cartVariant = page.getByRole('combobox', { name: 'Вариант товара' });
+  await cartVariant.waitFor();
+  assert.equal(await cartVariant.inputValue(), 'fixture_variant_small', 'cart line opens the exact SKU');
   await page.goto(origin + '/checkout');
-  await page.getByLabel('Телефон').fill('+79001112233');
+
+  await page.getByRole('heading', { name: 'Онлайн-оплата временно недоступна' }).waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Создать заказ' }).isDisabled());
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
+
+  Object.assign(env, fixtureHostedCheckout);
+  await page.reload();
+  const checkout = page.getByRole('button', { name: 'Создать заказ' });
+  const phone = page.getByLabel('Телефон');
+  await checkout.click({ trial: true });
+  await phone.fill('номер неизвестен');
+  await checkout.click();
+  await page.locator('#checkout-phone-error').waitFor();
+  assert.equal(await phone.getAttribute('aria-invalid'), 'true');
+  assert.ok(await phone.evaluate(node => document.activeElement === node));
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
+
+  await phone.fill('8 (900) 111-22-33');
   await page.getByLabel('Комментарий к заказу').fill('Тестовый комментарий');
-  await page.getByRole('button', { name: 'Создать заказ' }).click();
+  const variantStock = sqlite.prepare("UPDATE variant_inventory SET quantity_on_hand=? WHERE variant_id='fixture_variant_small'");
+  const stockBefore = sqlite.prepare("SELECT quantity_on_hand FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().quantity_on_hand;
+  variantStock.run(0);
+  await checkout.click();
+  await page.getByRole('button', { name: 'В корзину', exact: true }).click();
+  await page.getByText('Товара нет в наличии. Удалите его из корзины, чтобы продолжить.').waitFor();
+  assert.ok(await page.getByRole('button', { name: 'Оформить заказ' }).isDisabled());
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
+
+  variantStock.run(stockBefore);
+  await page.goto(origin + '/checkout');
+  await checkout.click({ trial: true });
+  await phone.fill('8 (900) 111-22-33');
+  await page.getByLabel('Комментарий к заказу').fill('Тестовый комментарий');
+  const price = sqlite.prepare("UPDATE product_variants SET price_kopecks=? WHERE id='fixture_variant_small'");
+  price.run(919000);
+  await checkout.click();
+  await page.getByRole('alert').filter({ hasText: 'Цена заказа изменилась' }).waitFor();
+  await page.locator('.checkout-total strong').filter({ hasText: /9\s190/ }).waitFor();
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
+  assert.equal(sqlite.prepare("SELECT quantity_reserved FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().quantity_reserved, 0);
+
+  // Lose the browser response after the server really commits. Only retry with the same key.
+  const seen = [];
+  await page.route(api + '/checkout/orders', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    seen.push(route.request().headers()['idempotency-key']);
+    if (seen.length !== 1) return route.continue();
+    const committed = await route.fetch();
+    assert.equal(committed.status(), 201);
+    return route.abort();
+  });
+  await checkout.click();
+  const retry = page.getByRole('button', { name: 'Повторить оформление' });
+  await retry.waitFor();
+  await retry.click();
   await ready(page, '.order-detail-status');
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0], seen[1]);
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 1);
+  const stored = sqlite.prepare('SELECT total_kopecks,customer_snapshot_json FROM orders').get();
+  assert.equal(stored.total_kopecks, 919000);
+  assert.equal(JSON.parse(stored.customer_snapshot_json).phone, '+79001112233');
+  price.run(599000);
   const orderPath = new URL(page.url()).pathname;
   assert.match(orderPath, /^\/account\/orders\/[^/]+$/);
-  await page.getByRole('button', {name:'Оплатить через ЮKassa'}).click();
-  await page.getByRole('alert').filter({hasText:'Платёжный провайдер не настроен'}).waitFor();
+  await page.getByRole('button', { name:'Оплатить через ЮKassa' }).waitFor();
+  delete env.PAYMENT_PROVIDER;
   await page.reload();
-  await ready(page, '.order-detail-status');
+  await page.getByText('Онлайн-оплата временно недоступна.', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name:'Оплатить через ЮKassa' }).count(), 0);
   assert.match(await page.locator('meta[name=robots]').getAttribute('content'), /noindex/);
+  Object.assign(env, fixtureHostedCheckout);
   await page.goto(origin + '/account?tab=orders');
   await ready(page, '.account-order-card');
   assert.equal(await page.locator('.account-order-card').count(), 1);
@@ -271,6 +341,33 @@ try {
   await ready(page, '.order-detail-status');
   assert.equal(new URL(page.url()).pathname, orderPath);
   await context.close();
+
+  const buyerJourney = await open({ width: 390, height: 844 });
+  const skuPage = await buyerJourney.newPage();
+  await skuPage.goto(origin + '/search?q=FIXTURE-102');
+  const exactHit = skuPage.locator('.search-hit-main');
+  await exactHit.waitFor();
+  assert.equal(await exactHit.count(), 1);
+  await exactHit.click();
+  const selectedSku = skuPage.getByRole('combobox', { name: 'Вариант товара' });
+  await selectedSku.waitFor();
+  await skuPage.waitForFunction(() => document.querySelector('.product-variant-select select')?.value === 'fixture_variant_large');
+  assert.match(skuPage.url(), /[?]sku=FIXTURE-102$/);
+  await skuPage.reload();
+  await selectedSku.waitFor();
+  await skuPage.waitForFunction(() => document.querySelector('.product-variant-select select')?.value === 'fixture_variant_large');
+  await skuPage.getByRole('button', { name: 'Войти, чтобы добавить в корзину' }).click();
+  await skuPage.getByRole('button', { name: 'Войти по почте и паролю' }).click();
+  await skuPage.getByLabel('Электронная почта').fill(userMail);
+  await skuPage.getByLabel('Пароль').fill(password);
+  await skuPage.getByRole('button', { name: 'Войти', exact: true }).click();
+  await selectedSku.waitFor();
+  assert.equal(await selectedSku.inputValue(), 'fixture_variant_large');
+  await skuPage.goto(origin + '/search?q=FIXTURE-10');
+  await skuPage.locator('.search-hit-main').first().click();
+  await selectedSku.waitFor();
+  assert.equal(await selectedSku.inputValue(), '', 'a partial SKU query must never guess a variant');
+  await buyerJourney.close();
 
   // Ordinary buyers cannot see staff orders; a permitted account can fulfil one.
   const customerAdmin = await open({ width: 390, height: 844 }, token);
@@ -365,7 +462,7 @@ try {
       if (path.startsWith('/product/')) await checkProductControls(tab);
       if (path === '/cart') await checkCartActions(tab, width);
       if (path === '/checkout') {
-        const back = await checkStoreControl(tab.getByRole('button', { name: 'Назад', exact: true }));
+        const back = await checkStoreControl(tab.getByRole('button', { name: 'В корзину', exact: true }));
         const submit = await checkStoreControl(tab.getByRole('button', { name: 'Создать заказ', exact: true }));
         assert.equal(back.top, submit.top);
         assert.equal(back.height, submit.height);
@@ -634,6 +731,7 @@ try {
     assert.equal(await dialog.isVisible(), false);
     await cookies.close();
   }
+  assert.equal(paymentAttempts, 0, 'the fixture must never create a provider payment');
   assert.deepEqual(errors, []);
   const redirects = await readFile(new URL('../public/_redirects',import.meta.url), 'utf8');
   assert.match(redirects,/^\/product\/\* \/ 200$/m);

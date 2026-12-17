@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {worker,env,sqlite} from './helpers/store-fixture.mjs';
+import {worker,env,sqlite,fixtureHostedCheckout} from './helpers/store-fixture.mjs';
+import {normalizeCheckoutPhone} from '../../shared/store-details.ts';
 
 const key=()=>({'Idempotency-Key':'fixture-order-'+crypto.randomUUID()});
 const userPassword='synthesized test password 412';
-async function req(path, method='GET', body, token, headers={}) {
+async function req(path, method='GET', body, token, headers={}, runtimeEnv={...env,...fixtureHostedCheckout}) {
   const hasBody=body!==undefined;
   const isJson=hasBody&&!Buffer.isBuffer(body);
-  const response=await worker.fetch(new Request('https://example.test/api/v1'+path,{method,headers:{...(isJson?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...headers},...(hasBody?{body:isJson?JSON.stringify(body):body}:{})}),env);
+  const response=await worker.fetch(new Request('https://example.test/api/v1'+path,{method,headers:{...(isJson?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...headers},...(hasBody?{body:isJson?JSON.stringify(body):body}:{})}),runtimeEnv);
   return {status:response.status,headers:response.headers,body:response.headers.get('content-type')?.includes('json')?await response.json():Buffer.from(await response.arrayBuffer())};
 }
 const assertStatus=(result, code)=>assert.equal(result.status,code,JSON.stringify(result.body));
@@ -21,6 +22,13 @@ assertStatus(await req('/auth/bootstrap/super-admin','POST',{email:staff.user.em
 const admin=staff.accessToken;
 const warehouseId='warehouse_moscow_main';
 const orderArgs={deliveryMethod:'pickup',phone:'+79001112233',comment:'Позвонить перед выдачей'};
+const expectations=quote=>({expectedCartId:quote.cartId,expectedCartVersion:quote.cartVersion,expectedTotalKopecks:quote.totalKopecks});
+const quoteFor=token=>req('/checkout/quote','POST',{deliveryMethod:'pickup'},token);
+const placeOrder=async(token)=>{
+  const quote=await quoteFor(token);
+  assertStatus(quote,200);
+  return req('/checkout/orders','POST',{...orderArgs,...expectations(quote.body)},token,key());
+};
 
 test('registration, API login, current profile and logout', async()=>{
   const customer=await register('profile@fixture.test','Мария Тестовая');
@@ -40,6 +48,10 @@ test('public catalog with parent, child product search, variant detail, and medi
   assert.equal(listed.body.items[0].id,'fixture_legacy');
   const search=await req('/search?q=FIXTURE-400-C');
   assert.equal(search.body.items[0]?.id,'fixture_child_product');
+  const variantSearch=await req('/search?q=FIXTURE-102');
+  assert.deepEqual(variantSearch.body.items.map(item=>item.id),['fixture_battery']);
+  assert.ok(JSON.parse(variantSearch.body.items[0].variant_skus_json).includes('FIXTURE-102'));
+  assert.equal(variantSearch.body.items[0].price_from,1);
   const detail=await req('/products/test-acer-battery');
   assert.equal(detail.body.product.id,'fixture_battery');
   assert.equal(detail.body.variants.length,2);
@@ -64,10 +76,11 @@ test('cart/order lifecycle: add 2 SKUs; edit/remove line; quote; retry same orde
   assertStatus(quote,200);
   assert.equal(quote.body.totalKopecks,1198000);
   const headers=key();
-  const order=await req('/checkout/orders','POST',orderArgs,token,headers);
+  const input={...orderArgs,...expectations(quote.body)};
+  const order=await req('/checkout/orders','POST',input,token,headers);
   assertStatus(order,201);
   assert.equal(order.body.totalKopecks,quote.body.totalKopecks);
-  assert.deepEqual((await req('/checkout/orders','POST',orderArgs,token,headers)).body,order.body);
+  assert.deepEqual((await req('/checkout/orders','POST',input,token,headers,env)).body,order.body,'previous idempotent orders can be recovered even during payment downtime');
   const id=order.body.orderId;
   assert.equal((await req('/account/orders','GET',undefined,token)).body.items[0].id,id);
   const details=await req('/account/orders/'+id,'GET',undefined,token);
@@ -77,7 +90,7 @@ test('cart/order lifecycle: add 2 SKUs; edit/remove line; quote; retry same orde
   assert.equal((await req('/cart','GET',undefined,token)).body.items.length,0);
   const smallQty=async()=>(await req('/admin/inventory?productId=fixture_battery','GET',undefined,admin)).body.items.find(i=>i.variant_id==='fixture_variant_small').quantity_reserved;
   assert.equal(await smallQty(),2);
-  assertStatus(await req('/orders/'+id+'/payment','POST',undefined,token),503);
+  assertStatus(await req('/orders/'+id+'/payment','POST',undefined,token,{},env),503);
   assertStatus(await req('/orders/'+id+'/cancel','POST',undefined,token),200);
   assert.equal((await req('/account/orders/'+id,'GET',undefined,token)).body.order.status,'cancelled');
   assert.equal(await smallQty(),0);
@@ -114,14 +127,16 @@ test('quote and placement agree for a line across active warehouses',async()=>{
   const {accessToken:token}=await register('warehouses@fixture.test');
   assertStatus(await req('/cart/items','POST',{productId:'fixture_battery',variantId:'fixture_variant_large',quantity:3},token),200);
   const quote=await req('/checkout/quote','POST',{deliveryMethod:'pickup'},token);
-  const order=await req('/checkout/orders','POST',orderArgs,token,key());
-  assert.equal(quote.status===200,order.status===201,'quote and placement must agree: '+JSON.stringify({quote:quote.status,placement:order.status,placementCode:order.body?.error?.code}));
+  const order=await req('/checkout/orders','POST',{...orderArgs,...expectations(quote.body)},token,key());
+  assertStatus(quote,409);
+  assertStatus(order,409);
+  assert.equal(order.body.error.code,'INSUFFICIENT_STOCK');
 });
 
 test('scheduled expiry releases a real SQLite reservation, closes order and creates notice',async()=>{
   const {accessToken:token}=await register('expiry@fixture.test');
   await req('/cart/items','POST',{productId:'fixture_battery',variantId:'fixture_variant_small',quantity:1},token);
-  const order=await req('/checkout/orders','POST',orderArgs,token,key());
+  const order=await placeOrder(token);
   assertStatus(order,201);
   sqlite.prepare('UPDATE variant_stock_reservations SET expires_at=? WHERE order_id=?').run(Date.now()-1000,order.body.orderId);
   let expire;
@@ -198,7 +213,10 @@ test('simultaneous checkout with different attempt keys converts one cart only',
   const {accessToken:token}=await register('raced-order@fixture.test');
   assertStatus(await req('/cart/items','POST',{productId:'fixture_legacy'},token),200);
   const before=sqlite.prepare('SELECT quantity_reserved FROM inventory WHERE product_id=?').get('fixture_legacy').quantity_reserved;
-  const result=await Promise.all([req('/checkout/orders','POST',orderArgs,token,key()),req('/checkout/orders','POST',orderArgs,token,key())]);
+  const quote=await quoteFor(token);
+  assertStatus(quote,200);
+  const input={...orderArgs,...expectations(quote.body)};
+  const result=await Promise.all([req('/checkout/orders','POST',input,token,key()),req('/checkout/orders','POST',input,token,key())]);
   assert.deepEqual(result.map(item=>item.status).sort(),[201,409]);
   assert.equal((await req('/account/orders','GET',undefined,token)).body.items.length,1);
   assert.equal(sqlite.prepare('SELECT quantity_reserved FROM inventory WHERE product_id=?').get('fixture_legacy').quantity_reserved,before+1);
@@ -209,7 +227,7 @@ test('staff order details are permission-protected and do not weaken ownership o
   const {accessToken:token}=await register('order-visibility@fixture.test');
   const {accessToken:other}=await register('different-buyer@fixture.test');
   await req('/cart/items','POST',{productId:'fixture_legacy'},token);
-  const order=await req('/checkout/orders','POST',orderArgs,token,key());
+  const order=await placeOrder(token);
   assertStatus(order,201);
   const id=order.body.orderId;
   assertStatus(await req('/admin/orders/'+id),401);
@@ -220,4 +238,72 @@ test('staff order details are permission-protected and do not weaken ownership o
   assert.equal(details.body.order.order_number,order.body.orderNumber);
   assert.equal(details.body.order.comment,orderArgs.comment);
   assert.equal(details.body.items[0].sku_snapshot,'FIXTURE-200-L');
+});
+
+
+test('retail readiness reports booleans only, and offline or missing quotes cannot reserve stock', async () => {
+  const {accessToken:token}=await register('checkout-readiness@fixture.test');
+  assertStatus(await req('/cart/items','POST',{productId:'fixture_legacy',quantity:1},token),200);
+  const ready=await req('/storefront/capabilities');
+  const off=await req('/storefront/capabilities','GET',undefined,null,{},env);
+  const invalidReturn=await req('/storefront/capabilities','GET',undefined,null,{}, {...env,...fixtureHostedCheckout,PUBLIC_APP_URL:'http://localhost'});
+  assert.deepEqual(ready.body,{onlinePaymentAvailable:true,pickupAvailable:true});
+  assert.deepEqual(off.body,{onlinePaymentAvailable:false,pickupAvailable:true});
+  assert.equal(invalidReturn.body.onlinePaymentAvailable,false);
+  assert.equal(ready.headers.get('Cache-Control'),'no-store');
+  assert.ok(!JSON.stringify(ready.body).includes(fixtureHostedCheckout.YOOKASSA_SECRET_KEY));
+  const quote=await quoteFor(token);
+  assertStatus(quote,200);
+  const before=sqlite.prepare("SELECT quantity_reserved n FROM inventory WHERE product_id='fixture_legacy'").get().n;
+  const blocked=await req('/checkout/orders','POST',{...orderArgs,...expectations(quote.body)},token,key(),env);
+  assertStatus(blocked,503);
+  assert.equal(blocked.body.error.code,'CHECKOUT_PAYMENT_UNAVAILABLE');
+  const noQuote=await req('/checkout/orders','POST',orderArgs,token,key());
+  assertStatus(noQuote,409);
+  assert.equal(noQuote.body.error.code,'CHECKOUT_QUOTE_REQUIRED');
+  assert.equal(sqlite.prepare("SELECT quantity_reserved n FROM inventory WHERE product_id='fixture_legacy'").get().n,before);
+  assert.equal((await req('/cart','GET',undefined,token)).body.items.length,1);
+  assert.equal((await req('/account/orders','GET',undefined,token)).body.items.length,0);
+});
+
+test('invalid phone, changed price and changed cart are rejected before mutation; confirmed price and phone are saved', async () => {
+  const {accessToken:token}=await register('confirmed-checkout@fixture.test');
+  const cartInput={productId:'fixture_battery',variantId:'fixture_variant_small',quantity:1};
+  assertStatus(await req('/cart/items','POST',cartInput,token),200);
+  const quote=await quoteFor(token);
+  const old=sqlite.prepare("SELECT price_kopecks,quantity_reserved FROM product_variants v JOIN variant_inventory i ON i.variant_id=v.id WHERE v.id='fixture_variant_small'").get();
+  const price=sqlite.prepare("UPDATE product_variants SET price_kopecks=? WHERE id='fixture_variant_small'");
+  const reserve=()=>sqlite.prepare("SELECT quantity_reserved n FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().n;
+  const submit=(review,body={})=>req('/checkout/orders','POST',{...orderArgs,...expectations(review.body),...body},token,key());
+  try {
+    const invalid=await submit(quote,{phone:'номер неизвестен'});
+    assertStatus(invalid,422);
+    assert.match(invalid.body.error.fields.phone,/Введите телефон/);
+    assert.equal(normalizeCheckoutPhone('+49 151 12345678'),'+4915112345678');
+    assert.equal(normalizeCheckoutPhone('9000000001'),null);
+    assert.equal(normalizeCheckoutPhone('+7 (900) 000-00-01 доб. 5'),null);
+    price.run(919000);
+    const changed=await submit(quote);
+    assertStatus(changed,409);
+    assert.equal(changed.body.error.code,'CHECKOUT_TOTAL_CHANGED');
+    assert.equal(reserve(),old.quantity_reserved);
+    assert.equal((await req('/account/orders','GET',undefined,token)).body.items.length,0);
+    const fresh=await quoteFor(token);
+    assert.equal(fresh.body.totalKopecks,919000);
+    const line=fresh.body.items[0].cart_line_id;
+    assertStatus(await req('/cart/items/'+line,'PATCH',{quantity:2},token),200);
+    const changedCart=await submit(fresh);
+    assertStatus(changedCart,409);
+    assert.equal(changedCart.body.error.code,'CHECKOUT_CART_CHANGED');
+    assert.equal(reserve(),old.quantity_reserved);
+    assertStatus(await req('/cart/items/'+line,'PATCH',{quantity:1},token),200);
+    const confirmed=await submit(await quoteFor(token),{phone:'8 (900) 000-00-01'});
+    assertStatus(confirmed,201);
+    assert.equal(confirmed.body.totalKopecks,919000);
+    const order=await req('/account/orders/'+confirmed.body.orderId,'GET',undefined,token);
+    assert.equal(JSON.parse(order.body.order.customer_snapshot_json).phone,'+79000000001');
+    assert.equal(JSON.parse(order.body.order.delivery_snapshot_json).location,'Павильон 525, 2-й этаж, линия «Ж»');
+    assertStatus(await req('/orders/'+confirmed.body.orderId+'/cancel','POST',undefined,token),200);
+    assert.equal(reserve(),old.quantity_reserved);
+  } finally { price.run(old.price_kopecks); }
 });

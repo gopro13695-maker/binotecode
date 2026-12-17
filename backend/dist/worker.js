@@ -1,3 +1,22 @@
+// shared/store-details.ts
+var PICKUP = {
+  city: "\u041C\u043E\u0441\u043A\u0432\u0430",
+  address: "\u0433. \u041C\u043E\u0441\u043A\u0432\u0430, \u041F\u044F\u0442\u043D\u0438\u0446\u043A\u043E\u0435 \u0448\u043E\u0441\u0441\u0435, \u0434. 18",
+  location: "\u041F\u0430\u0432\u0438\u043B\u044C\u043E\u043D 525, 2-\u0439 \u044D\u0442\u0430\u0436, \u043B\u0438\u043D\u0438\u044F \xAB\u0416\xBB",
+  hours: "\u0415\u0436\u0435\u0434\u043D\u0435\u0432\u043D\u043E, 10:00\u201319:00"
+};
+var CHECKOUT_PHONE_ERROR = "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0442\u0435\u043B\u0435\u0444\u043E\u043D \u0441 \u043A\u043E\u0434\u043E\u043C \u0441\u0442\u0440\u0430\u043D\u044B \u0431\u0435\u0437 \u0434\u043E\u0431\u0430\u0432\u043E\u0447\u043D\u043E\u0433\u043E \u043D\u043E\u043C\u0435\u0440\u0430.";
+function normalizeCheckoutPhone(value) {
+  const phone = value.trim();
+  if (!phone || phone.length > 32 || !/^\+?[0-9\s().-]+$/.test(phone)) return null;
+  const digits = phone.replace(/\D/g, "");
+  if (!phone.startsWith("+")) {
+    return /^[78]\d{10}$/.test(digits) ? "+7" + digits.slice(1) : null;
+  }
+  if (digits.startsWith("7")) return /^7\d{10}$/.test(digits) ? "+" + digits : null;
+  return /^[1-9]\d{7,14}$/.test(digits) ? "+" + digits : null;
+}
+
 // backend/src/index.ts
 var HttpError = class extends Error {
   status;
@@ -424,8 +443,9 @@ async function products(ctx) {
   const clauses = ["p.status='active'"], args = [];
   const q = asString(url.searchParams.get("q"));
   if (q) {
-    clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ?)");
-    args.push(`%${q.slice(0, 100)}%`, `%${q.slice(0, 100)}%`, `%${q.slice(0, 100)}%`);
+    const pattern = `%${q.slice(0, 100)}%`;
+    clauses.push("(p.name LIKE ? OR p.sku LIKE ? OR p.description LIKE ? OR EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active' AND v.sku LIKE ?))");
+    args.push(pattern, pattern, pattern, pattern);
   }
   const category = url.searchParams.get("category");
   if (category) {
@@ -455,6 +475,8 @@ async function products(ctx) {
   const items = await all(
     ctx.env.DB,
     `SELECT p.id,p.sku,p.name,p.slug,p.description,p.brand_id,b.name AS brand_name,p.category_id,c.name AS category_name,COALESCE((SELECT MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.price_kopecks) AS price_kopecks,COALESCE((SELECT MIN(v.old_price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),p.old_price_kopecks) AS old_price_kopecks,
+      (SELECT json_group_array(v.sku) FROM product_variants v WHERE v.product_id=p.id AND v.status='active') AS variant_skus_json,
+      COALESCE((SELECT MAX(v.price_kopecks) > MIN(v.price_kopecks) FROM product_variants v WHERE v.product_id=p.id AND v.status='active'),0) AS price_from,
       (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_id,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
@@ -841,7 +863,7 @@ async function ensureActiveCart(ctx) {
 async function cartLines(ctx, cartId) {
   return all(
     ctx.env.DB,
-    `SELECT cl.id AS cart_line_id,cl.product_id,cl.variant_id,cl.quantity,p.name AS product_name,
+    `SELECT cl.id AS cart_line_id,cl.product_id,cl.variant_id,cl.quantity,p.name AS product_name,v.name AS variant_name,
       CASE WHEN cl.variant_id IS NULL THEN p.sku ELSE v.sku END AS sku,
       CASE WHEN cl.variant_id IS NULL THEN p.price_kopecks ELSE v.price_kopecks END AS price_kopecks,
       CASE WHEN cl.variant_id IS NULL THEN p.old_price_kopecks ELSE v.old_price_kopecks END AS old_price_kopecks,
@@ -933,7 +955,7 @@ async function buildCheckoutQuote(ctx, body) {
   if (method === "pickup") {
     const enabled = await settingValue(ctx, "delivery.pickup.enabled");
     if (enabled === false) throw new HttpError(422, "DELIVERY_METHOD_DISABLED", "\u0421\u0430\u043C\u043E\u0432\u044B\u0432\u043E\u0437 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D");
-    deliverySnapshot = { method: "pickup", city: "\u041C\u043E\u0441\u043A\u0432\u0430" };
+    deliverySnapshot = { method: "pickup", ...PICKUP };
   } else if (method === "courier") {
     const enabled = await settingValue(ctx, "delivery.courier.enabled");
     const configuredPrice = await settingValue(ctx, "delivery.courier.price_kopecks");
@@ -953,7 +975,7 @@ async function buildCheckoutQuote(ctx, body) {
 async function checkoutQuote(ctx) {
   await authenticate(ctx);
   const body = await bodyJson(ctx.request), quote = await buildCheckoutQuote(ctx, body);
-  return json({ items: quote.items, subtotalKopecks: quote.subtotal, deliveryKopecks: quote.delivery, totalKopecks: quote.total, currency: "RUB", delivery: quote.deliverySnapshot });
+  return json({ cartId: quote.cartId, cartVersion: quote.cartVersion, items: quote.items, subtotalKopecks: quote.subtotal, deliveryKopecks: quote.delivery, totalKopecks: quote.total, currency: "RUB", delivery: quote.deliverySnapshot });
 }
 async function checkoutCreateOrder(ctx) {
   await authenticate(ctx);
@@ -966,9 +988,17 @@ async function checkoutCreateOrder(ctx) {
     throw new HttpError(409, "REQUEST_IN_PROGRESS", "\u0417\u0430\u043F\u0440\u043E\u0441 \u0441 \u0442\u0430\u043A\u0438\u043C \u043A\u043B\u044E\u0447\u043E\u043C \u0443\u0436\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u044F\u0435\u0442\u0441\u044F");
   }
   if (existing) await run(ctx.env.DB, "DELETE FROM idempotency_keys WHERE key_hash=? AND expires_at<=?", keyHash, now());
-  const body = await bodyJson(ctx.request), quote = await buildCheckoutQuote(ctx, body);
-  const phone = asString(body.phone), comment = asString(body.comment).slice(0, 1e3);
-  if (phone.length < 7 || phone.length > 32) throw new HttpError(422, "VALIDATION_ERROR", "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D", { phone: "\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D" });
+  const body = await bodyJson(ctx.request), phone = normalizeCheckoutPhone(asString(body.phone)), comment = asString(body.comment).slice(0, 1e3);
+  if (!phone) throw new HttpError(422, "VALIDATION_ERROR", "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043A\u043E\u043D\u0442\u0430\u043A\u0442\u043D\u044B\u0439 \u0442\u0435\u043B\u0435\u0444\u043E\u043D", { phone: CHECKOUT_PHONE_ERROR });
+  if (!onlinePaymentAvailable(ctx)) throw new HttpError(503, "CHECKOUT_PAYMENT_UNAVAILABLE", "\u041E\u043D\u043B\u0430\u0439\u043D-\u043E\u043F\u043B\u0430\u0442\u0430 \u0432\u0440\u0435\u043C\u0435\u043D\u043D\u043E \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430. \u0422\u043E\u0432\u0430\u0440\u044B \u043E\u0441\u0442\u0430\u044E\u0442\u0441\u044F \u0432 \u043A\u043E\u0440\u0437\u0438\u043D\u0435.");
+  const quote = await buildCheckoutQuote(ctx, body);
+  if (typeof body.expectedCartId !== "string" || !Number.isSafeInteger(body.expectedCartVersion) || !Number.isSafeInteger(body.expectedTotalKopecks))
+    throw new HttpError(409, "CHECKOUT_QUOTE_REQUIRED", "\u041F\u0435\u0440\u0435\u0434 \u043E\u0444\u043E\u0440\u043C\u043B\u0435\u043D\u0438\u0435\u043C \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0430\u043A\u0442\u0443\u0430\u043B\u044C\u043D\u0443\u044E \u043A\u043E\u0440\u0437\u0438\u043D\u0443 \u0438 \u0441\u0443\u043C\u043C\u0443 \u0437\u0430\u043A\u0430\u0437\u0430.");
+  if (body.expectedCartId !== quote.cartId || body.expectedCartVersion !== quote.cartVersion)
+    throw new HttpError(409, "CHECKOUT_CART_CHANGED", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u0439 \u0437\u0430\u043A\u0430\u0437 \u043F\u0435\u0440\u0435\u0434 \u043E\u0444\u043E\u0440\u043C\u043B\u0435\u043D\u0438\u0435\u043C.");
+  if (body.expectedTotalKopecks !== quote.total)
+    throw new HttpError(409, "CHECKOUT_TOTAL_CHANGED", "\u0426\u0435\u043D\u0430 \u0437\u0430\u043A\u0430\u0437\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D\u043D\u044B\u0439 \u0438\u0442\u043E\u0433 \u043F\u0435\u0440\u0435\u0434 \u043E\u0444\u043E\u0440\u043C\u043B\u0435\u043D\u0438\u0435\u043C.");
+  if (quote.total <= 0) throw new HttpError(422, "ORDER_AMOUNT_INVALID", "\u0414\u043B\u044F \u043E\u043D\u043B\u0430\u0439\u043D-\u043E\u043F\u043B\u0430\u0442\u044B \u0441\u0443\u043C\u043C\u0430 \u0437\u0430\u043A\u0430\u0437\u0430 \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0443\u043B\u044F.");
   const orderId = id(), timestamp = now(), orderNumber = `BN-${timestamp}-${randomToken(4).toUpperCase()}`;
   const customerSnapshot = { userId: ctx.user.id, email: ctx.user.email, fullName: ctx.user.full_name, phone };
   const deliverySnapshot = { ...quote.deliverySnapshot, deliveryKopecks: quote.delivery };
@@ -1128,7 +1158,7 @@ function yookassaAmount(kopecks) {
   return (kopecks / 100).toFixed(2);
 }
 function yookassaConfigured(ctx) {
-  const shopId = ctx.env.YOOKASSA_SHOP_ID ?? "", secret = ctx.env.YOOKASSA_SECRET_KEY ?? "", appUrl = ctx.env.PUBLIC_APP_URL ?? "";
+  const shopId = ctx.env.YOOKASSA_SHOP_ID?.trim() ?? "", secret = ctx.env.YOOKASSA_SECRET_KEY?.trim() ?? "", appUrl = ctx.env.PUBLIC_APP_URL?.trim() ?? "";
   if (ctx.env.PAYMENT_PROVIDER !== "yookassa" || !shopId || !secret || !appUrl)
     throw new HttpError(503, "PAYMENT_PROVIDER_NOT_CONFIGURED", "\u041F\u043B\u0430\u0442\u0451\u0436\u043D\u044B\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440 \u043D\u0435 \u043D\u0430\u0441\u0442\u0440\u043E\u0435\u043D");
   let url;
@@ -1139,6 +1169,21 @@ function yookassaConfigured(ctx) {
   }
   if (url.protocol !== "https:") throw new HttpError(503, "PAYMENT_RETURN_URL_INVALID", "\u0410\u0434\u0440\u0435\u0441 \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u0434\u043E\u043B\u0436\u0435\u043D \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u043E\u0432\u0430\u0442\u044C HTTPS");
   return { shopId, secret, appUrl: url.origin };
+}
+function onlinePaymentAvailable(ctx) {
+  try {
+    yookassaConfigured(ctx);
+    return true;
+  } catch (error) {
+    if (error instanceof HttpError) return false;
+    throw error;
+  }
+}
+async function storefrontCapabilities(ctx) {
+  return json({
+    onlinePaymentAvailable: onlinePaymentAvailable(ctx),
+    pickupAvailable: await settingValue(ctx, "delivery.pickup.enabled") !== false
+  });
 }
 async function yookassaRequest(ctx, path, options = {}) {
   const { shopId, secret } = yookassaConfigured(ctx);
@@ -1675,6 +1720,7 @@ async function route(ctx) {
   const cartItemMatch = new RegExp("^/cart/items/([^/]+)$").exec(path);
   if (cartItemMatch && method === "PATCH") return cartUpdateItem(ctx, decodeURIComponent(cartItemMatch[1]));
   if (cartItemMatch && method === "DELETE") return cartDeleteItem(ctx, decodeURIComponent(cartItemMatch[1]));
+  if (path === "/storefront/capabilities" && method === "GET") return storefrontCapabilities(ctx);
   if (path === "/checkout/quote" && method === "POST") return checkoutQuote(ctx);
   if (path === "/checkout/orders" && method === "POST") return checkoutCreateOrder(ctx);
   const paymentStartMatch = /^\/orders\/([^/]+)\/payment$/.exec(path);

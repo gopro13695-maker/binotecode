@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
+import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from '../shared/store-details.ts';
 import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
 import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
@@ -7,8 +8,8 @@ import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
 import './storefront.css';
-import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
-import type { Cart, CatalogProduct, Category, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, User, Variant } from './shop-data';
+import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
+import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
 
 
@@ -49,10 +50,10 @@ function pageFromPath(pathname: string): Page {
   return routes[path] || 'not-found';
 }
 
-function routeForPage(page: Page, category: string, brand: string, productId: string, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean): string {
+function routeForPage(page: Page, category: string, brand: string, productId: string, accountTab: AccountTab, query: string, orderId: string, paymentReturn: boolean, sku: string): string {
   if (page === 'catalog') return '/catalog?category=' + encodeURIComponent(category);
   if (page === 'products') return '/products?category=' + encodeURIComponent(category) + '&brand=' + encodeURIComponent(brand);
-  if (page === 'product') return '/product/' + encodeURIComponent(productId);
+  if (page === 'product') return '/product/' + encodeURIComponent(productId) + (sku ? '?sku=' + encodeURIComponent(sku) : '');
   if (page === 'account') return '/account?tab=' + accountTab;
   if (page === 'order-detail' && orderId) return '/account/orders/' + encodeURIComponent(orderId) + (paymentReturn ? '?payment=return' : '');
   if (page === 'search') return '/search' + (query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '');
@@ -137,6 +138,15 @@ function StoreState({ title, message, action, onAction, pending, error }: {
   return <div className="store-state">
     <div role={error ? 'alert' : pending ? 'status' : undefined}><h2>{title}</h2>{message && <p>{message}</p>}</div>
     {action && <StoreButton onClick={onAction}>{action}</StoreButton>}
+  </div>;
+}
+
+function PickupDetails({ details = PICKUP }: { details?: { address: string; location: string; hours: string } }) {
+  return <div className="pickup-details">
+    <strong>Самовывоз</strong>
+    <p>{details.address}</p>
+    <p>{details.location}</p>
+    <p>{details.hours}</p>
   </div>;
 }
 
@@ -279,10 +289,12 @@ function App() {
   const [category, setCategory] = useState(initialCategory);
   const [brand, setBrand] = useState(initialBrand);
   const [productRouteId, setProductRouteId] = useState(initialProductId);
+  const [productSkuHint, setProductSkuHint] = useState(initialUrl.searchParams.get('sku')?.trim().slice(0, 64) || '');
   const [productDetail, setProductDetail] = useState<{ routeId: string; product: CatalogProduct; variants: Variant[] } | null>(null);
   const [productError, setProductError] = useState<{ routeId: string; message: string; notFound: boolean } | null>(null);
   const [productRetry, setProductRetry] = useState(0);
-  const [selectedVariantId, setSelectedVariantId] = useState('');
+  const [variantSelection, setVariantSelection] = useState<{ productRouteId: string; variantId: string } | null>(null);
+  const selectedVariantId = variantSelection?.productRouteId === productRouteId ? variantSelection.variantId : '';
   const [activeImage, setActiveImage] = useState(0);
   const [serverCart, setServerCart] = useState<Cart | null>(null);
   const [cartError, setCartError] = useState('');
@@ -313,6 +325,16 @@ function App() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [draftFilters, setDraftFilters] = useState<{ sort: typeof sort; inStockOnly: boolean }>({ sort: 'recent', inStockOnly: false });
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [capabilities, setCapabilities] = useState<StorefrontCapabilities | null>(null);
+  const [capabilityError, setCapabilityError] = useState('');
+  const [capabilityRetry, setCapabilityRetry] = useState(0);
+  const [checkoutQuote, setCheckoutQuote] = useState<CheckoutQuote | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [quoteRetry, setQuoteRetry] = useState(0);
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkoutUncertain, setCheckoutUncertain] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const phoneInput = useRef<HTMLInputElement>(null);
   const checkoutLock = useRef(false);
   const checkoutKey = useRef<{ cartId: string; key: string } | null>(null);
   const paymentLock = useRef(false);
@@ -322,6 +344,7 @@ function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [checkoutData, setCheckoutData] = useState({ phone: '', comment: '' });
   const [activeOrderId, setActiveOrderId] = useState(initialOrderId);
+  const [createdOrderId, setCreatedOrderId] = useState('');
   const [paymentReturn, setPaymentReturn] = useState(initialPaymentReturn);
   const [orderResult, setOrderResult] = useState<OrderDetails | null>(null);
   const [orderError, setOrderError] = useState('');
@@ -378,7 +401,6 @@ function App() {
     const controller = new AbortController();
     setProductError(null);
     setProductDetail(null);
-    setSelectedVariantId('');
     setActiveImage(0);
     apiRequest<ProductDetail>('/products/' + encodeURIComponent(productRouteId), { signal: controller.signal })
       .then(detail => {
@@ -422,6 +444,32 @@ function App() {
   }, [authToken, cartRetry]);
 
   useEffect(() => {
+    if (page !== 'cart' && page !== 'checkout' && page !== 'order-detail') return;
+    const controller = new AbortController();
+    setCapabilities(null);
+    setCapabilityError('');
+    apiRequest<StorefrontCapabilities>('/storefront/capabilities', { signal: controller.signal })
+      .then(value => {
+        if (controller.signal.aborted) return;
+        if (typeof value.onlinePaymentAvailable !== 'boolean' || typeof value.pickupAvailable !== 'boolean') throw new Error('Invalid storefront capabilities');
+        setCapabilities(value);
+      })
+      .catch(() => { if (!controller.signal.aborted) setCapabilityError('Не удалось проверить доступность оформления. Повторите попытку.'); });
+    return () => controller.abort();
+  }, [page, capabilityRetry]);
+
+  useEffect(() => {
+    setCheckoutQuote(null);
+    setQuoteError('');
+    if (page !== 'checkout' || !authToken || !serverCart?.items.length || !capabilities?.onlinePaymentAvailable || !capabilities.pickupAvailable) return;
+    const controller = new AbortController();
+    apiRequest<CheckoutQuote>('/checkout/quote', { method: 'POST', body: JSON.stringify({ deliveryMethod: 'pickup' }), signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setCheckoutQuote(value); })
+      .catch(error => { if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : 'Не удалось проверить товары и сумму заказа'); });
+    return () => controller.abort();
+  }, [page, authToken, serverCart, capabilities, quoteRetry]);
+
+  useEffect(() => {
     if (page !== 'account' || !authToken) return;
     const controller = new AbortController();
     setAccountOrdersError('');
@@ -459,19 +507,24 @@ function App() {
   }, [page, activeOrderId, authToken, paymentReturn, orderRetry]);
 
   useEffect(() => {
-    const nextUrl = routeForPage(page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn);
+    const nextUrl = routeForPage(page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn, productSkuHint);
     const currentUrl = window.location.pathname + window.location.search;
     if ((page !== 'product' || productRouteId) && currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
       if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
-  }, [page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn]);
+  }, [page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn, productSkuHint]);
 
   const activeProduct = productDetail?.routeId === productRouteId ? productDetail : null;
   const selectedProduct = activeProduct?.product;
   const activeProductError = productError?.routeId === productRouteId ? productError : null;
   const productVariants = activeProduct?.variants ?? [];
+  useEffect(() => {
+    if (page !== 'product' || !activeProduct || !productSkuHint) return;
+    const match = activeProduct.variants.find(variant => variant.sku.toUpperCase() === productSkuHint.toUpperCase());
+    if (match) setVariantSelection(current => current?.productRouteId === productRouteId && current.variantId === match.id ? current : { productRouteId, variantId: match.id });
+  }, [page, activeProduct, productSkuHint, productRouteId]);
   const selectedVariant = productVariants.find(variant => variant.id === selectedVariantId);
   const variantLabel = (variant: Variant) => {
     const name = variant.name?.trim();
@@ -482,6 +535,9 @@ function App() {
   const activeSpecKeys = new Set(activeVariantSpecs.map(spec => specKey(spec.label)));
   const baseOnlySpecs = (selectedProduct?.specs ?? []).slice(1).filter(spec => !activeSpecKeys.has(specKey(spec.label)));
   const orderDetails = signedIn && orderResult?.order.id === activeOrderId ? orderResult : null;
+  const savedDelivery = orderDelivery(orderDetails?.order.delivery_snapshot_json);
+  const checkoutAvailable = capabilities?.onlinePaymentAvailable === true && capabilities.pickupAvailable;
+  const verifiedQuote = checkoutAvailable && checkoutQuote?.cartId === serverCart?.cartId ? checkoutQuote : null;
   const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
   const selectedUnits = selectedProduct && (!productVariants.length || selectedVariant)
@@ -529,7 +585,7 @@ function App() {
     let canonical = document.head.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
     if (!noIndex) {
       if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
-      canonical.href = window.location.origin + window.location.pathname + window.location.search;
+      canonical.href = window.location.origin + window.location.pathname + (page === 'product' ? '' : window.location.search);
     } else if (canonical) canonical.remove();
   }, [page, category, brand, selectedProduct, query, activeOrderId]);
 
@@ -547,6 +603,8 @@ function App() {
       setPaymentReturn(url.searchParams.get('payment') === 'return');
       setPaymentError('');
       setProductRouteId(pathId(url.pathname, '/product/'));
+      setProductSkuHint(url.searchParams.get('sku')?.trim().slice(0, 64) || '');
+      setVariantSelection(null);
     };
     window.addEventListener('popstate', syncFromHistory);
     return () => window.removeEventListener('popstate', syncFromHistory);
@@ -574,7 +632,7 @@ function App() {
   const visibleProducts = useMemo(() => {
     const search = query.trim().toLocaleLowerCase('ru');
     let list = page === 'search'
-      ? catalogProducts.filter(item => [item.title, item.article, item.brand, item.category, item.description].join(' ').toLocaleLowerCase('ru').includes(search))
+      ? catalogProducts.filter(item => [item.title, item.article, item.brand, item.category, item.description, ...item.variantSkus].join(' ').toLocaleLowerCase('ru').includes(search))
       : categoryProducts.filter(item => !brand || item.brand === brand);
     if (inStockOnly && page !== 'search') list = list.filter(item => item.availableQuantity > 0);
     if (sort === 'price') list = [...list].sort((a, b) => a.price - b.price);
@@ -659,8 +717,10 @@ function App() {
     setPage('auth');
   }
 
-  function chooseProduct(id: string) {
+  function chooseProduct(id: string, variantId?: string | null, skuHint = '') {
     setProductRouteId(id);
+    setProductSkuHint(skuHint);
+    setVariantSelection(variantId ? { productRouteId: id, variantId } : null);
     setProductError(null);
     setPage('product');
   }
@@ -739,6 +799,74 @@ function App() {
     } finally { setAuthBusy(false); }
   }
 
+  function goBackToCart() {
+    setCartRetry(value => value + 1);
+    setPage('cart');
+  }
+
+  async function submitCheckout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!authToken || !serverCart || !verifiedQuote || verifiedQuote.totalKopecks <= 0 || checkoutLock.current) return;
+    const phone = normalizeCheckoutPhone(checkoutData.phone);
+    if (!phone) {
+      setPhoneError(CHECKOUT_PHONE_ERROR);
+      phoneInput.current?.focus();
+      return;
+    }
+
+    setPhoneError('');
+    setCheckoutError('');
+    checkoutLock.current = true;
+    setCheckoutBusy(true);
+    try {
+      // Keep the same key until the server definitively rejects the attempt or returns the order.
+      const attempt = checkoutKey.current?.cartId === serverCart.cartId ? checkoutKey.current : { cartId: serverCart.cartId, key: crypto.randomUUID() };
+      checkoutKey.current = attempt;
+      const order = await apiRequest<{ orderId: string; orderNumber: string }>('/checkout/orders', {
+        method: 'POST', headers: { 'Idempotency-Key': attempt.key },
+        body: JSON.stringify({
+          deliveryMethod: 'pickup', phone, comment: checkoutData.comment,
+          expectedCartId: verifiedQuote.cartId, expectedCartVersion: verifiedQuote.cartVersion,
+          expectedTotalKopecks: verifiedQuote.totalKopecks,
+        }),
+      });
+      if (getAccessToken() !== authToken) return;
+      checkoutKey.current = null;
+      setCheckoutUncertain(false);
+      setServerCart(null);
+      setCartRetry(value => value + 1);
+      setAccountOrders(null);
+      openOrder(order.orderId, true);
+    } catch (error) {
+      if (getAccessToken() !== authToken) return;
+      const apiError = error instanceof ApiError ? error : null;
+      if (apiError?.fields?.phone) {
+        setPhoneError(apiError.fields.phone);
+        phoneInput.current?.focus();
+      } else if (apiError && ['CHECKOUT_CART_CHANGED', 'CHECKOUT_TOTAL_CHANGED', 'CHECKOUT_QUOTE_REQUIRED', 'CHECKOUT_CONFLICT', 'INSUFFICIENT_STOCK', 'CART_EMPTY'].includes(apiError.code)) {
+        checkoutKey.current = null;
+        setCheckoutUncertain(false);
+        setCheckoutError(apiError.message);
+        // Update the view, never create a new order until the buyer reviews and submits it again.
+        if (apiError.code === 'CHECKOUT_TOTAL_CHANGED') setQuoteRetry(value => value + 1);
+        else setCartRetry(value => value + 1);
+      } else if (apiError && ['CHECKOUT_PAYMENT_UNAVAILABLE', 'DELIVERY_METHOD_DISABLED'].includes(apiError.code)) {
+        checkoutKey.current = null;
+        setCheckoutUncertain(false);
+        setCapabilityRetry(value => value + 1);
+        setCheckoutError(apiError.message);
+      } else {
+        const finalError = apiError && apiError.status >= 400 && apiError.status < 500 && apiError.code !== 'REQUEST_IN_PROGRESS';
+        setCheckoutUncertain(!finalError);
+        if (finalError) setCheckoutError(apiError.message);
+        else setCheckoutError('Не удалось подтвердить оформление. Повторите попытку: второй заказ не создастся.');
+      }
+    } finally {
+      checkoutLock.current = false;
+      setCheckoutBusy(false);
+    }
+  }
+
   async function startOrderPayment(orderId: string) {
     if (!orderId || paymentLock.current || !signedIn) return;
     paymentLock.current = true;
@@ -751,8 +879,10 @@ function App() {
       window.location.assign(result.confirmationUrl);
     } catch (error) {
       const text = error instanceof Error ? error.message : 'Не удалось создать платёж';
-      if (error instanceof ApiError && error.code === 'PAYMENT_PROVIDER_NOT_CONFIGURED') setPaymentUnavailable(true);
-      setPaymentError(text);
+      if (error instanceof ApiError && ['PAYMENT_PROVIDER_NOT_CONFIGURED', 'PAYMENT_RETURN_URL_INVALID'].includes(error.code)) {
+        setPaymentUnavailable(true);
+        setPaymentError('');
+      } else setPaymentError(text);
     } finally { paymentLock.current = false; setPaymentBusy(false); }
   }
 
@@ -766,6 +896,9 @@ function App() {
     setServerCart(null);
     setCartError('');
     setCheckoutData({ phone: '', comment: '' });
+    setCheckoutError('');
+    setCheckoutUncertain(false);
+    setPhoneError('');
     setAuthNext(null);
     setPasswordDraft({ currentPassword: '', newPassword: '', repeated: '' });
     checkoutKey.current = null;
@@ -778,8 +911,9 @@ function App() {
     setPage('account');
   }
 
-  function openOrder(id: string) {
+  function openOrder(id: string, justCreated = false) {
     setActiveOrderId(id);
+    setCreatedOrderId(justCreated ? id : '');
     setOrderError('');
     setPaymentError('');
     setPaymentUnavailable(false);
@@ -803,9 +937,10 @@ function App() {
 
   function renderProductCard(item: CatalogProduct, surface: 'catalog' | 'search' | 'saved' = 'catalog') {
     return <article className={'listing-card' + (surface === 'catalog' ? '' : ' ' + surface + '-hit')} key={item.id}>
-      <button className={'listing-main' + (surface === 'search' ? ' search-hit-main' : '')} onClick={() => chooseProduct(item.id)}>
+      <button className={'listing-main' + (surface === 'search' ? ' search-hit-main' : '')} onClick={() => chooseProduct(item.id, null,
+        surface === 'search' ? item.variantSkus.find(sku => sku.toUpperCase() === query.trim().toUpperCase()) : undefined)}>
         <div className="listing-image"><ProductArt product={item} /></div>
-        <strong className="listing-price">{formatPrice(item.price)}</strong>
+        <strong className="listing-price">{item.priceFrom ? 'от ' : ''}{formatPrice(item.price)}</strong>
         <span className="listing-stock">{item.availableQuantity > 0 ? 'В наличии' : 'Нет в наличии'}</span>
         <span className="listing-name">{item.title}</span>
       </button>
@@ -940,19 +1075,23 @@ function App() {
                 {productVariants.length > 0 && <label className="product-variant-select store-field">Вариант товара
                   <span className="variant-field-control">
                     <span className="variant-display" aria-hidden="true"><span>{selectedVariant ? variantLabel(selectedVariant) : 'Выберите вариант'}</span></span>
-                    <select value={selectedVariantId} onChange={event => setSelectedVariantId(event.target.value)}>
+                    <select value={selectedVariantId} onChange={event => {
+                      const variantId = event.target.value;
+                      setVariantSelection({ productRouteId, variantId });
+                      if (productSkuHint) setProductSkuHint(productVariants.find(item => item.id === variantId)?.sku || '');
+                    }}>
                       <option value="">Выберите вариант</option>
                       {productVariants.map(variant => <option key={variant.id} value={variant.id}>{variantLabel(variant)}</option>)}
                     </select>
                   </span>
                 </label>}
                 <div className="purchase-state" aria-live="polite">
-                  <strong className="detail-price">{productVariants.length > 0 && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
+                  <strong className="detail-price">{selectedProduct.priceFrom && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
                   <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант для проверки остатка' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</span>
                 </div>
                 <div className="detail-bottom">
                   <div className="detail-actions">
-                    <StoreButton className="purchase-button" tone="primary" icon="cart" aria-label={cartBusy ? 'Добавляем…' : 'Добавить в корзину'} disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : 'В корзину'}</StoreButton>
+                    <StoreButton className="purchase-button" tone="primary" icon="cart" aria-label={cartBusy ? 'Добавляем…' : signedIn ? 'Добавить в корзину' : 'Войти, чтобы добавить в корзину'} disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : signedIn ? 'В корзину' : 'Войти, чтобы добавить'}</StoreButton>
                     <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
                       <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
                       <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
@@ -979,8 +1118,12 @@ function App() {
             <section className="simple-screen"><div className="simple-card shop-state"><h1>Корзина</h1>{cartError ? <><p role="alert">{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></> : <p role="status">Загружаем корзину…</p>}</div></section>
           ) : !totalUnits ? (
             <section className="store-empty shop-width">
-              <div><p className="store-kicker">Корзина</p><h1>Корзина пуста</h1><p>Добавьте нужные комплектующие из каталога.</p>
-                <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+              <div><p className="store-kicker">Корзина</p><h1>{signedIn ? 'Корзина пуста' : 'Войдите, чтобы открыть корзину'}</h1>
+                <p>{signedIn ? 'Добавьте нужные комплектующие из каталога.' : 'В аккаунте сохраняются выбранные товары и заказы.'}</p>
+                <div className="customer-action-group">
+                  {!signedIn && <StoreButton tone="primary" onClick={() => requireSignIn('cart')}>Войти</StoreButton>}
+                  <StoreButton icon="menu" tone={signedIn ? 'primary' : 'secondary'} onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+                </div>
               </div>
               <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" />
             </section>
@@ -994,9 +1137,9 @@ function App() {
                     const itemPath = '/cart/items/' + encodeURIComponent(line.cart_line_id);
                     return (
                       <article className="cart-product customer-cart-product" key={line.cart_line_id}>
-                        <button className="cart-product-main" onClick={() => chooseProduct(line.product_id)} aria-label={'Открыть товар: ' + item.title}>
+                        <button className="cart-product-main" onClick={() => chooseProduct(line.product_id, line.variant_id, line.variant_id ? line.sku : '')} aria-label={'Открыть товар: ' + item.title + ' · ' + line.sku}>
                           <div className="cart-product-image"><ProductArt product={item} compact /></div>
-                          <div className="cart-product-info"><strong>{item.title}</strong><small>Артикул: {line.sku}</small><b>{formatPrice(line.price_kopecks * line.quantity / 100)}</b></div>
+                          <div className="cart-product-info"><strong>{item.title}</strong>{line.variant_name && <span>{line.variant_name}</span>}<small>Артикул: {line.sku}</small><b>{formatPrice(line.price_kopecks * line.quantity / 100)}</b></div>
                         </button>
                         <div className="cart-line-controls">
                           <div className="cart-quantity" role="group" aria-label={'Количество: ' + line.sku}>
@@ -1005,7 +1148,7 @@ function App() {
                             <StoreButton tone="quiet" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}>+</StoreButton>
                           </div>
                           <StoreButton tone="danger" icon="trash" aria-label={'Удалить товар: ' + line.sku} disabled={cartBusy} onClick={() => void changeCart(itemPath, 'DELETE')} />
-                          {line.quantity > line.available_quantity && <small className="cart-stock-warning">В наличии: {line.available_quantity} шт.</small>}
+                          {line.quantity > line.available_quantity && <small className="cart-stock-warning">{line.available_quantity > 0 ? 'Доступно: ' + line.available_quantity + ' шт. Уменьшите количество.' : 'Товара нет в наличии. Удалите его из корзины, чтобы продолжить.'}</small>}
                         </div>
                       </article>
                     );
@@ -1019,14 +1162,13 @@ function App() {
                   <div className="summary-head"><h2>Ваша корзина</h2><span>{totalUnits} шт.</span></div>
                   <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
                   <h3>Способ получения</h3>
-                  <div className="delivery-option chosen">
-                    <strong>Самовывоз</strong>
-                    <span>г. Москва, Пятницкое шоссе, д. 18, пав. 525, 2-й этаж, линия «Ж».</span>
-                    <small>Бесплатно</small>
-                  </div>
-                  <p>Доставка пока недоступна.</p>
+                  <PickupDetails />
+                  {capabilities && !checkoutAvailable && <p>{capabilities.pickupAvailable ? 'Онлайн-оплата временно недоступна. Товары останутся в корзине.' : 'Самовывоз временно недоступен.'}</p>}
                   <div className="checkout-actions">
-                    <StoreButton tone="primary" disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => setPage('checkout')}>Оформить заказ</StoreButton>
+                    <StoreButton tone={capabilities && !checkoutAvailable ? 'secondary' : 'primary'}
+                      disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => { setCheckoutError(''); setPage('checkout'); }}>
+                      {capabilities && !checkoutAvailable ? 'Условия оформления' : 'Оформить заказ'}
+                    </StoreButton>
                   </div>
                 </aside>
               </div>
@@ -1037,65 +1179,68 @@ function App() {
         {page === 'checkout' && (
           <section className="checkout-screen shop-width">
             <h1>Оформление заказа</h1>
-            {!signedIn ? <div className="checkout-empty"><p>Войдите, чтобы оформить заказ.</p><StoreButton tone="primary" onClick={() => requireSignIn('checkout')}>Войти</StoreButton></div>
-            : cartLoading ? <p role="status">Загружаем корзину…</p>
-            : cartError ? <div className="shop-state" role="alert"><p>{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></div>
-            : !totalUnits ? (
-              <div className="checkout-empty"><p>В корзине пока нет товаров.</p><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
-            ) : (
-              <form className="checkout-layout" onSubmit={async event => {
-                event.preventDefault();
-                if (!signedIn || !serverCart || checkoutLock.current) return;
-                checkoutLock.current = true;
-                setCheckoutBusy(true);
-                try {
-                  // Retry a request with an uncertain result using the same cart's key.
-                  const attempt = checkoutKey.current?.cartId === serverCart.cartId ? checkoutKey.current : { cartId: serverCart.cartId, key: crypto.randomUUID() };
-                  checkoutKey.current = attempt;
-                  const order = await apiRequest<{ orderId: string; orderNumber: string }>('/checkout/orders', {
-                    method: 'POST', headers: { 'Idempotency-Key': attempt.key },
-                    body: JSON.stringify({ deliveryMethod: 'pickup', phone: checkoutData.phone, comment: checkoutData.comment }),
-                  });
-                  if (getAccessToken() !== authToken) return;
-                  checkoutKey.current = null;
-                  setServerCart(null);
-                  setCartRetry(value => value + 1);
-                  setAccountOrders(null);
-                  setPaymentUnavailable(false);
-                  openOrder(order.orderId);
-                } catch (error) {
-                  if (getAccessToken() === authToken) toast(error instanceof Error ? error.message : 'Не удалось оформить заказ');
-                } finally { checkoutLock.current = false; setCheckoutBusy(false); }
-              }}>
-                <div className="checkout-fields">
-                  {user && <div className="checkout-identity"><strong>Получатель</strong><span>{user.fullName}</span><span>{user.email}</span></div>}
-                  <label>Телефон
-                    <input required minLength={7} maxLength={32} type="tel" autoComplete="tel" value={checkoutData.phone} onChange={event => setCheckoutData(current => ({ ...current, phone: event.target.value }))} />
-                  </label>
-                  <label>Комментарий к заказу
-                    <textarea rows={3} maxLength={1000} value={checkoutData.comment} onChange={event => setCheckoutData(current => ({ ...current, comment: event.target.value }))} />
-                  </label>
-                </div>
-                <aside className="checkout-summary">
-                  <h2>Оплата</h2>
-                  <div className="payment-options"><div className="payment-option chosen"><strong>Онлайн через ЮKassa</strong><span>После создания заказа можно перейти на защищённую страницу оплаты, если сервис подключён.</span></div></div>
-                  <h2 className="checkout-products-title">Товары</h2>
-                  <div className="checkout-products">
-                    {serverCartLines.map(line => {
-                      const item = findCatalogProduct(line.product_id) || cartProduct(line);
-                      return <div className="checkout-product" key={line.cart_line_id}>
-                        <div className="checkout-product-art"><ProductArt product={item} compact /></div>
-                        <div><strong>{formatPrice(line.price_kopecks * line.quantity / 100)}</strong><span>{item.title} · {line.sku} · {line.quantity} шт.</span></div>
-                      </div>;
-                    })}
+            {!signedIn ? <StoreState title="Войдите, чтобы оформить заказ" action="Войти" onAction={() => requireSignIn('checkout')} />
+            : cartLoading ? <StoreState pending title="Загружаем корзину…" />
+            : cartError ? <StoreState title="Не удалось загрузить корзину" message={cartError} error action="Повторить" onAction={() => setCartRetry(value => value + 1)} />
+            : !totalUnits ? <StoreState title="В корзине пока нет товаров" action="Открыть каталог" onAction={() => setPage('catalog')} />
+            : (
+              <>
+                {capabilityError ? <div className="checkout-notice"><StoreState title="Не удалось проверить оформление" message={capabilityError}
+                  error action="Повторить" onAction={() => setCapabilityRetry(value => value + 1)} /></div>
+                  : !capabilities ? <div className="checkout-notice"><StoreState pending title="Проверяем доступность оформления…" /></div>
+                  : !checkoutAvailable && <div className="checkout-notice"><StoreState
+                    title={capabilities.pickupAvailable ? 'Онлайн-оплата временно недоступна' : 'Самовывоз временно недоступен'}
+                    message="Пока заказ нельзя оформить. Выбранные товары останутся в корзине." action="Контакты магазина" onAction={() => setPage('contacts')} /></div>}
+                <form className="checkout-layout" noValidate onSubmit={submitCheckout}>
+                  <div className="checkout-fields">
+                    <section className="checkout-pickup"><h2>Способ получения</h2><PickupDetails /></section>
+                    {checkoutAvailable && <>
+                      <h2>Контактные данные</h2>
+                      {user && <div className="checkout-identity"><strong>Получатель</strong><span>{user.fullName}</span><span>{user.email}</span></div>}
+                      <label>Телефон
+                        <input ref={phoneInput} required maxLength={32} type="tel" autoComplete="tel" placeholder="+7 (999) 123-45-67"
+                          aria-invalid={Boolean(phoneError)} aria-describedby={'checkout-phone-hint' + (phoneError ? ' checkout-phone-error' : '')}
+                          value={checkoutData.phone} onChange={event => { setCheckoutData(current => ({ ...current, phone: event.target.value })); setPhoneError(''); }} />
+                        <small id="checkout-phone-hint">Номер для связи по заказу. Укажите код страны.</small>
+                        {phoneError && <span id="checkout-phone-error" className="checkout-field-error" role="alert">{phoneError}</span>}
+                      </label>
+                      <label>Комментарий к заказу <small>Необязательно</small>
+                        <textarea rows={3} maxLength={1000} value={checkoutData.comment} onChange={event => setCheckoutData(current => ({ ...current, comment: event.target.value }))} />
+                      </label>
+                    </>}
                   </div>
-                  <div className="checkout-total"><span>Итого</span><strong>{formatPrice(cartTotal)}</strong></div>
-                  <div className="checkout-buttons">
-                    <StoreButton onClick={() => setPage('cart')} disabled={checkoutBusy}>Назад</StoreButton>
-                    <StoreButton tone="primary" type="submit" disabled={checkoutBusy || cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)}>{checkoutBusy ? 'Оформляем…' : 'Создать заказ'}</StoreButton>
-                  </div>
-                </aside>
-              </form>
+                  <aside className="checkout-summary">
+                    <h2>Ваш заказ</h2>
+                    <div className="checkout-products">
+                      {(verifiedQuote?.items ?? serverCartLines).map(line => {
+                        const item = findCatalogProduct(line.product_id) || cartProduct(line);
+                        return <div className="checkout-product" key={line.cart_line_id}>
+                          <div className="checkout-product-art"><ProductArt product={item} compact /></div>
+                          <div><b>{item.title}</b>{line.variant_name && <span>{line.variant_name}</span>}
+                            <span>Артикул: {line.sku} · {line.quantity} шт.</span>
+                            <strong>{formatPrice(line.price_kopecks * line.quantity / 100)}</strong>
+                          </div>
+                        </div>;
+                      })}
+                    </div>
+                    <div className="checkout-total"><span>{verifiedQuote ? 'Итого' : 'Товары в корзине'}</span>
+                      <strong>{formatPrice(verifiedQuote ? verifiedQuote.totalKopecks / 100 : cartTotal)}</strong></div>
+                    {checkoutAvailable && <p className="checkout-payment-note">После создания заказа можно перейти к онлайн-оплате через ЮKassa. На этом шаге деньги не списываются.</p>}
+                    {verifiedQuote?.totalKopecks === 0 && <p className="checkout-payment-note">Онлайн-оплата для нулевой суммы недоступна. Если нужна помощь, откройте контакты магазина.</p>}
+                    {checkoutAvailable && !verifiedQuote && !quoteError && <p role="status" className="checkout-payment-note">Проверяем наличие и сумму заказа…</p>}
+                    {quoteError && <div className="checkout-feedback"><p role="alert">{quoteError}</p>
+                      <StoreButton tone="quiet" onClick={() => setQuoteRetry(value => value + 1)}>Проверить снова</StoreButton></div>}
+                    {checkoutError && checkoutError !== quoteError && <div className="checkout-feedback"><p role="alert">{checkoutError}</p>
+                      {checkoutUncertain && <StoreButton tone="quiet" onClick={() => goToAccount('orders')}>Проверить мои заказы</StoreButton>}</div>}
+                    <div className="checkout-buttons">
+                      <StoreButton onClick={goBackToCart} disabled={checkoutBusy}>В корзину</StoreButton>
+                      <StoreButton tone="primary" type="submit" disabled={!verifiedQuote || verifiedQuote.totalKopecks <= 0 || checkoutBusy || cartBusy}>
+                        {checkoutBusy ? 'Оформляем…' : checkoutUncertain ? 'Повторить оформление' : 'Создать заказ'}
+                      </StoreButton>
+                    </div>
+                  </aside>
+                </form>
+              </>
             )}
           </section>
         )}
@@ -1107,31 +1252,43 @@ function App() {
         {page === 'order-detail' && (
           <section className="order-detail-screen">
             <div className="order-detail-heading">
-              <h1>Заказ{orderDetails ? ' № ' + orderDetails.order.order_number : ''}</h1>
-              <button className="account-auth-back" onClick={() => goToAccount('orders')}>Мои заказы</button>
+              <div><p className="store-kicker">Личный кабинет</p><h1>{createdOrderId === activeOrderId && createdOrderId ? 'Заказ создан' : 'Заказ'}</h1>
+                {orderDetails && <p className="order-reference">№ {orderDetails.order.order_number}</p>}</div>
+              <StoreButton tone="quiet" onClick={() => goToAccount('orders')}>Мои заказы</StoreButton>
             </div>
             {!signedIn ? <div className="order-detail-state"><p>Войдите, чтобы посмотреть заказ.</p><StoreButton tone="primary" onClick={() => requireSignIn('order-detail')}>Войти</StoreButton></div>
             : !activeOrderId || orderError ? <div className="order-detail-state"><p role="alert">{orderError || 'Заказ не найден'}</p>{activeOrderId && <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Повторить</StoreButton>}</div>
             : !orderDetails ? <p className="order-detail-state" role="status">Загружаем данные заказа…</p>
             : <>
-              <div className="order-detail-status"><span>Статус заказа</span><strong>{orderStatus(orderDetails.order.status)}</strong><span>Оплата</span><strong>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</strong></div>
+              <dl className="order-detail-status">
+                <div><dt>Статус заказа</dt><dd>{orderDetails.order.status === 'pending_payment' ? 'Создан' : orderStatus(orderDetails.order.status)}</dd></div>
+                <div><dt>Оплата</dt><dd>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</dd></div>
+              </dl>
               <div className="order-detail-content">
                 <div className="order-detail-items">
                   <h2>Состав заказа</h2>
                   {orderDetails.items.map(item => <article className="order-detail-item" key={item.id}><div><b>{item.name_snapshot}</b><small>Артикул: {item.sku_snapshot} · {item.quantity} шт.</small></div><strong>{formatPrice(item.line_total_kopecks / 100)}</strong></article>)}
+                  {orderDetails.order.comment && <div className="order-customer-comment"><b>Ваш комментарий</b><p>{orderDetails.order.comment}</p></div>}
                 </div>
                 <aside className="order-detail-total">
                   <h2>Итого</h2><strong>{formatPrice(orderDetails.order.total_kopecks / 100)}</strong>
-                  {orderDetails.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending' && <>
-                    <p>{paymentReturn ? 'Ожидаем подтверждение платежа. Статус обновится после ответа платёжного сервиса.' : 'Заказ создан и ожидает оплаты.'}</p>
+                  {savedDelivery?.method === 'pickup' && <PickupDetails details={savedDelivery} />}
+                  {savedDelivery?.method === 'courier' && <div className="pickup-details"><strong>Курьерская доставка</strong>{savedDelivery.address && <p>{savedDelivery.address}</p>}</div>}
+                  {orderDetails.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending' && <div className="order-payment-state">
+                    {paymentReturn && <><p>Ждём подтверждения платежа. Не оплачивайте заказ повторно, пока не обновится статус.</p>
+                      <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</StoreButton></>}
                     {paymentError && <p role="alert">{paymentError}</p>}
-                    {paymentReturn && <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</StoreButton>}
-                    {!paymentUnavailable && <StoreButton tone="primary" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Подключаем оплату…' : 'Оплатить через ЮKassa'}</StoreButton>}
-                  </>}
+                    {paymentUnavailable || capabilities?.onlinePaymentAvailable === false
+                      ? <p><b>Онлайн-оплата временно недоступна.</b> Если нужна помощь с заказом, откройте контакты магазина.</p>
+                      : capabilityError ? <><p role="alert">{capabilityError}</p><StoreButton onClick={() => setCapabilityRetry(value => value + 1)}>Проверить оплату</StoreButton></>
+                      : !capabilities ? <p role="status">Проверяем доступность оплаты…</p>
+                      : !paymentReturn && <><p>Заказ ещё не оплачен. После подтверждения платежа статус обновится.</p>
+                        <StoreButton tone="primary" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Открываем оплату…' : 'Оплатить через ЮKassa'}</StoreButton></>}
+                  </div>}
                 </aside>
               </div>
               {orderDetails.history.length > 0 && <div className="order-detail-items order-history"><h2>История заказа</h2>{orderDetails.history.map((event, index) => <div className="order-detail-item" key={index}><div><b>{orderStatus(event.new_status)}</b>{event.comment && <small>{event.comment}</small>}</div><time dateTime={new Date(event.created_at).toISOString()}>{formatDate(event.created_at)}</time></div>)}</div>}
-              <div className="order-detail-footer"><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton><StoreButton tone="quiet" onClick={() => setPage('home')}>На главную</StoreButton></div>
+              <div className="order-detail-footer"><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton><StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина</StoreButton></div>
             </>}
           </section>
         )}
@@ -1295,7 +1452,7 @@ function App() {
                 <div><small>Телефон</small><a href="tel:+79251859612">+7 (925) 185-96-12</a></div>
                 <div><small>Электронная почта</small><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></div>
                 <div><small>График работы</small><b>Ежедневно, без выходных</b><span>10:00–19:00</span></div>
-                <div><small>Адрес магазина</small><b>125464, г. Москва, Пятницкое шоссе, д. 18<br/>Павильон 525, 2-й этаж, линия «Ж»</b></div>
+                <div><small>Адрес магазина</small><b>{PICKUP.address}<br/>{PICKUP.location}</b></div>
               </article>
               <div className="contacts-right">
                 <article className="info-outline-card contacts-map-card">
@@ -1307,7 +1464,7 @@ function App() {
                     <div className="map-road road-vertical"/><div className="map-road road-vertical road-second"/>
                     <div className="map-pin"><Icon name="pin"/></div><span className="map-caption">БИНОТЕ · Павильон 525</span>
                   </div>
-                  <div className="map-footer"><span>Схема условная, не в масштабе.</span><a className="map-link" href={'https://yandex.ru/maps/?text=' + encodeURIComponent('Москва, Пятницкое шоссе, 18')} target="_blank" rel="noreferrer">Открыть в Яндекс Картах</a></div>
+                  <div className="map-footer"><span>Схема условная, не в масштабе.</span><a className="map-link" href={'https://yandex.ru/maps/?text=' + encodeURIComponent('Москва, Пятницкое шоссе, 18')} target="_blank" rel="noreferrer">Найти здание на карте</a></div>
                 </article>
                 <article className="contact-feedback-card">
                   <div><b>Остались вопросы?</b><span>Напишите в магазин по электронной почте.</span></div>
@@ -1340,7 +1497,7 @@ function App() {
               <aside className="warranty-aside">
                 <article className="warranty-blue-card"><h2>Как оформить возврат</h2><ol><li>Обратитесь к продавцу по телефону или e-mail.</li><li>Запросите актуальный адрес и согласуйте передачу товара.</li><li>Подготовьте товар, документы и опишите причину обращения.</li></ol><small>Перед возвратом свяжитесь с продавцом и согласуйте адрес и способ отправки. Нельзя ограничивать дистанционного покупателя только личным визитом, если это лишает его практически доступного способа возврата.</small></article>
                 <article className="info-outline-card"><h2>Гарантийные сроки</h2><p>Если гарантийный срок установлен, требования по недостаткам заявляются в течение этого срока. При дистанционной продаже он обычно исчисляется со дня передачи товара покупателю.</p><p>Если гарантийный срок не установлен, требования по недостаткам в общем случае могут предъявляться в разумный срок, но в пределах двух лет со дня передачи товара, если более длительный срок не установлен законом или договором. Для проверки причины недостатка может потребоваться экспертиза.</p></article>
-                <article className="info-outline-card"><h2>Контакты магазина</h2><b>+7 (925) 185-96-12</b><p>binote.ru@yandex.ru</p><p>Москва, Пятницкое шоссе, д. 18, пав. 525, 2-й этаж, линия «Ж».</p><p>Ежедневно, 10:00–19:00</p></article>
+                <article className="info-outline-card"><h2>Контакты магазина</h2><a href="tel:+79251859612">+7 (925) 185-96-12</a><p><a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a></p><p>{PICKUP.address}. {PICKUP.location}.</p><p>{PICKUP.hours}</p></article>
               </aside>
             </div>
             <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
