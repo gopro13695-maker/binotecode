@@ -8,6 +8,9 @@ import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
 import './storefront.css';
+import './figma-public.css';
+import './figma-account.css';
+import './figma-catalog-finish.css';
 import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
 import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
@@ -25,11 +28,32 @@ const homeCategoryAssets: Record<string, string> = {
 };
 
 
-type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
+const archiveHomeOrder = [
+  'материнские платы', 'клавиатуры', 'вентиляторы и кулеры', 'шлейфы',
+  'корпусные детали', 'блоки питания', 'экраны и матрицы', 'аккумуляторы',
+];
+const archiveCategoryRank = (name: string) => {
+  const rank = archiveHomeOrder.indexOf(specKey(name));
+  return rank < 0 ? archiveHomeOrder.length : rank;
+};
+
+type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'register-code' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
 type AccountTab = 'overview' | 'orders' | 'tracking' | 'profile' | 'favorites' | 'addresses' | 'security';
 type IconName = 'search' | 'pin' | 'phone' | 'compare' | 'heart' | 'settings' | 'user' | 'cart' | 'menu' | 'close' | 'external' | 'trash' | 'battery' | 'voltage' | 'filter' | 'sort' | 'sort-alphabet' | 'sort-popular' | 'back' | 'plus' | 'check';
 
 const accountTabs: AccountTab[] = ['overview', 'orders', 'tracking', 'profile', 'favorites', 'addresses', 'security'];
+const accountNav: { id: AccountTab; label: string; heading?: string }[] = [
+  { id: 'overview', label: 'Обзор', heading: 'Личный кабинет' }, { id: 'orders', label: 'Мои заказы' },
+  { id: 'profile', label: 'Личные данные' }, { id: 'favorites', label: 'Избранное' },
+  { id: 'addresses', label: 'Адреса доставки' }, { id: 'security', label: 'Безопасность' },
+];
+const accountOrderFilters = [
+  { id: 'all', label: 'Все', matches: (_order: Order) => true },
+  { id: 'active', label: 'В обработке', matches: (order: Order) => ['pending_payment', 'confirmed', 'processing'].includes(order.status) },
+  { id: 'shipped', label: 'В пути', matches: (order: Order) => order.status === 'shipped' },
+  { id: 'delivered', label: 'Получены', matches: (order: Order) => order.status === 'delivered' },
+];
+const accountEntryPages: Page[] = ['auth', 'login', 'login-email', 'login-code', 'register', 'register-code', 'recover-password'];
 
 function pageFromPath(pathname: string): Page {
   const path = pathname.replace(/\/+$/, '') || '/';
@@ -41,7 +65,7 @@ function pageFromPath(pathname: string): Page {
     '/': 'home', '/catalog': 'catalog', '/products': 'products',
     '/cart': 'cart', '/checkout': 'checkout', '/order-success': 'order-success',
     '/login': 'auth', '/login/password': 'login', '/login/email': 'login-email',
-    '/login/code': 'login-code', '/register': 'register', '/recover-password': 'recover-password',
+    '/login/code': 'login-code', '/register': 'register', '/register/code': 'register-code', '/recover-password': 'recover-password',
     '/favorites': 'favorites', '/compare': 'compare', '/account': 'account',
     '/search': 'search', '/contacts': 'contacts', '/warranty': 'warranty',
     '/privacy': 'privacy', '/404': 'not-found',
@@ -59,7 +83,7 @@ function routeForPage(page: Page, category: string, brand: string, productId: st
   const routes: Partial<Record<Page, string>> = {
     home:'/', cart:'/cart', checkout:'/checkout', 'order-success':'/order-success',
     auth:'/login', login:'/login/password', 'login-email':'/login/email',
-    'login-code':'/login/code', register:'/register', 'recover-password':'/recover-password',
+    'login-code':'/login/code', register:'/register', 'register-code':'/register/code', 'recover-password':'/recover-password',
     favorites:'/favorites', compare:'/compare', search:'/search', contacts:'/contacts',
     warranty:'/warranty', privacy:'/privacy', admin:'/admin', 'admin-preview':'/admin-preview',
     'not-found':'/404',
@@ -205,6 +229,39 @@ function ProductArt({ product, compact = false, decorative = false, showMissingL
   </div>;
 }
 
+function primarySpecRole(label: string) {
+  const key = specKey(label);
+  if (/^(емкость(?: аккумулятора| батареи)?|(?:battery )?capacity)$/.test(key)) return 'capacity';
+  if (/^(напряжение(?: аккумулятора| батареи)?|выходное напряжение|(?:output |battery )?voltage)$/.test(key)) return 'voltage';
+  return undefined;
+}
+
+function TechnicalSpecifications({ product, variant, variants, activeSpecs }: { product: CatalogProduct; variant?: Variant; variants: Variant[]; activeSpecs: ProductSpec[] }) {
+  const modelSpecs = product.specs.slice(1);
+  const primary = [{ label: variant ? 'Артикул варианта' : 'Артикул', value: variant?.sku ?? product.article }];
+  const consumed = new Set<ProductSpec>();
+  for (const role of ['capacity', 'voltage'] as const) {
+    const active = activeSpecs.find(spec => primarySpecRole(spec.label) === role);
+    const model = modelSpecs.find(spec => primarySpecRole(spec.label) === role);
+    const entry = active ?? model;
+    if (!entry) continue;
+    primary.push(!active && variant ? { ...entry, label: entry.label + ' (базовая модель)' } : entry);
+    consumed.add(entry);
+  }
+  const activeKeys = new Set(activeSpecs.map(spec => primarySpecRole(spec.label) ?? specKey(spec.label)));
+  const otherActive = activeSpecs.filter(spec => !consumed.has(spec));
+  const otherModel = modelSpecs.filter(spec => !consumed.has(spec) && !activeKeys.has(primarySpecRole(spec.label) ?? specKey(spec.label)));
+  return <>
+    <SpecRows specs={primary} />
+    {otherActive.length > 0 && <details className="base-product-specs">
+      <summary>Другие характеристики варианта</summary><SpecRows specs={otherActive} />
+    </details>}
+    {otherModel.length > 0 && <details className="base-product-specs">
+      <summary>{variants.length ? 'Другие характеристики базовой модели' : 'Другие характеристики'}</summary><SpecRows specs={otherModel} />
+    </details>}
+  </>;
+}
+
 function SpecRows({ specs }: { specs: ProductSpec[] }) {
   return <div className="spec-list">
     {specs.map(spec => <div key={spec.label}><span>{spec.label}</span><b>{spec.value}</b></div>)}
@@ -212,7 +269,7 @@ function SpecRows({ specs }: { specs: ProductSpec[] }) {
 }
 
 function StatusChip({status}:{status:string}) {
-  const cls=status==='Получен'?'received':'transit';
+  const cls = status === 'Получен' ? 'received' : status === 'Отменён' || status === 'Возврат средств' ? 'closed' : 'transit';
   return <span className={'account-status '+cls}>{status}</span>;
 }
 
@@ -263,7 +320,9 @@ function App() {
   });
   const [notice, setNotice] = useState('');
   const [sort, setSort] = useState<'recent' | 'alphabet' | 'price'>('recent');
+  const [brandSort, setBrandSort] = useState<'count' | 'alphabet'>('count');
   const [showFilters, setShowFilters] = useState(false);
+  const listingResultsRef = useRef<HTMLDivElement>(null);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [draftFilters, setDraftFilters] = useState<{ sort: typeof sort; inStockOnly: boolean }>({ sort: 'recent', inStockOnly: false });
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -301,6 +360,20 @@ function App() {
   const signedIn = Boolean(authToken);
   const [user, setUser] = useState<User | null>(null);
   const [accountTab, setAccountTab] = useState<AccountTab>(initialAccountTab);
+  const [accountOrdersFilter, setAccountOrdersFilter] = useState('all');
+  const [clearFavoritesOpen, setClearFavoritesOpen] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const accountHeading = useRef<HTMLHeadingElement>(null);
+  const freshReceipt = page === 'order-detail' && signedIn && Boolean(activeOrderId) && activeOrderId === createdOrderId && !paymentReturn;
+  const customerScreen = freshReceipt ? 'order-receipt' :
+    accountEntryPages.includes(page) || page === 'account' || page === 'order-detail' ? page + (page === 'account' ? ':' + accountTab : '') : '';
+  const previousCustomerScreen = useRef(customerScreen);
+  useEffect(() => {
+    if (customerScreen !== previousCustomerScreen.current) {
+      previousCustomerScreen.current = customerScreen;
+      if (customerScreen) accountHeading.current?.focus();
+    }
+  }, [customerScreen]);
   const [authLogin, setAuthLogin] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authNext, setAuthNext] = useState<Page | null>(null);
@@ -477,8 +550,6 @@ function App() {
     return productVariants.some(other => other.id !== variant.id && other.name?.trim() === name) ? name + ' · ' + variant.sku : name;
   };
   const activeVariantSpecs = variantSpecifications(selectedVariant);
-  const activeSpecKeys = new Set(activeVariantSpecs.map(spec => specKey(spec.label)));
-  const baseOnlySpecs = (selectedProduct?.specs ?? []).slice(1).filter(spec => !activeSpecKeys.has(specKey(spec.label)));
   const orderDetails = signedIn && orderResult?.order.id === activeOrderId ? orderResult : null;
   const savedDelivery = orderDelivery(orderDetails?.order.delivery_snapshot_json);
   const checkoutAvailable = capabilities?.onlinePaymentAvailable === true && capabilities.pickupAvailable;
@@ -509,7 +580,7 @@ function App() {
       products: category + ' ' + brand + ' — Бинот', product: (selectedProduct?.title || 'Товар') + ' — Бинот',
       cart: 'Корзина — Бинот', checkout: 'Оформление заказа — Бинот', 'order-success': 'Заказ принят — Бинот', 'order-detail': 'Заказ — Бинот',
       auth: 'Вход в аккаунт — Бинот', login: 'Вход в аккаунт — Бинот', 'login-email': 'Вход по электронной почте — Бинот',
-      'login-code': 'Подтверждение входа — Бинот', register: 'Регистрация — Бинот', 'recover-password': 'Восстановление пароля — Бинот',
+      'login-code': 'Подтверждение входа — Бинот', register: 'Регистрация — Бинот', 'register-code': 'Подтверждение регистрации — Бинот', 'recover-password': 'Восстановление пароля — Бинот',
       favorites: 'Избранное — Бинот', compare: 'Сравнение товаров — Бинот', account: 'Личный кабинет — Бинот',
       search: 'Поиск товаров — Бинот', contacts: 'Контакты — Бинот', warranty: 'Возврат и гарантия — Бинот',
       privacy: 'Политика конфиденциальности — Бинот', admin: 'Административная панель — Бинот',
@@ -525,7 +596,7 @@ function App() {
       warranty: 'Информация о возврате товаров и гарантийных условиях.',
       privacy: 'Информация об обработке персональных данных.',
     };
-    const noIndex = ['cart','checkout','order-success','order-detail','auth','login','login-email','login-code','register','recover-password','favorites','compare','account','admin','admin-preview','not-found','search'].includes(page) || (page === 'product' && !selectedProduct);
+    const noIndex = ['cart','checkout','order-success','order-detail','auth','login','login-email','login-code','register','register-code','recover-password','favorites','compare','account','admin','admin-preview','not-found','search'].includes(page) || (page === 'product' && !selectedProduct);
     document.title = pageTitles[page];
     const setMeta = (kind: 'name' | 'property', key: string, value: string) => {
       let element = document.head.querySelector('meta[' + kind + '="' + key + '"]') as HTMLMetaElement | null;
@@ -557,6 +628,7 @@ function App() {
       const nextTab = url.searchParams.get('tab') as AccountTab | null;
       setAccountTab(nextTab && accountTabs.includes(nextTab) ? nextTab : 'overview');
       setActiveOrderId(pathId(url.pathname, '/account/orders/'));
+      setCreatedOrderId('');
       setPaymentReturn(url.searchParams.get('payment') === 'return');
       setPaymentError('');
       setProductRouteId(pathId(url.pathname, '/product/'));
@@ -627,12 +699,18 @@ function App() {
     // These exports depict specific parts. Don't substitute a charger for a connector or a laptop case for accessories.
     const illustrated = !(art === 'power' && /разъем|гнездо|штекер|переходник/.test(label)) && !(art === 'cases' && !label.includes('корпус'));
     return {
-      ...item, artwork: illustrated ? homeCategoryAssets[art] : undefined,
+      ...item, art, artwork: illustrated ? homeCategoryAssets[art] : undefined,
     };
   });
-  const illustratedCategories = homeCategories.filter(item => item.artwork);
+  const illustratedCategories = homeCategories.filter(item => item.artwork).sort((a, b) => archiveCategoryRank(a.name) - archiveCategoryRank(b.name));
+  const referenceCategories = illustratedCategories.slice(0, archiveHomeOrder.length);
+  const fullReferenceShelf = referenceCategories.length === archiveHomeOrder.length && referenceCategories.every((item, index) => archiveCategoryRank(item.name) === index);
   const textCategories = homeCategories.filter(item => !item.artwork);
-  const categoryBrands = useMemo(() => Array.from(new Set(categoryProducts.map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')), [categoryProducts]);
+  const categoryBrands = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of categoryProducts) counts.set(item.brand, (counts.get(item.brand) ?? 0) + 1);
+    return [...counts].sort(([nameA, countA], [nameB, countB]) => (brandSort === 'count' ? countB - countA : 0) || nameA.localeCompare(nameB, 'ru')).map(([name]) => name);
+  }, [categoryProducts, brandSort]);
 
   useEffect(() => {
     if (page !== 'compare') return;
@@ -757,17 +835,19 @@ function App() {
   async function finishSignIn(event: FormEvent) {
     event.preventDefault();
     if (authBusy) return;
+    setAuthError('');
     setAuthBusy(true);
     try {
       signedInAs(await apiRequest('/auth/login', { method: 'POST', body: JSON.stringify({ email: authLogin.trim(), password: authPassword }) }));
       toast('Вы вошли в аккаунт');
-    } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось войти'); }
+    } catch (error) { setAuthError(error instanceof Error ? error.message : 'Не удалось войти'); }
     finally { setAuthBusy(false); }
   }
 
-  async function registerAccount(event: FormEvent) {
+  async function registerAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (authBusy) return;
+    setAuthError('');
     const errors = {
       email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authLogin.trim()) ? undefined : 'Введите корректный адрес электронной почты.',
       password: authPassword.length >= 12 && authPassword.length <= 128 ? undefined : 'Введите от 12 до 128 символов.',
@@ -775,14 +855,18 @@ function App() {
       consent: authConsent ? undefined : 'Необходимо подтвердить согласие на обработку данных.',
     };
     setRegisterErrors(errors);
-    if (Object.values(errors).some(Boolean)) return;
+    const firstInvalid = Object.entries(errors).find(([, message]) => message);
+    if (firstInvalid) {
+      event.currentTarget.querySelector<HTMLElement>('#register-' + firstInvalid[0])?.focus();
+      return;
+    }
     setAuthBusy(true);
     try {
       signedInAs(await apiRequest('/auth/register', { method: 'POST', body: JSON.stringify({ email: authLogin.trim(), password: authPassword, fullName: authName.trim() }) }));
       toast('Аккаунт создан');
     } catch (error) {
       if (error instanceof ApiError && error.fields) setRegisterErrors({ email: error.fields.email, password: error.fields.password, name: error.fields.fullName });
-      toast(error instanceof Error ? error.message : 'Не удалось зарегистрироваться');
+      setAuthError(error instanceof Error ? error.message : 'Не удалось зарегистрироваться');
     } finally { setAuthBusy(false); }
   }
 
@@ -887,6 +971,7 @@ function App() {
     setUser(null);
     setAccountOrders(null);
     setOrderResult(null);
+    setCreatedOrderId('');
     setServerCart(null);
     setCartError('');
     setCheckoutData({ phone: '', comment: '' });
@@ -902,6 +987,8 @@ function App() {
   }
 
   function goToAccount(tab: AccountTab) {
+    setClearFavoritesOpen(false);
+    if (tab !== 'orders' && tab !== 'tracking') setAccountOrdersFilter('all');
     setAccountTab(tab);
     setPage('account');
   }
@@ -916,29 +1003,138 @@ function App() {
     setPage('order-detail');
   }
 
+  function renderOrderPayment(receipt = false) {
+    if (!awaitingPayment) return null;
+    return <div className={'order-payment-state' + (receipt ? ' receipt-payment' : '')}>
+      {paymentReturn && <><p>Ждём подтверждения платежа. Не оплачивайте заказ повторно, пока не обновится статус.</p>
+        <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</StoreButton></>}
+      {paymentError && <p role="alert">{paymentError}</p>}
+      {paymentUnavailable || capabilities?.onlinePaymentAvailable === false
+        ? <p><b>Онлайн-оплата временно недоступна.</b> Если нужна помощь с заказом, откройте контакты магазина.</p>
+        : capabilityError ? <><p role="alert">{capabilityError}</p><StoreButton onClick={() => setCapabilityRetry(value => value + 1)}>Проверить оплату</StoreButton></>
+        : !capabilities ? <p role="status">Проверяем доступность оплаты…</p>
+        : !paymentReturn && <>{!receipt && <p>Заказ ещё не оплачен. После подтверждения платежа статус обновится.</p>}
+          <StoreButton tone="primary" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Открываем оплату…' : 'Оплатить через ЮKassa'}</StoreButton></>}
+    </div>;
+  }
+
+  function openAuth(next: Page) {
+    setAuthError('');
+    setAuthPassword('');
+    setPage(next);
+  }
+
+  function renderAuthRegister() {
+    return <div className="account-auth-footer"><span>Нет аккаунта?</span><StoreButton type="button" className="binote-auth-neutral" onClick={() => openAuth('register')}>Зарегистрироваться</StoreButton></div>;
+  }
+
+  function renderAccountRail(activeTab: AccountTab) {
+    return <aside className="account-sidebar">
+      <div className="account-user-card"><div className="account-avatar" aria-hidden="true" /><div><b>{user?.fullName || 'Ваш аккаунт'}</b><small>{user?.email}</small></div></div>
+      <nav className="binote-account-nav" aria-label="Разделы личного кабинета">
+        {accountNav.map(tab => {
+          const active = activeTab === tab.id || (activeTab === 'tracking' && tab.id === 'orders');
+          return <StoreButton key={tab.id} className="account-tab" aria-current={active ? 'page' : undefined} data-selected={active || undefined} onClick={() => goToAccount(tab.id)}>{tab.label}</StoreButton>;
+        })}
+      </nav>
+      <StoreButton className="account-logout" tone="quiet" aria-label="Выйти из аккаунта" onClick={() => void logout()}>Выйти из аккаунта</StoreButton>
+    </aside>;
+  }
+
   function renderOrders(limit?: number) {
-    if (accountOrdersError) return <div className="shop-state" role="alert"><p>{accountOrdersError}</p><button onClick={() => setAccountOrdersRetry(value => value + 1)}>Повторить</button></div>;
+    if (accountOrdersError) return <StoreState title="Не удалось загрузить заказы" message={accountOrdersError} action="Повторить" onAction={() => setAccountOrdersRetry(value => value + 1)} error />;
     if (!accountOrders) return <p role="status">Загружаем заказы…</p>;
     if (!accountOrders.length) return <p className="account-empty">У вас пока нет заказов.</p>;
-    return (limit ? accountOrders.slice(0, limit) : accountOrders).map(order =>
-      <article className="account-order-card customer-order-card" key={order.id}>
-        <div className="customer-order-reference">
-          <b id={'customer-order-number-' + order.id}>Заказ № {order.order_number}</b>
-          <time dateTime={new Date(order.created_at).toISOString()}>{formatDate(order.created_at)}</time>
-        </div>
-        <strong className="customer-order-price">{formatPrice(order.total_kopecks / 100)}</strong>
-        <StatusChip status={orderStatus(order.status)} />
-        <StoreButton tone="quiet" aria-describedby={'customer-order-number-' + order.id} onClick={() => openOrder(order.id)}>Подробнее →</StoreButton>
-      </article>
-    );
+    if (limit) return <div className="binote-order-table" role="table" aria-label="Последние заказы">
+      <div className="binote-order-table-head" role="row"><span role="columnheader">Заказ и номер</span><span role="columnheader">Дата</span><span role="columnheader">Статус</span><span role="columnheader">Сумма</span></div>
+      {accountOrders.slice(0, limit).map(order => <div className="binote-order-table-row" role="row" key={order.id}>
+        <span role="cell"><button className="binote-order-number" onClick={() => openOrder(order.id)}>Заказ № {order.order_number}</button></span>
+        <span role="cell"><time dateTime={new Date(order.created_at).toISOString()}>{formatDate(order.created_at)}</time></span>
+        <span role="cell"><StatusChip status={orderStatus(order.status)} /></span>
+        <strong role="cell">{formatPrice(order.total_kopecks / 100)}</strong>
+      </div>)}
+    </div>;
+    const matches = accountOrderFilters.find(filter => filter.id === accountOrdersFilter)?.matches ?? accountOrderFilters[0].matches;
+    const visibleOrders = accountOrders.filter(matches);
+    return <>
+      <div className="binote-order-filters" role="group" aria-label="Фильтр заказов">{accountOrderFilters.map(filter =>
+        <StoreButton key={filter.id} aria-pressed={accountOrdersFilter === filter.id} onClick={() => setAccountOrdersFilter(filter.id)}>{filter.label}<span className="binote-filter-count">{accountOrders.filter(filter.matches).length}</span></StoreButton>)}</div>
+      {!visibleOrders.length && <p className="account-empty" role="status">Нет заказов с этим статусом.</p>}
+      <div className="binote-order-list">{visibleOrders.map(order =>
+        <article className="account-order-card customer-order-card" key={order.id}>
+          <div className="customer-order-reference"><b id={'customer-order-number-' + order.id}>Заказ № {order.order_number}</b>
+            <time dateTime={new Date(order.created_at).toISOString()}>{formatDate(order.created_at)}</time>
+          </div>
+          <StatusChip status={orderStatus(order.status)} />
+          <strong className="customer-order-price">{formatPrice(order.total_kopecks / 100)}</strong>
+          <StoreButton tone="quiet" aria-describedby={'customer-order-number-' + order.id} onClick={() => openOrder(order.id)}>{order.status === 'shipped' ? 'Отследить заказ →' : 'Подробнее →'}</StoreButton>
+        </article>)}</div>
+    </>;
+  }
+
+  function renderAccountFavorite(item: CatalogProduct) {
+    const selectOptions = item.priceFrom || item.variantSkus.length > 0;
+    const soldOut = item.availableQuantity <= 0;
+    const quantity = serverCartLines.find(line => line.product_id === item.id && !line.variant_id)?.quantity ?? 0;
+    return <article className="binote-saved-card" key={item.id}>
+      <button className="binote-saved-product" id={'account-favorite-' + item.id} onClick={() => chooseProduct(item.id)}>
+        <span className="binote-saved-image"><ProductArt product={item} compact decorative /></span>
+        <span className="binote-saved-description"><small>{item.category}</small><b>{item.title}</b><strong>{item.priceFrom ? 'от ' : ''}{formatPrice(item.price)}</strong><small>Артикул: {item.article}</small>
+          <small>{soldOut ? 'Нет в наличии' : 'В наличии: ' + item.availableQuantity + ' шт.'}</small></span>
+      </button>
+      <div className="binote-saved-actions" role="group" aria-label={'Действия с товаром: ' + item.title}>
+        <StoreButton tone="primary" className="binote-account-blue" disabled={!selectOptions && (soldOut || quantity >= Math.min(99, item.availableQuantity) || cartBusy || cartLoading || Boolean(cartError))} onClick={async () => {
+          if (selectOptions) { chooseProduct(item.id); return; }
+          if (await changeCart('/cart/items', 'POST', { productId: item.id, quantity: 1 })) toast('Товар добавлен в корзину');
+        }}>{selectOptions ? 'Выбрать' : soldOut ? 'Нет в наличии' : quantity >= Math.min(99, item.availableQuantity) ? 'Уже в корзине' : cartError ? 'Корзина недоступна' : 'В корзину'}</StoreButton>
+        <StoreButton tone="danger" onClick={() => {
+          const index = favoriteProducts.findIndex(product => product.id === item.id);
+          const neighbor = favoriteProducts[index + 1] ?? favoriteProducts[index - 1];
+          toggleFavorite(item.id);
+          requestAnimationFrame(() => (neighbor ? document.getElementById('account-favorite-' + neighbor.id) : accountHeading.current)?.focus());
+        }}>Убрать</StoreButton>
+      </div>
+    </article>;
   }
 
   function renderHomeCategory(item: (typeof homeCategories)[number], index: number) {
-    return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic')} key={item.id} aria-label={item.name} onClick={() => openCategory(item.name)}>
+    return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic')} key={item.id} data-artwork={item.artwork ? item.art : undefined} aria-label={item.name} onClick={() => openCategory(item.name)}>
       <span className="category-title">{item.name}</span>
       <CategoryArtwork key={item.artwork || 'fallback'} src={item.artwork} eager={index < 8} label={item.name} />
       {!item.artwork && <i className="store-chevron" aria-hidden="true" />}
     </button>;
+  }
+
+  function figmaCatalogButton(close = false) {
+    return <StoreButton className="figma-action-primary" tone="primary" icon={close ? 'close' : 'menu'} onClick={() => setPage(close ? 'home' : 'catalog')}>
+      {close ? 'Закрыть каталог' : 'Открыть каталог'}
+    </StoreButton>;
+  }
+
+  function figmaCartButton() {
+    return <StoreButton className="figma-action-dark" tone="primary" icon="cart" badge={cartBadge} aria-label={cartLabel} onClick={() => setPage('cart')}>Корзина</StoreButton>;
+  }
+
+  function figmaBrowseActions(className = '') {
+    return <nav className={'figma-actions ' + className} aria-label="Быстрые действия">{figmaCatalogButton()}{figmaCartButton()}</nav>;
+  }
+
+  function productPurchaseControl(wide = false) {
+    if (!selectedProduct) return null;
+    return <StoreButton className={'purchase-button' + (wide ? ' figma-action-dark' : '')} tone="primary" icon="cart"
+      aria-label={cartBusy ? 'Добавляем…' : signedIn ? 'Добавить в корзину' : 'Войти, чтобы добавить в корзину'}
+      disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1}
+      onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : signedIn ? (wide ? 'Добавить в корзину' : 'В корзину') : 'Войти, чтобы добавить'}</StoreButton>;
+  }
+
+  function productUtilityControls() {
+    if (!selectedProduct) return null;
+    const id = selectedProduct.id;
+    return <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
+      <StoreButton tone="quiet" icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(id)} onClick={() => toggleCompare(id)} />
+      <StoreButton tone="quiet" icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(id)} onClick={() => toggleFavorite(id)} />
+      {selectedUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + selectedUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {selectedUnits} шт.</StoreButton>}
+    </div>;
   }
 
   function renderProductCard(item: CatalogProduct, surface: 'catalog' | 'search' | 'saved' = 'catalog') {
@@ -959,7 +1155,7 @@ function App() {
             <strong className="listing-price">{formatPrice(variant.price_kopecks / 100)}</strong>
             <span className="listing-stock" data-in-stock={variant.available_quantity > 0}>{variant.available_quantity > 0 ? 'В наличии: ' + variant.available_quantity + ' шт.' : 'Нет в наличии'}</span>
           </span> : exact ? <span className="listing-variant-status">{matchingDetails ? 'Цена и наличие в карточке товара' : 'Проверяем цену и наличие…'}</span> : <span className="listing-offer">
-            <strong className="listing-price">{item.priceFrom ? 'от ' : ''}{formatPrice(item.price)}</strong>
+            <strong className="listing-price">{item.priceFrom && <span className="listing-price-prefix">от </span>}{formatPrice(item.price)}</strong>
             <span className="listing-stock" data-in-stock={item.availableQuantity > 0}>{item.availableQuantity > 0 ? 'В наличии' : 'Нет в наличии'}</span>
           </span>}
         </span>
@@ -973,26 +1169,32 @@ function App() {
 
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
-    <h1>Страница не найдена</h1>
-    <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="cart" />Вернуться на главную</button>
+    <h1>Страница не<br />найдена</h1>
+    <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="external" />Вернуться на главную</button>
   </main>;
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode accessToken={authToken} />;
   if (page === 'admin') return <AdminPanel onExit={() => authToken ? setPage('home') : requireSignIn('admin')} accessToken={authToken} />;
 
-  const accountEntryPage = ['auth', 'login', 'login-email', 'login-code', 'register', 'recover-password'].includes(page);
+  const accountEntryPage = accountEntryPages.includes(page);
+  const firstName = user?.fullName.trim().split(/\s+/)[0];
+  const headerAccountLabel = signedIn ? (firstName && firstName.length <= 6 ? firstName : 'Аккаунт') : 'Войти';
 
   return (
     <div className="app-shell storefront">
-      {!accountEntryPage && <><a className="store-skip-link" href="#store-main">К содержанию</a><header className="site-header store-header">
+      {!accountEntryPage && !freshReceipt && <><a className="store-skip-link" href="#store-main">К содержанию</a><header className="site-header store-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
-          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Название, модель или артикул" aria-label="Поиск товаров" />
+          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск" aria-label="Поиск товаров" />
           <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /></button>
         </form>
         <div className="store-header-tools">
+          <span className="figma-header-city" aria-label="Город самовывоза: Москва"><Icon name="pin" />Москва</span>
+          <StoreButton className="figma-header-tool" icon="phone" tone="quiet" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')} />
+          <StoreButton className="figma-header-tool" icon="compare" tone="quiet" aria-label="Сравнение" title="Сравнение" data-selected={compare.length > 0 || undefined} onClick={() => setPage('compare')} />
+          <StoreButton className="figma-header-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
           <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={cartBadge} aria-label={cartLabel} title="Корзина" onClick={() => setPage('cart')}>Корзина</StoreButton>
-          <StoreButton className="store-account-button" icon="user" tone="quiet" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
-          <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
+          <StoreButton className="store-menu-button" icon="menu" tone="quiet" badge={cartBadge} aria-label="Открыть меню" aria-description={totalUnits ? cartLabel : undefined} title="Разделы сайта" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
+          <StoreButton className="store-account-button" icon="user" tone="quiet" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{headerAccountLabel}</StoreButton>
         </div>
       </header></>}
       {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
@@ -1007,13 +1209,17 @@ function App() {
             {catalogLoading && !homeCategories.length && <StoreState pending title="Загружаем категории…" />}
             {catalogError && !homeCategories.length && <StoreState title="Не удалось загрузить категории" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />}
             {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" />}
-            {illustratedCategories.length > 0 && <div className="category-grid" role="group" aria-label="Категории товаров">{illustratedCategories.map(renderHomeCategory)}</div>}
+            <div className="figma-home-shelf" data-complete={fullReferenceShelf || undefined}>
+              {referenceCategories.length > 0 && <div className="category-grid" role="group" aria-label="Категории товаров">{referenceCategories.map(renderHomeCategory)}</div>}
+              {figmaBrowseActions('figma-home-actions')}
+            </div>
+            {illustratedCategories.length > referenceCategories.length && <div className="category-grid figma-more-illustrated" role="group" aria-label="Дополнительные категории">{illustratedCategories.slice(referenceCategories.length).map((item, index) => renderHomeCategory(item, index + referenceCategories.length))}</div>}
             {textCategories.length > 0 && <div className="category-more" role="group" aria-label="Другие категории">{textCategories.map(renderHomeCategory)}</div>}
           </section>
         )}
 
         {page === 'catalog' && (
-          <section className="catalog-screen shop-width">
+          <section className="catalog-screen shop-width figma-frame">
             <div className="store-page-heading"><h1>Каталог</h1></div>
             <div className="catalog-columns">
               <div className="catalog-choices">
@@ -1036,41 +1242,61 @@ function App() {
                   : !categoryProducts.length ? <StoreState title="В этой категории пока нет товаров" message="Выберите другую категорию или воспользуйтесь поиском." />
                   : <div className="brand-list">
                     {categoryBrands.length > 1 && <StoreButton onClick={() => openProducts('')}>Все бренды</StoreButton>}
-                    {categoryBrands.map(item => <StoreButton key={item} onClick={() => openProducts(item)}>{item}</StoreButton>)}
+                    {categoryBrands.map(item => <StoreButton key={item} aria-label={item} onClick={() => openProducts(item)}><span className="figma-brand-prefix" aria-hidden="true">{selectedCategory ? selectedCategory.name + ' ' : ''}</span>{item}</StoreButton>)}
                   </div>}
               </section>
+            </div>
+            <div className="figma-actions figma-catalog-actions">
+              {figmaCatalogButton(true)}
+              <div className="figma-catalog-sort" role="group" aria-label="Сортировка брендов">
+                <span>Сортировка</span>
+                <StoreButton tone="quiet" icon="sort-alphabet" aria-pressed={brandSort === 'alphabet'} onClick={() => setBrandSort('alphabet')}>По алфавиту</StoreButton>
+                <StoreButton tone="quiet" icon="sort-popular" aria-pressed={brandSort === 'count'} onClick={() => setBrandSort('count')}>По числу товаров</StoreButton>
+              </div>
             </div>
           </section>
         )}
 
         {page === 'products' && (
-          <section className="products-screen shop-width">
+          <section className="products-screen shop-width figma-frame figma-listing-frame">
             <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
             <div className="store-page-heading listing-heading">
               <h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>
-              <div className="listing-toolbar">
-                <p>{!catalogLoading && !catalogError ? 'Товаров: ' + visibleProducts.length : ''}</p>
-                <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => { if (!showFilters) setDraftFilters({ inStockOnly, sort }); setShowFilters(!showFilters); }}>Фильтры</StoreButton>
-              </div>
             </div>
-            <div id="listing-filters" className="listing-filters" hidden={!showFilters}>
+            <div className="listing-toolbar">
+              <p>{!catalogLoading && !catalogError ? 'Товаров: ' + visibleProducts.length : ''}</p>
+              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => {
+                if (!showFilters) {
+                  setDraftFilters({ inStockOnly, sort });
+                  requestAnimationFrame(() => document.querySelector<HTMLSelectElement>('#listing-filters select')?.focus());
+                }
+                setShowFilters(!showFilters);
+              }}>Фильтры</StoreButton>
+              {visibleProducts.length > 10 && <span className="listing-scroll-note">Прокрутите список, чтобы увидеть все {visibleProducts.length} товаров</span>}
+            </div>
+            <div id="listing-filters" className="listing-filters" hidden={!showFilters} onKeyDown={event => {
+              if (event.key === 'Escape') { setShowFilters(false); document.getElementById('listing-filter-toggle')?.focus(); }
+            }}>
               <label className="store-field">Сортировка<select value={draftFilters.sort} onChange={event => setDraftFilters(current => ({ ...current, sort: event.target.value as typeof sort }))}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
               <label className="listing-stock-filter"><input type="checkbox" checked={draftFilters.inStockOnly} onChange={event => setDraftFilters(current => ({ ...current, inStockOnly: event.target.checked }))} />Только в наличии</label>
-              <StoreButton tone="primary" onClick={() => { setSort(draftFilters.sort); setInStockOnly(draftFilters.inStockOnly); setShowFilters(false); document.getElementById('listing-filter-toggle')?.focus(); }}>Применить</StoreButton>
+              <StoreButton tone="primary" onClick={() => { setSort(draftFilters.sort); setInStockOnly(draftFilters.inStockOnly); setShowFilters(false); listingResultsRef.current?.scrollTo({ top: 0 }); document.getElementById('listing-filter-toggle')?.focus(); }}>Применить</StoreButton>
             </div>
-            {catalogLoading ? <StoreState pending title="Загружаем товары…" />
-              : catalogError ? <StoreState title="Не удалось загрузить товары" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
-              : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item))}</div>
-              : <StoreState title="Товары не найдены" message="Измените фильтры или выберите другую категорию."
-                  action={inStockOnly ? 'Сбросить фильтры' : 'Открыть каталог'}
-                  onAction={inStockOnly ? () => { setInStockOnly(false); setSort('recent'); } : () => setPage('catalog')} />}
+            <div ref={listingResultsRef} className="listing-results" aria-label="Товары каталога" role="region" tabIndex={visibleProducts.length > 10 ? 0 : undefined}>
+              {catalogLoading ? <StoreState pending title="Загружаем товары…" />
+                : catalogError ? <StoreState title="Не удалось загрузить товары" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+                : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item))}</div>
+                : <StoreState title="Товары не найдены" message="Измените фильтры или выберите другую категорию."
+                    action={inStockOnly ? 'Сбросить фильтры' : 'Открыть каталог'}
+                    onAction={inStockOnly ? () => { setInStockOnly(false); setSort('recent'); } : () => setPage('catalog')} />}
+            </div>
 
+            {figmaBrowseActions()}
           </section>
         )}
 
         {page === 'product' && (selectedProduct ? (
-          <section className="detail-screen shop-width">
-            <nav className="detail-navigation" aria-label="Навигация по товарам">
+          <section className="detail-screen shop-width figma-detail-frame">
+            <nav className="detail-navigation figma-compact-only" aria-label="Навигация по товарам">
               <StoreButton tone="quiet" icon="back" onClick={() => openCategory(selectedProduct.category)}>Каталог</StoreButton>
               <StoreButton tone="quiet" aria-label={'Товары бренда ' + selectedProduct.brand} onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}>{selectedProduct.brand}</StoreButton>
             </nav>
@@ -1101,22 +1327,20 @@ function App() {
                 </div>
                 <div className="detail-bottom">
                   <div className="detail-actions">
-                    <StoreButton className="purchase-button" tone="primary" icon="cart" aria-label={cartBusy ? 'Добавляем…' : signedIn ? 'Добавить в корзину' : 'Войти, чтобы добавить в корзину'} disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : signedIn ? 'В корзину' : 'Войти, чтобы добавить'}</StoreButton>
-                    <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
-                      <StoreButton tone="quiet" icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
-                      <StoreButton tone="quiet" icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
-                      {selectedUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + selectedUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {selectedUnits} шт.</StoreButton>}
-                    </div>
+                    {productPurchaseControl()}
+                    {productUtilityControls()}
                   </div>
                 </div>
               </div>
-              {!productVariants.length ? <SpecRows specs={selectedProduct.specs} /> : <>
-                <SpecRows specs={[{ label: selectedVariant ? 'Артикул варианта' : 'Артикул', value: selectedVariant?.sku ?? selectedProduct.article }, ...activeVariantSpecs]} />
-                {baseOnlySpecs.length > 0 && <details className="base-product-specs" open={!selectedVariant}>
-                  <summary>Характеристики базовой модели</summary>
-                  <SpecRows specs={baseOnlySpecs} />
-                </details>}
-              </>}
+              <TechnicalSpecifications product={selectedProduct} variant={selectedVariant} variants={productVariants} activeSpecs={activeVariantSpecs} />
+            </div>
+            <div className="figma-actions figma-detail-footer" aria-label="Навигация и покупка">
+              {figmaCatalogButton()}
+              <div className="figma-detail-purchase">
+                <StoreButton className="figma-brand-link" icon="external" aria-label={'Товары бренда ' + selectedProduct.brand} onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}>Перейти к бренду {selectedProduct.brand}</StoreButton>
+                {productUtilityControls()}
+                {productPurchaseControl(true)}
+              </div>
             </div>
           </section>
         ) : (
@@ -1130,18 +1354,19 @@ function App() {
           cartLoading || cartError ? (
             <section className="simple-screen"><div className="simple-card shop-state"><h1>Корзина</h1>{cartError ? <><p role="alert">{cartError}</p><button onClick={() => setCartRetry(value => value + 1)}>Повторить</button></> : <p role="status">Загружаем корзину…</p>}</div></section>
           ) : !totalUnits ? (
-            <section className="store-empty shop-width">
+            <section className="store-empty shop-width figma-empty-frame figma-cart-empty">
               <div><p className="store-kicker">Корзина</p><h1>{signedIn ? 'Корзина пуста' : 'Войдите, чтобы открыть корзину'}</h1>
                 <p>{signedIn ? 'Добавьте нужные комплектующие из каталога.' : 'В аккаунте сохраняются выбранные товары и заказы.'}</p>
-                <div className="customer-action-group">
+                <div className="customer-action-group figma-compact-only">
                   {!signedIn && <StoreButton tone="primary" onClick={() => requireSignIn('cart')}>Войти</StoreButton>}
                   <StoreButton icon="menu" tone={signedIn ? 'primary' : 'secondary'} onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
                 </div>
               </div>
               <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций.png" alt="" />
+              <div className="figma-actions">{!signedIn && <StoreButton tone="primary" className="figma-action-dark" icon="user" onClick={() => requireSignIn('cart')}>Войти</StoreButton>}{figmaCatalogButton()}</div>
             </section>
           ) : (
-            <section className="cart-screen shop-width">
+            <section className="cart-screen shop-width figma-cart-frame">
               <h1>Корзина</h1>
               <div className="cart-layout">
                 <div className="cart-items-section"><div className="cart-products">
@@ -1168,16 +1393,22 @@ function App() {
                   })}
                 </div>
                 <div className="cart-bottom">
-                  <StoreButton tone="quiet" icon="back" aria-label="Открыть каталог" onClick={() => setPage('catalog')}>Каталог</StoreButton>
-                  <StoreButton tone="danger" icon="trash" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}>Очистить корзину</StoreButton>
+                  <StoreButton className="figma-compact-only" tone="quiet" icon="back" aria-label="Открыть каталог" onClick={() => setPage('catalog')}>Каталог</StoreButton>
+                  <div className="figma-actions figma-cart-catalog">{figmaCatalogButton()}</div>
+                  <StoreButton className="figma-cart-clear" tone="danger" icon="trash" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}>Очистить корзину</StoreButton>
                 </div></div>
                 <aside className="cart-summary">
-                  <div className="summary-head"><h2>Итог</h2><span>{totalUnits} шт.</span></div>
-                  <div className="summary-total"><span>Товары</span><b>{formatPrice(cartTotal)}</b></div>
+                  <div className="summary-head"><h2>Ваша корзина</h2><span>{totalUnits} шт.</span></div>
+                  <dl className="figma-only figma-cart-amounts">
+                    <div><dt>Товары ({totalUnits})</dt><dd>{formatPrice(cartTotal)}</dd></div>
+                    <div><dt>Самовывоз</dt><dd>{capabilities?.pickupAvailable ? 'Бесплатно' : capabilities?.pickupAvailable === false ? 'Недоступен' : capabilityError ? 'Не удалось проверить' : 'Проверяем…'}</dd></div>
+                  </dl>
+                  <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
+                  <h3 className="figma-only">Способ получения</h3>
                   <PickupDetails />
                   {capabilities && !checkoutAvailable && <p>{capabilities.pickupAvailable ? 'Онлайн-оплата временно недоступна. Товары останутся в корзине.' : 'Самовывоз временно недоступен.'}</p>}
                   <div className="checkout-actions">
-                    <StoreButton tone={capabilities && !checkoutAvailable ? 'secondary' : 'primary'}
+                    <StoreButton className={capabilities && !checkoutAvailable ? undefined : 'figma-action-dark'} tone={capabilities && !checkoutAvailable ? 'secondary' : 'primary'}
                       disabled={cartBusy || serverCartLines.some(line => line.quantity > line.available_quantity)} onClick={() => { setCheckoutError(''); setPriceReview(null); setPage('checkout'); }}>
                       {capabilities && !checkoutAvailable ? 'Условия оформления' : 'Оформить заказ'}
                     </StoreButton>
@@ -1189,7 +1420,7 @@ function App() {
         )}
 
         {page === 'checkout' && (
-          <section className="checkout-screen shop-width">
+          <section className="checkout-screen shop-width figma-checkout-frame">
             <h1>Оформление заказа</h1>
             {!signedIn ? <StoreState title="Войдите, чтобы оформить заказ" action="Войти" onAction={() => requireSignIn('checkout')} />
             : cartLoading ? <StoreState pending title="Загружаем корзину…" />
@@ -1208,7 +1439,10 @@ function App() {
                     <section className="checkout-pickup"><h2>Способ получения</h2><PickupDetails /></section>
                     {checkoutAvailable && <>
                       <h2>Контактные данные</h2>
-                      {user && <div className="checkout-identity"><strong>Получатель</strong><span>{user.fullName}</span><span>{user.email}</span></div>}
+                      {user && <dl className="checkout-identity" aria-label="Получатель заказа">
+                        <div><dt>ФИО</dt><dd>{user.fullName}</dd></div>
+                        <div><dt>Электронная почта</dt><dd>{user.email}</dd></div>
+                      </dl>}
                       <label>Телефон
                         <input ref={phoneInput} required maxLength={32} type="tel" autoComplete="tel" placeholder="+7 (999) 123-45-67"
                           aria-invalid={Boolean(phoneError)} aria-describedby={'checkout-phone-hint' + (phoneError ? ' checkout-phone-error' : '')}
@@ -1222,6 +1456,7 @@ function App() {
                     </>}
                   </div>
                   <aside className="checkout-summary">
+                    {checkoutAvailable && <div className="figma-only figma-payment-context"><h2>Способ оплаты</h2><p>Онлайн через ЮKassa после создания заказа</p></div>}
                     <h2>Ваш заказ</h2>
                     <div className="checkout-products">
                       {(verifiedQuote?.items ?? serverCartLines).map(line => {
@@ -1255,7 +1490,7 @@ function App() {
                       {checkoutUncertain && <StoreButton tone="quiet" onClick={() => goToAccount('orders')}>Проверить мои заказы</StoreButton>}</div>}
                     <div className={'checkout-buttons' + (activePriceReview ? ' checkout-reconfirm-actions' : '')}>
                       <StoreButton onClick={goBackToCart} disabled={checkoutBusy}>В корзину</StoreButton>
-                      <StoreButton tone="primary" type="submit" disabled={!verifiedQuote || verifiedQuote.totalKopecks <= 0 || checkoutBusy || cartBusy}>
+                      <StoreButton className="figma-action-dark" tone="primary" type="submit" disabled={!verifiedQuote || verifiedQuote.totalKopecks <= 0 || checkoutBusy || cartBusy}>
                         {checkoutBusy ? 'Оформляем…' : checkoutUncertain ? 'Повторить оформление' : activePriceReview ? 'Подтвердить цену' : 'Создать заказ'}
                       </StoreButton>
                     </div>
@@ -1270,112 +1505,169 @@ function App() {
           <section className="simple-screen"><div className="simple-card shop-state"><h1>Ваши заказы</h1><p>Проверить статус и оплату можно в личном кабинете.</p><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton></div></section>
         )}
 
-        {page === 'order-detail' && (
-          <section className="order-detail-screen">
-            <div className="order-detail-heading">
-              <div><p className="store-kicker">Личный кабинет</p><h1>{createdOrderId === activeOrderId && createdOrderId ? 'Заказ создан' : 'Заказ'}</h1>
-                {orderDetails && <p className="order-reference">№ {orderDetails.order.order_number}</p>}</div>
-              <StoreButton tone="quiet" onClick={() => goToAccount('orders')}>Мои заказы</StoreButton>
+        {freshReceipt && (
+          <section className="order-receipt" aria-labelledby="order-receipt-title">
+            <div className="order-receipt-copy">
+              <h1 id="order-receipt-title" ref={accountHeading} tabIndex={-1}>Заказ создан</h1>
+              {orderError ? <div className="receipt-retry"><p role="alert">{orderError}</p><StoreButton onClick={() => setOrderRetry(value => value + 1)}>Повторить</StoreButton></div>
+              : orderDetails ? <>
+                <p className="receipt-reference">Заказ № <b>{orderDetails.order.order_number}</b></p>
+                <dl className="order-detail-status receipt-status">
+                  <div><dt>Оплата</dt><dd>{awaitingPayment || (orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending') ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</dd></div>
+                  <div><dt>Итого</dt><dd>{formatPrice(orderDetails.order.total_kopecks / 100)}</dd></div>
+                </dl>
+              </> : <p role="status">Загружаем данные заказа…</p>}
             </div>
+            <div className="order-receipt-symbol" aria-hidden="true"><Icon name="check" /></div>
+            <div className="order-receipt-actions" aria-label="Действия с заказом">
+              {renderOrderPayment(true)}
+              <div className="order-receipt-next">
+                <StoreButton className="receipt-details-button" onClick={() => setCreatedOrderId('')}>Где мой заказ?</StoreButton>
+                <StoreButton className="receipt-done" tone="primary" onClick={() => { setCreatedOrderId(''); setPage('home'); }}>Готово</StoreButton>
+                {awaitingPayment && (paymentUnavailable || capabilities?.onlinePaymentAvailable === false) && <StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина</StoreButton>}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {page === 'order-detail' && !freshReceipt && (
+          <section className="account-screen binote-account-screen binote-order-screen" data-awaiting-payment={awaitingPayment || undefined}>
+            <h1 ref={accountHeading} tabIndex={-1}>Отслеживание заказа</h1>
+            <div className={'account-layout' + (!signedIn ? ' is-signed-out' : '')}>
+              {signedIn && renderAccountRail('tracking')}
+              <div className="account-main">
             {!signedIn ? <div className="order-detail-state"><p>Войдите, чтобы посмотреть заказ.</p><StoreButton tone="primary" onClick={() => requireSignIn('order-detail')}>Войти</StoreButton></div>
             : !activeOrderId || orderError ? <div className="order-detail-state"><p role="alert">{orderError || 'Заказ не найден'}</p>{activeOrderId && <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Повторить</StoreButton>}</div>
             : !orderDetails ? <p className="order-detail-state" role="status">Загружаем данные заказа…</p>
             : <>
-              <dl className="order-detail-status">
-                <div><dt>Статус заказа</dt><dd>{orderDetails.order.status === 'pending_payment' ? 'Создан' : orderStatus(orderDetails.order.status)}</dd></div>
-                <div><dt>Оплата</dt><dd>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</dd></div>
-              </dl>
+              <div className="account-welcome tracking-banner"><b>Заказ № {orderDetails.order.order_number}</b>
+                <span>от {formatDate(orderDetails.order.created_at)} · {formatPrice(orderDetails.order.total_kopecks / 100)}</span>
+                <StatusChip status={orderDetails.order.status === 'pending_payment' ? 'Создан' : orderStatus(orderDetails.order.status)} />
+              </div>
+              <section className="binote-order-tracking">
+                <h2>{savedDelivery?.method === 'courier' ? 'Статус доставки' : 'Статус заказа'}</h2>
+                <dl className="order-detail-status"><div><dt>Оплата:</dt><dd>{orderDetails.order.status === 'cancelled' && orderDetails.order.payment_status === 'pending' ? 'Не оплачен' : paymentStatus(orderDetails.order.payment_status)}</dd></div></dl>
+                {orderDetails.history.length ? <ol className="binote-tracking-events" aria-label="История заказа">{orderDetails.history.map((event, index) =>
+                  <li key={index}><div><b>{event.new_status === 'pending_payment' ? 'Заказ оформлен' : orderStatus(event.new_status)}</b>{event.comment && <small>{event.comment}</small>}</div><time dateTime={new Date(event.created_at).toISOString()}>{formatDate(event.created_at)}</time></li>)}</ol>
+                  : <p>История статусов пока отсутствует.</p>}
+              </section>
               <div className={'order-detail-content' + (awaitingPayment ? ' order-payment-first' : '')}>
                 <div className="order-detail-items">
                   <h2>Состав заказа</h2>
                   {orderDetails.items.map(item => <article className="order-detail-item" key={item.id}><div><b>{item.name_snapshot}</b><small>Артикул: {item.sku_snapshot} · {item.quantity} шт.</small></div><strong>{formatPrice(item.line_total_kopecks / 100)}</strong></article>)}
+                  <div className="binote-order-subtotal"><b>Итого</b><strong>{formatPrice(orderDetails.order.total_kopecks / 100)}</strong></div>
                   {orderDetails.order.comment && <div className="order-customer-comment"><b>Ваш комментарий</b><p>{orderDetails.order.comment}</p></div>}
                 </div>
                 <aside className="order-detail-total">
-                  <h2>Итого</h2><strong>{formatPrice(orderDetails.order.total_kopecks / 100)}</strong>
+                  <h2>Получение заказа</h2>
+                  {!savedDelivery && <p>Способ получения не указан в данных заказа.</p>}
                   {savedDelivery?.method === 'pickup' && <PickupDetails details={savedDelivery} />}
                   {savedDelivery?.method === 'courier' && <div className="pickup-details"><strong>Курьерская доставка</strong>{savedDelivery.address && <p>{savedDelivery.address}</p>}</div>}
-                  {awaitingPayment && <div className="order-payment-state">
-                    {paymentReturn && <><p>Ждём подтверждения платежа. Не оплачивайте заказ повторно, пока не обновится статус.</p>
-                      <StoreButton onClick={() => setOrderRetry(value => value + 1)}>Обновить статус</StoreButton></>}
-                    {paymentError && <p role="alert">{paymentError}</p>}
-                    {paymentUnavailable || capabilities?.onlinePaymentAvailable === false
-                      ? <p><b>Онлайн-оплата временно недоступна.</b> Если нужна помощь с заказом, откройте контакты магазина.</p>
-                      : capabilityError ? <><p role="alert">{capabilityError}</p><StoreButton onClick={() => setCapabilityRetry(value => value + 1)}>Проверить оплату</StoreButton></>
-                      : !capabilities ? <p role="status">Проверяем доступность оплаты…</p>
-                      : !paymentReturn && <><p>Заказ ещё не оплачен. После подтверждения платежа статус обновится.</p>
-                        <StoreButton tone="primary" disabled={paymentBusy} onClick={() => void startOrderPayment(activeOrderId)}>{paymentBusy ? 'Открываем оплату…' : 'Оплатить через ЮKassa'}</StoreButton></>}
-                  </div>}
+                  {renderOrderPayment()}
                 </aside>
               </div>
-              {orderDetails.history.length > 0 && <div className="order-detail-items order-history"><h2>История заказа</h2>{orderDetails.history.map((event, index) => <div className="order-detail-item" key={index}><div><b>{orderStatus(event.new_status)}</b>{event.comment && <small>{event.comment}</small>}</div><time dateTime={new Date(event.created_at).toISOString()}>{formatDate(event.created_at)}</time></div>)}</div>}
               <div className="order-detail-footer"><StoreButton onClick={() => goToAccount('orders')}>Мои заказы</StoreButton><StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина</StoreButton></div>
             </>}
+              </div>
+            </div>
           </section>
         )}
 
         {page === 'auth' && (
-          <section className="auth-page">
-            <div className="auth-card">
-              <h1>Вход в аккаунт</h1>
-              <p>Заказы и сохранённые товары в вашем аккаунте.</p>
-              <StoreButton tone="primary" onClick={() => setPage('login')}>Войти по почте и паролю</StoreButton>
-              <StoreButton onClick={() => setPage('register')}>Зарегистрироваться</StoreButton>
+          <section className="auth-page binote-auth-screen is-choice">
+            <div className="auth-card binote-auth-choice">
+              <h1 className="binote-auth-sr" ref={accountHeading} tabIndex={-1}>Вход в аккаунт</h1>
+              <StoreButton className="binote-auth-method" tone="primary" onClick={() => openAuth('login')}>Войти по почте и паролю</StoreButton>
+              <StoreButton className="binote-auth-method binote-auth-neutral" onClick={() => openAuth('login-email')}>Войти с электронной почтой</StoreButton>
+              {['Google', 'VK ID', 'Yandex ID'].map(provider =>
+                <StoreButton className="binote-auth-method binote-auth-neutral binote-auth-provider" key={provider} disabled>Войти через {provider}<small>Недоступно</small></StoreButton>)}
+              {renderAuthRegister()}
             </div>
             <StoreButton className="auth-admin-link" tone="quiet" onClick={() => setPage('admin')}>Вход для сотрудников</StoreButton>
           </section>
         )}
 
         {page === 'register' && (
-          <section className="account-auth-screen">
+          <section className="account-auth-screen binote-auth-screen is-register">
             <form noValidate className="account-auth-card register-auth-card" onSubmit={registerAccount}>
-              <h1>Регистрация</h1>
+              <h1 ref={accountHeading} tabIndex={-1}>Регистрация</h1>
               <label>Почта
-                <input id="register-email" type="email" autoComplete="email" aria-invalid={Boolean(registerErrors.email)} aria-describedby={registerErrors.email ? 'register-email-error' : undefined} value={authLogin} onChange={e=>{setAuthLogin(e.target.value);setRegisterErrors(current=>({...current,email:undefined}));}} placeholder="example@mail.com"/>
+                <input id="register-email" required type="email" autoComplete="email" aria-invalid={Boolean(registerErrors.email)} aria-describedby={registerErrors.email ? 'register-email-error' : undefined} value={authLogin} onChange={e=>{setAuthLogin(e.target.value);setRegisterErrors(current=>({...current,email:undefined}));}} placeholder="example@mail.com"/>
                 {registerErrors.email && <span className="field-error" id="register-email-error">{registerErrors.email}</span>}
               </label>
               <label>Пароль
-                <input id="register-password" type="password" autoComplete="new-password" aria-invalid={Boolean(registerErrors.password)} aria-describedby={registerErrors.password ? 'register-password-error' : undefined} value={authPassword} onChange={e=>{setAuthPassword(e.target.value);setRegisterErrors(current=>({...current,password:undefined}));}} placeholder="Не менее 12 символов"/>
+                <input id="register-password" required type="password" autoComplete="new-password" aria-invalid={Boolean(registerErrors.password)} aria-describedby={registerErrors.password ? 'register-password-error' : undefined} value={authPassword} onChange={e=>{setAuthPassword(e.target.value);setRegisterErrors(current=>({...current,password:undefined}));}} minLength={12} maxLength={128} placeholder="От 12 до 128 символов"/>
                 {registerErrors.password && <span className="field-error" id="register-password-error">{registerErrors.password}</span>}
               </label>
-              <label>Имя Фамилия
-                <input id="register-name" autoComplete="name" aria-invalid={Boolean(registerErrors.name)} aria-describedby={registerErrors.name ? 'register-name-error' : undefined} value={authName} onChange={e=>{setAuthName(e.target.value);setRegisterErrors(current=>({...current,name:undefined}));}} placeholder="Для получения заказа"/>
+              <label>Имя и фамилия
+                <input id="register-name" required maxLength={120} autoComplete="name" aria-invalid={Boolean(registerErrors.name)} aria-describedby={registerErrors.name ? 'register-name-error' : undefined} value={authName} onChange={e=>{setAuthName(e.target.value);setRegisterErrors(current=>({...current,name:undefined}));}} placeholder="Для получения заказа"/>
                 {registerErrors.name && <span className="field-error" id="register-name-error">{registerErrors.name}</span>}
               </label>
               <div className={'auth-consent' + (registerErrors.consent ? ' has-error' : '')}>
-                <input id="register-consent" type="checkbox" checked={authConsent} aria-invalid={Boolean(registerErrors.consent)} aria-describedby={registerErrors.consent ? 'register-consent-error' : undefined} onChange={e=>{setAuthConsent(e.target.checked);setRegisterErrors(current=>({...current,consent:undefined}));}}/>
+                <input id="register-consent" required type="checkbox" checked={authConsent} aria-invalid={Boolean(registerErrors.consent)} aria-describedby={registerErrors.consent ? 'register-consent-error' : undefined} onChange={e=>{setAuthConsent(e.target.checked);setRegisterErrors(current=>({...current,consent:undefined}));}}/>
                 <div className="consent-copy">
                   <label htmlFor="register-consent">Я даю отдельное согласие на обработку персональных данных.</label>
                   <a className="consent-link" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setPage('privacy'); }}>Прочитать текст согласия</a>
                 </div>
               </div>
               {registerErrors.consent && <span className="field-error" id="register-consent-error">{registerErrors.consent}</span>}
+              {authError && <p className="field-error" role="alert">{authError}</p>}
               <StoreButton type="submit" tone="primary" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Создаём аккаунт…' : 'Зарегистрироваться'}</StoreButton>
-              <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад ко входу</button>
             </form>
+            <button type="button" className="account-auth-back" onClick={() => openAuth('auth')}>Назад ко входу</button>
           </section>
         )}
 
-        {(page === 'recover-password' || page === 'login-code') && (
-          <section className="account-auth-screen"><div className="account-auth-card recovery-auth-card">
-            <h1>{page === 'recover-password' ? 'Восстановление пароля' : 'Вход по коду'}</h1>
-            <p>{page === 'recover-password' ? 'Автоматическое восстановление пароля пока недоступно.' : 'Вход по коду пока недоступен.'} Для помощи со входом свяжитесь с магазином.</p>
+        {page === 'login-email' && (
+          <section className="account-auth-screen binote-auth-screen is-email">
+            <form className="account-auth-card" onSubmit={event => { event.preventDefault(); openAuth('login'); }}>
+              <h1 ref={accountHeading} tabIndex={-1}>Электронная почта</h1>
+              <label className="binote-auth-email"><span className="binote-auth-sr">Электронная почта</span>
+                <input type="email" autoComplete="username" required value={authLogin} onChange={event => setAuthLogin(event.target.value)} placeholder="example@mail.com" />
+              </label>
+              <button type="button" className="account-auth-forgot" onClick={() => openAuth('login-code')}>Вход по коду пока недоступен</button>
+              <StoreButton type="submit" tone="primary" className="account-auth-submit">Продолжить с паролем</StoreButton>
+              {renderAuthRegister()}
+            </form>
+            <button type="button" className="account-auth-back" onClick={() => openAuth('auth')}>Назад к способам входа</button>
+          </section>
+        )}
+
+        {(page === 'login-code' || page === 'register-code') && (
+          <section className="account-auth-screen binote-auth-screen is-code">
+            <div className="account-auth-card">
+              <h1 ref={accountHeading} tabIndex={-1}>Код на электронную почту</h1>
+              <p>{page === 'register-code' ? 'Подтверждение регистрации по коду недоступно. Для создания аккаунта используйте почту и пароль.' : 'Вход по коду недоступен. Войдите с паролем: письмо с кодом не отправлено.'}</p>
+              <div className="binote-auth-code-slots" aria-hidden="true"><span /><span /><span /><span /></div>
+              <StoreButton tone="primary" className="account-auth-submit" onClick={() => openAuth(page === 'register-code' ? 'register' : 'login')}>{page === 'register-code' ? 'Вернуться к регистрации' : 'Войти с паролем'}</StoreButton>
+              {page === 'login-code' && renderAuthRegister()}
+            </div>
+            <button type="button" className="account-auth-back" onClick={() => openAuth(page === 'register-code' ? 'auth' : 'login-email')}>Назад</button>
+          </section>
+        )}
+
+        {page === 'recover-password' && (
+          <section className="account-auth-screen binote-auth-screen is-recovery"><div className="account-auth-card recovery-auth-card">
+            <h1 ref={accountHeading} tabIndex={-1}>Восстановление пароля</h1>
+            <p>Автоматическое восстановление пароля пока недоступно. Для помощи со входом свяжитесь с магазином.</p>
+            <p className="binote-auth-email-preview">Ссылка для сброса пароля не отправляется.</p>
             <StoreButton tone="primary" className="account-auth-submit" onClick={() => setPage('contacts')}>Контакты магазина</StoreButton>
-            <button className="account-auth-back" onClick={() => setPage('login')}>Вернуться ко входу</button>
+            <button type="button" className="account-auth-back" onClick={() => openAuth('login')}>Вернуться ко входу</button>
           </div></section>
         )}
 
-        {(page === 'login' || page === 'login-email') && (
-          <section className="account-auth-screen">
+        {page === 'login' && (
+          <section className="account-auth-screen binote-auth-screen is-password">
             <form className="account-auth-card" onSubmit={finishSignIn}>
-              <h1>Вход в аккаунт</h1>
-              <label>Электронная почта<input type="email" autoComplete="username" required value={authLogin} onChange={event => setAuthLogin(event.target.value)} /></label>
-              <label>Пароль<input type="password" autoComplete="current-password" required maxLength={128} value={authPassword} onChange={event => setAuthPassword(event.target.value)} /></label>
-              <button type="button" className="account-auth-forgot" onClick={() => setPage('recover-password')}>Забыли пароль?</button>
+              <h1 ref={accountHeading} tabIndex={-1}>Логин и пароль</h1>
+              <label>Электронная почта<input type="email" autoComplete="username" required value={authLogin} onChange={event => { setAuthLogin(event.target.value); setAuthError(''); }} /></label>
+              <label>Пароль<input type="password" autoComplete="current-password" required maxLength={128} value={authPassword} onChange={event => { setAuthPassword(event.target.value); setAuthError(''); }} /></label>
+              {authError && <p className="field-error" role="alert">{authError}</p>}
+              <button type="button" className="account-auth-forgot" onClick={() => openAuth('recover-password')}>Забыли пароль?</button>
               <StoreButton type="submit" tone="primary" className="account-auth-submit" disabled={authBusy}>{authBusy ? 'Входим…' : 'Войти'}</StoreButton>
-              <div className="account-auth-footer"><span>Нет аккаунта?</span><StoreButton tone="quiet" onClick={() => setPage('register')}>Зарегистрироваться</StoreButton></div>
-              <button type="button" className="account-auth-back" onClick={() => setPage('auth')}>Назад</button>
+              {renderAuthRegister()}
             </form>
+            <button type="button" className="account-auth-back" onClick={() => openAuth('auth')}>Назад к способам входа</button>
           </section>
         )}
 
@@ -1385,17 +1677,19 @@ function App() {
               <StoreState title="Не удалось загрузить избранное" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
             </section>
           ) : !favoriteProducts.length && !catalogLoading ? (
-            <section className="store-empty shop-width">
+            <section className="store-empty shop-width figma-empty-frame figma-favorites-empty">
               <div><p className="store-kicker">Избранное</p><h1>В избранном пока пусто</h1><p>Нажмите на сердечко у товара, чтобы сохранить его здесь.</p>
                 <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
               </div>
               <img src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-1.png" alt="" aria-hidden="true" />
+              {figmaBrowseActions()}
             </section>
           ) : (
-            <section className="products-screen shop-width">
+            <section className="products-screen shop-width figma-frame">
               <div className="store-page-heading"><h1>Избранное</h1></div>
               {!favoriteProducts.length && catalogLoading ? <StoreState pending title="Загружаем избранное…" />
                 : <div className="listing-grid">{favoriteProducts.map(item => renderProductCard(item, 'saved'))}</div>}
+              {figmaBrowseActions()}
             </section>
           )
         )}
@@ -1413,8 +1707,9 @@ function App() {
               <img src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
             </section>
           ) : (
-            <section className="comparison-page shop-width">
+            <section className="comparison-page shop-width figma-frame">
               <h1>Сравнение товаров</h1>
+              <p className="comparison-subtitle figma-only">Сравните характеристики выбранных товаров.</p>
               {catalogLoading && !comparedProducts.length && <p role="status">Загружаем товары…</p>}
               <div className="comparison-content">
                 <div className="comparison-toolbar">
@@ -1461,15 +1756,16 @@ function App() {
                 </div>
                 <div className="comparison-note">Проверьте, подходит ли деталь к вашей модели ноутбука.</div>
               </div>
-              <div className="favorites-empty-actions">
+              <div className="favorites-empty-actions figma-compact-only">
                 <StoreButton tone="quiet" icon="back" onClick={() => setPage('catalog')}>Вернуться в каталог</StoreButton>
               </div>
+              {figmaBrowseActions()}
             </section>
           )
         )}
 
         {page === 'contacts' && (
-          <section className="info-page contacts-page">
+          <section className="info-page contacts-page figma-info-frame">
             <h1>Контакты</h1>
             <div className="contacts-layout">
               <article className="info-outline-card contacts-details">
@@ -1488,7 +1784,7 @@ function App() {
                     <div className="map-block map-block-a"/><div className="map-block map-block-b"/><div className="map-block map-block-c"/>
                     <div className="map-road road-horizontal"/><div className="map-road road-horizontal road-second"/>
                     <div className="map-road road-vertical"/><div className="map-road road-vertical road-second"/>
-                    <div className="map-pin"><Icon name="pin"/></div><span className="map-caption">БИНОТЕ · Павильон 525</span>
+                    <div className="map-pin" aria-hidden="true" /><span className="map-caption">БИНОТЕ · Павильон 525</span>
                   </div>
                   <div className="map-footer"><span>Схема условная, не в масштабе.</span><a className="map-link" href={'https://yandex.ru/maps/?text=' + encodeURIComponent('Москва, Пятницкое шоссе, 18')} target="_blank" rel="noreferrer">Найти здание на карте</a></div>
                 </article>
@@ -1498,12 +1794,12 @@ function App() {
                 </article>
               </div>
             </div>
-            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
+            {figmaBrowseActions()}
           </section>
         )}
 
         {page === 'warranty' && (
-          <section className="info-page warranty-page">
+          <section className="info-page warranty-page figma-info-frame">
             <h1>Возврат и гарантия</h1>
             <div className="warranty-layout">
               <aside className="warranty-aside">
@@ -1532,64 +1828,81 @@ function App() {
               </div>
 
             </div>
+            {figmaBrowseActions()}
           </section>
         )}
 
         {page === 'privacy' && (
-          <section className="info-page legal-page">
+          <section className="info-page legal-page figma-info-frame">
             <h1>Согласие на обработку персональных данных</h1>
+            <div className="legal-layout">
             <article className="info-outline-card legal-document">
               <p>Эта страница — проект текста согласия для проверки и утверждения оператором персональных данных. Согласие должно быть отдельным, конкретным, информированным, сознательным и однозначным документом, а не скрытой частью оферты или других условий.</p>
               <h2>Оператор персональных данных</h2>
               <p>До публикации здесь необходимо указать полное наименование оператора, его юридический адрес и контактные данные. Сейчас эти сведения не заполнены, поэтому текст нельзя считать готовым юридическим документом.</p>
-              <h2>Какие данные могут обрабатываться</h2>
-              <p>В зависимости от выбранного сценария: имя и фамилия, номер телефона, адрес электронной почты, адрес доставки, сведения о заказах и обращения в службу поддержки. Не следует собирать данные, которые не нужны для конкретной цели.</p>
-              <h2>Цели обработки</h2>
-              <p>Регистрация и обслуживание учётной записи, приём и выполнение заказа, доставка товара, связь по вопросам покупки и клиентская поддержка. Рекламные рассылки и маркетинговые сообщения должны иметь отдельное правовое основание и не включаться автоматически в согласие, необходимое для покупки.</p>
-              <h2>Срок и отзыв согласия</h2>
-              <p>В утверждённой версии необходимо определить срок обработки для каждой цели, порядок хранения и удаления данных, а также способ отзыва согласия и контакт для обращений субъекта персональных данных.</p>
-              <h2>Защита данных</h2>
-              <p>Оператор обязан определить правовые основания, обеспечить законность и безопасность обработки, ограничить доступ к данным и использовать их только для заявленных целей.</p>
+              <div className="legal-topic-grid">
+                <section className="legal-topic" aria-labelledby="legal-topics-purposes">
+                  <h2 id="legal-topics-purposes">Цели обработки</h2>
+                  <ul><li>Регистрация и обслуживание учётной записи</li><li>Приём и выполнение заказа</li><li>Доставка товара</li><li>Связь по вопросам покупки и клиентская поддержка</li></ul>
+                  <p>Рекламные рассылки и маркетинговые сообщения должны иметь отдельное правовое основание и не включаться автоматически в согласие, необходимое для покупки.</p>
+                </section>
+                <section className="legal-topic" aria-labelledby="legal-topics-data">
+                  <h2 id="legal-topics-data">Какие данные могут обрабатываться</h2>
+                  <p>В зависимости от выбранного сценария:</p>
+                  <ul><li>Имя и фамилия</li><li>Номер телефона</li><li>Адрес электронной почты</li><li>Адрес доставки</li><li>Сведения о заказах и обращения в службу поддержки</li></ul>
+                  <p>Не следует собирать данные, которые не нужны для конкретной цели.</p>
+                </section>
+                <section className="legal-topic" aria-labelledby="legal-topics-retention">
+                  <h2 id="legal-topics-retention">Срок и отзыв согласия</h2>
+                  <p>В утверждённой версии необходимо определить срок обработки для каждой цели, порядок хранения и удаления данных, а также способ отзыва согласия и контакт для обращений субъекта персональных данных.</p>
+                </section>
+                <section className="legal-topic" aria-labelledby="legal-topics-protection">
+                  <h2 id="legal-topics-protection">Защита данных</h2>
+                  <p>Оператор обязан определить правовые основания, обеспечить законность и безопасность обработки, ограничить доступ к данным и использовать их только для заявленных целей.</p>
+                </section>
+              </div>
               <p>Для вопросов по обработке персональных данных можно использовать адрес <a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a>; перед публикацией необходимо подтвердить, что этот адрес назначен для таких обращений.</p>
-              <div className="legal-placeholder-note">НЕ ГОТОВО К ПУБЛИКАЦИИ. Необходимо заполнить юридические реквизиты оператора, конкретные правовые основания, сроки хранения, список подрядчиков/получателей и процедуру отзыва согласия. Получение согласия должно фиксироваться отдельно от других документов.</div>
             </article>
-            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('home')}>На главную</button></div>
+            <aside className="legal-draft-aside" aria-labelledby="legal-draft-title">
+              <div className="legal-placeholder-note"><h2 id="legal-draft-title">Не готово к публикации</h2><p>Необходимо заполнить юридические реквизиты оператора, конкретные правовые основания, сроки хранения, список подрядчиков/получателей и процедуру отзыва согласия. Получение согласия должно фиксироваться отдельно от других документов.</p></div>
+              <div className="info-outline-card"><h2>Связаться с магазином</h2><p>По вопросам работы магазина используйте контакты Binote.</p><StoreButton onClick={() => setPage('contacts')}>Контакты магазина</StoreButton></div>
+            </aside>
+            </div>
+            <div className="legal-home-link figma-compact-only"><StoreButton icon="back" onClick={() => setPage('home')}>На главную</StoreButton></div>
+            {figmaBrowseActions()}
           </section>
         )}
 
         {page === 'search' && (
-          <section className="products-screen shop-width">
+          <section className="products-screen shop-width figma-frame figma-search-frame">
             <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
             <div className="store-page-heading listing-heading"><div><h1>Результаты поиска</h1>{!catalogLoading && !catalogError && query.trim() && <p>Найдено: {visibleProducts.length}</p>}</div></div>
             {!query.trim() ? <StoreState title="Введите поисковый запрос" message="Можно искать по названию, бренду или артикулу." />
               : catalogLoading ? <StoreState pending title="Ищем товары…" />
               : catalogError ? <StoreState title="Не удалось выполнить поиск" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
               : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item, 'search'))}</div>
-              : <StoreState title="По запросу ничего не найдено" message="Проверьте написание или попробуйте искать по артикулу." />}
+              : <div className="figma-search-empty">
+                <StoreState title={'Ничего не\nнайдено'} message="Проверьте написание или попробуйте искать по артикулу." />
+                <img className="figma-only" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-2.png" alt="" />
+              </div>}
+            {figmaBrowseActions()}
           </section>
         )}
 
         {page === 'account' && (
-          <section className="account-screen">
-            <h1>Личный кабинет</h1>
+          <section className="account-screen binote-account-screen" data-account-tab={accountTab}>
+            <h1 ref={accountHeading} tabIndex={-1}>{accountTab === 'tracking' ? 'Отслеживание заказов' : accountNav.find(tab => tab.id === accountTab)?.heading || accountNav.find(tab => tab.id === accountTab)?.label}</h1>
             {!signedIn ? <div className="simple-card shop-state"><p>Войдите, чтобы посмотреть заказы и данные профиля.</p><StoreButton tone="primary" onClick={() => requireSignIn('account')}>Войти</StoreButton></div> :
             <div className="account-layout">
-              <aside className="account-sidebar">
-                <div className="account-user-card"><div className="account-avatar" aria-hidden="true">{(user?.fullName || '').split(/\s+/).slice(0, 2).map(name => name[0]).join('').toUpperCase() || <Icon name="user" />}</div><div><b>{user?.fullName || 'Ваш аккаунт'}</b><small>{user?.email}</small></div></div>
-                {([{ id: 'overview', label: 'Обзор' }, { id: 'orders', label: 'Мои заказы' }, { id: 'profile', label: 'Личные данные' }, { id: 'favorites', label: 'Избранное' }, { id: 'security', label: 'Безопасность' }] as { id: AccountTab; label: string }[]).map(tab => {
-                  const active = accountTab === tab.id || (accountTab === 'tracking' && tab.id === 'orders');
-                  return <StoreButton key={tab.id} className="account-tab" aria-current={active ? 'page' : undefined} data-selected={active || undefined} onClick={() => setAccountTab(tab.id)}>{tab.label}</StoreButton>;
-                })}
-                <StoreButton className="account-logout" tone="quiet" aria-label="Выйти из аккаунта" onClick={() => void logout()}>Выйти</StoreButton>
-              </aside>
+              {renderAccountRail(accountTab)}
               <div className="account-main">
                 {accountTab === 'overview' && <>
                   <div className="account-welcome"><b>{user?.fullName ? 'Здравствуйте, ' + user.fullName.split(/\s+/)[0] + '!' : 'Ваш аккаунт'}</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
-                  <div className="account-stats"><div><span>Активных заказов</span><b>{accountOrders?.filter(order => ['pending_payment', 'confirmed', 'processing', 'shipped'].includes(order.status)).length ?? '—'}</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div></div>
-                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={() => setAccountTab('orders')}>Все заказы →</button></div>{renderOrders(3)}</div>
+                  <div className="account-stats"><div><span>Активных заказов</span><b>{accountOrders?.filter(order => ['pending_payment', 'confirmed', 'processing', 'shipped'].includes(order.status)).length ?? '—'}</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div><div><span>Получение заказов</span><b>Самовывоз</b></div></div>
+                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={() => goToAccount('orders')}>Все заказы →</button></div>{renderOrders(3)}</div>
                 </>}
                 {(accountTab === 'orders' || accountTab === 'tracking') && <>
-                  <div className="account-welcome"><b>История заказов</b><span>Ваши заказы и их текущие статусы.</span></div>
+                  <div className="account-welcome"><b>{accountTab === 'tracking' ? 'Отслеживание заказов' : 'История заказов'}</b><span>{accountTab === 'tracking' ? 'Выберите заказ, чтобы проверить его статус и способ получения.' : 'Ваши заказы и их текущие статусы.'}</span></div>
                   {renderOrders()}
                 </>}
                 {accountTab === 'profile' && <>
@@ -1607,24 +1920,35 @@ function App() {
                       } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось сохранить имя'); }
                       finally { setProfileBusy(false); }
                     }}>
+                      <h2>Основная информация</h2>
+                      <div className="profile-input-grid">
                       <label>Имя и фамилия<input required minLength={2} maxLength={120} autoComplete="name" value={profileDraft} onChange={event => setProfileDraft(event.target.value)} /></label>
                       <label>Электронная почта<input type="email" autoComplete="email" value={user?.email || ''} readOnly /></label>
-                      <button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить имя'}</button>
+                      </div>
+                      <div className="binote-form-actions"><button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить изменения'}</button><StoreButton type="button" onClick={() => setProfileDraft(user?.fullName || '')} disabled={profileBusy || !user || user.fullName === profileDraft}>Отменить</StoreButton></div>
                     </form>
-                    <aside className="profile-help-card"><b>Ваши данные</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных →</button></aside>
+                    <aside className="profile-help-card"><b>Ваши данные</b><p>Имя используется при оформлении заказа. Электронная почта привязана к этому аккаунту.</p><b>Обработка персональных данных</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных →</button></aside>
                   </div>
                 </>}
                 {accountTab === 'favorites' && <>
                   <div className="account-welcome"><b>Сохранённые товары</b><span>Избранное хранится в этом браузере.</span></div>
+                  {favorites.length > 0 && <div className="binote-saved-toolbar"><span>Сохранено: {favorites.length}</span>
+                    <StoreButton tone="danger" aria-expanded={clearFavoritesOpen} aria-controls={clearFavoritesOpen ? 'binote-clear-favorites' : undefined} onClick={() => setClearFavoritesOpen(!clearFavoritesOpen)}>Очистить список</StoreButton></div>}
+                  {clearFavoritesOpen && favorites.length > 0 && <div className="binote-clear-favorites" id="binote-clear-favorites"><p>Убрать все товары из избранного в этом браузере?</p>
+                    <StoreButton tone="danger" onClick={() => { setFavorites([]); setClearFavoritesOpen(false); accountHeading.current?.focus(); }}>Очистить избранное</StoreButton>
+                    <StoreButton onClick={() => setClearFavoritesOpen(false)}>Отменить</StoreButton></div>}
                   {catalogLoading && !favoriteProducts.length && favorites.length ? <StoreState pending title="Загружаем избранное…" />
                     : !favoriteProducts.length && favorites.length > 0 && catalogError ? <StoreState title="Не удалось загрузить избранное" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
                     : !favoriteProducts.length ? <p className="account-empty">Вы пока не добавили товары в избранное.</p>
-                    : <div className="listing-grid account-saved-grid">{favoriteProducts.map(item => renderProductCard(item, 'saved'))}</div>}
+                    : <div className="binote-saved-grid">{favoriteProducts.map(renderAccountFavorite)}</div>}
                 </>}
-                {accountTab === 'addresses' && <div className="account-welcome"><b>Адреса доставки</b><span>Сейчас заказы доступны для самовывоза. Сохранение адресов доставки не требуется.</span></div>}
+                {accountTab === 'addresses' && <>
+                  <div className="account-welcome"><b>Сохранённые адреса</b><span>Курьерская доставка недоступна. Адреса доставки не нужно добавлять.</span></div>
+                  <article className="binote-account-pickup"><h2>Получение заказа</h2><PickupDetails /><StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина →</StoreButton></article>
+                </>}
                 {accountTab === 'security' && <>
                   <div className="account-welcome"><b>Безопасность аккаунта</b><span>Изменение пароля завершит остальные сеансы входа.</span></div>
-                  <form className="account-form-card" onSubmit={async event => {
+                  <div className="profile-content binote-security-content"><form className="account-form-card" onSubmit={async event => {
                     event.preventDefault();
                     if (passwordBusy) return;
                     if (passwordDraft.newPassword !== passwordDraft.repeated) { toast('Новые пароли не совпадают'); return; }
@@ -1637,22 +1961,33 @@ function App() {
                     } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось изменить пароль'); }
                     finally { setPasswordBusy(false); }
                   }}>
-                    <label>Текущий пароль<input required type="password" autoComplete="current-password" maxLength={128} value={passwordDraft.currentPassword} onChange={event => setPasswordDraft(current => ({ ...current, currentPassword: event.target.value }))} /></label>
-                    <label>Новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={passwordDraft.newPassword} onChange={event => setPasswordDraft(current => ({ ...current, newPassword: event.target.value }))} /></label>
-                    <label>Повторите новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} value={passwordDraft.repeated} onChange={event => setPasswordDraft(current => ({ ...current, repeated: event.target.value }))} /></label>
-                    <button className="account-save-button" disabled={passwordBusy}>{passwordBusy ? 'Сохраняем…' : 'Изменить пароль'}</button>
-                  </form>
+                    <h2>Изменение пароля</h2><p>Укажите текущий пароль и придумайте новый.</p>
+                    <label>Текущий пароль<input required type="password" autoComplete="current-password" maxLength={128} placeholder="Введите текущий пароль" value={passwordDraft.currentPassword} onChange={event => setPasswordDraft(current => ({ ...current, currentPassword: event.target.value }))} /></label>
+                    <label>Новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} placeholder="От 12 до 128 символов" value={passwordDraft.newPassword} onChange={event => setPasswordDraft(current => ({ ...current, newPassword: event.target.value }))} /></label>
+                    <label>Повторите новый пароль<input required type="password" autoComplete="new-password" minLength={12} maxLength={128} placeholder="Повторите новый пароль" value={passwordDraft.repeated} onChange={event => setPasswordDraft(current => ({ ...current, repeated: event.target.value }))} /></label>
+                    <div className="binote-form-actions"><button className="account-save-button" disabled={passwordBusy}>{passwordBusy ? 'Сохраняем…' : 'Сохранить пароль'}</button>
+                      <StoreButton type="button" onClick={() => setPasswordDraft({ currentPassword: '', newPassword: '', repeated: '' })} disabled={passwordBusy}>Отменить</StoreButton></div>
+                  </form><aside className="profile-help-card"><b>Требования к паролю</b><em>От 12 до 128 символов</em>
+                    <p>Используйте пароль, который не применяете на других сайтах. Не сообщайте его другим лицам.</p>
+                    <b>Данные для входа</b><p>{user?.email}</p>
+                    <button onClick={() => openAuth('recover-password')}>Не помните текущий пароль?</button>
+                  </aside></div>
                 </>}
               </div>
             </div>}
           </section>
         )}
 
+        {(page === 'account' || (page === 'order-detail' && !freshReceipt)) && <nav className="binote-account-dock" aria-label="Быстрые действия магазина">
+          <StoreButton className="figma-action-primary" tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
+          <StoreButton className="figma-action-dark" tone="primary" icon="cart" badge={cartBadge} aria-label={cartLabel} onClick={() => setPage('cart')}>Корзина</StoreButton>
+        </nav>}
       </main>
 
       {showCookieConsent && (
         <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { cookieDialog.current = node; if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => { event.preventDefault(); saveCookieChoice('necessary'); }}>
-          <h2 id="cookie-title" tabIndex={-1}>Мы используем куки</h2>
+          <img className="figma-only cookie-archive-art" src="/assets/illustrations/illustrations/Иллюстрация — проверка, печенье и карта.png" alt="" />
+          <h2 id="cookie-title" tabIndex={-1}>Мы используем{' '}<br className="figma-only" />куки</h2>
           <p>Необходимые файлы помогают сайту работать. Вы можете ограничиться ими или разрешить все файлы.</p>
           <a className="cookie-policy" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</a>
           <div className="store-cookie-actions">
@@ -1675,7 +2010,7 @@ function App() {
             <StoreButton tone="quiet" onClick={() => navigateFromMenu(signedIn ? 'account' : 'auth')}>{signedIn ? 'Личный кабинет' : 'Войти'}</StoreButton>
             <StoreButton tone="quiet" onClick={() => navigateFromMenu('favorites')}>Избранное</StoreButton>
             <StoreButton tone="quiet" onClick={() => navigateFromMenu('compare')}>Сравнение</StoreButton>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu('cart')}>Корзина</StoreButton>
+            <StoreButton tone="quiet" badge={cartBadge} aria-label={cartLabel} onClick={() => navigateFromMenu('cart')}>Корзина</StoreButton>
             <p className="store-kicker">Информация и помощь</p>
             {[{ label: 'Возврат и гарантия', page: 'warranty' }, { label: 'Согласие на обработку данных', page: 'privacy' }, { label: 'Восстановить пароль', page: 'recover-password' }, { label: 'Для сотрудников', page: 'admin' }].map(item =>
               <StoreButton key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>

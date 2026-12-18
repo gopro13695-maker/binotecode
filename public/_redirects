@@ -8,6 +8,7 @@
 /login/email / 200
 /login/code / 200
 /register / 200
+/register/code / 200
 /recover-password / 200
 /favorites / 200
 /compare / 200

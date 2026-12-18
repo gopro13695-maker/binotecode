@@ -1,0 +1,582 @@
+/* Binote archives: 1920 × 1080 is the supplied design width. The same functional
+   components reflow below it; no page or product is rendered from a mock PNG. */
+.figma-actions, .figma-only, .figma-brand-prefix, .figma-header-city, .store-header-tools > .figma-header-tool, .store-menu-button .control-badge { display: none; }
+.figma-more-illustrated { margin-top: var(--shop-gap); }
+
+@media (min-width: 1680px) {
+  .storefront {
+    --archive-width: 1920px;
+    --archive-gutter: max(30px, calc((100% - 1860px) / 2));
+    --archive-line: #1e1e1e;
+    --archive-blue: #0375ff;
+    --archive-paper: #fff;
+    --shop-ink: #1e1e1e;
+    --shop-muted: #5e615a;
+    --shop-gutter: 30px;
+    --shop-max: var(--archive-width);
+  }
+  .storefront .store-header {
+    --control-height: 76px;
+    --control-glyph: 44px;
+    --control-gap: 14px;
+    grid-template-columns: 230px minmax(0, 1fr) auto;
+    column-gap: 30px;
+    height: 100px;
+    min-height: 100px;
+    padding: 12px var(--archive-gutter);
+    border: 0;
+    color: var(--archive-line);
+  }
+  .storefront .store-header .wordmark { position: static; height: 76px; font-size: 72px; line-height: 1; letter-spacing: 0; }
+  .storefront .store-search {
+    position: relative; height: 76px; min-height: 76px; padding: 0;
+    border: 2px solid currentColor; border-radius: 999px; background: white;
+  }
+  .storefront .store-search input[type='search'] {
+    height: 100%; padding-inline: 68px; color: var(--archive-line); font-size: 32px;
+    line-height: 1; font-weight: 700; text-align: center;
+  }
+  .storefront .store-search input::placeholder { color: var(--archive-line); }
+  .storefront .store-search:focus-within { border-color: var(--shop-focus); }
+  .storefront .store-search-submit {
+    --icon-size: 32px;
+    position: absolute; inset-inline-start: 8px; top: 50%; transform: translateY(-50%);
+    width: 52px; height: 52px; border-radius: 50%;
+  }
+  .store-header-tools { --control-height: 76px; --control-glyph: 44px; --control-gap: 14px; gap: 30px; }
+  .storefront .store-header-tools > :is(.figma-header-city, .store-button) {
+    --button-bg: white;
+    --button-line: var(--archive-line);
+    --button-color: var(--archive-line);
+    --button-hover: #f2f2f2;
+    --button-pressed: #e8e8e8;
+    height: 76px; border: 2px solid var(--button-line); border-radius: 999px; color: var(--button-color);
+  }
+  .storefront .store-header-tools > .figma-header-tool { display: inline-flex; }
+  .storefront .store-header-tools > .figma-header-tool[data-selected='true'] {
+    --button-bg: #eff6ff; --button-line: #195ec9; --button-color: #195ec9;
+  }
+  .storefront .store-header-tools > .figma-header-city {
+    --icon-size: 44px;
+    display: inline-flex; align-items: center; justify-content: center; width: 226px;
+    flex: 0 0 226px; gap: 20px; font-size: 32px; font-weight: 700; white-space: nowrap;
+  }
+  .storefront .store-header-tools .store-cart-button { display: none; }
+  .storefront .store-header-tools .store-menu-button { position: relative; }
+  .storefront .store-menu-button .control-icon .app-icon { display: none; }
+  .storefront .store-menu-button .control-icon::after {
+    content: ''; width: 44px; height: 44px; background: currentColor;
+    mask: url('/assets/icons/settings.svg') center / contain no-repeat;
+  }
+  .storefront .store-menu-button .control-badge {
+    position: absolute; inset: 5px 5px auto auto; display: grid; min-width: 21px; height: 21px;
+    color: white; background: var(--archive-line); border: 1px solid white;
+  }
+  .storefront .store-header-tools .store-account-button {
+    width: 191px; min-width: 191px; padding-inline: 10px; white-space: nowrap; letter-spacing: 0; font-size: 32px;
+  }
+  .storefront .store-header-tools .store-account-button[aria-label='Личный кабинет'] { font-size: 26px; --control-gap: 10px; }
+  .storefront .store-account-button .control-group { max-inline-size: 100%; }
+  .storefront .store-account-button .control-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  .figma-actions {
+    --control-height: 84px;
+    --control-glyph: 44px;
+    --control-gap: 20px;
+    --control-pad: 20px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 30px;
+    padding-block-start: 20px;
+  }
+  .figma-actions .store-button, .store-button.figma-action-primary, .store-button.figma-action-dark {
+    border-radius: 999px; min-height: var(--control-height); font-size: 32px;
+    line-height: 1.15; letter-spacing: 0;
+  }
+  .store-button.figma-action-primary {
+    --button-bg: var(--archive-blue); --button-color: white; --button-line: var(--archive-blue);
+    --button-hover: #0069e6; --button-pressed: #005fcf;
+  }
+  .store-button.figma-action-dark { --button-bg: var(--archive-line); --button-line: var(--archive-line); }
+  .figma-actions .figma-action-primary { width: 358px; min-width: 0; border: 0; --control-pad: 17px; }
+  .figma-actions .figma-action-dark { min-width: 232px; border: 0; }
+  .figma-action-dark .control-badge { color: var(--archive-line); background: white; }
+
+  .storefront .home-screen { width: min(100%, var(--archive-width)); padding: 30px; }
+  .storefront .home-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
+  .storefront .home-catalog-link { display: none; }
+  .figma-home-shelf { position: relative; }
+  .storefront .home-screen .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+  .storefront .home-screen .category-grid .category-card {
+    aspect-ratio: 1; padding: 30px; border: 0; border-radius: 60px; background: #ebeaea;
+  }
+  .storefront .home-screen .category-grid .category-title { font-size: clamp(32px, 2.5vw, 48px); line-height: 1; }
+  .home-screen .category-card[data-artwork='boards'] { --art-x: -6%; --art-y: 13.11%; }
+  .home-screen .category-card[data-artwork='keyboards'] { --art-x: 0%; --art-y: 16.89%; --art-size: 100%; }
+  .home-screen .category-card[data-artwork='cooling'] { --art-x: -3.89%; }
+  .home-screen .category-card[data-artwork='cables'] { --art-y: 5.33%; }
+  .home-screen .category-card[data-artwork='cases'] { --art-y: 7.11%; }
+  .home-screen .category-card[data-artwork='screens'] { --art-y: 8.89%; }
+  .home-screen .category-card[data-artwork='batteries'] { --art-y: 9.56%; }
+  .storefront .home-screen .category-card[data-artwork] .category-art[data-ready='true'] {
+    position: absolute; inset: var(--art-y, 0%) auto auto var(--art-x, -4%);
+    width: var(--art-size, 107.78%); height: var(--art-size, 107.78%);
+  }
+  .storefront .home-screen .category-card[data-artwork] .category-art img { width: 100%; height: 100%; max-width: none; object-fit: cover; mask-image: none; }
+  .storefront .home-screen .category-card[data-artwork='cooling'] .category-art img {
+    mask-image: radial-gradient(ellipse 12% 13% at 25.5% 25.5%, transparent 79%, #000 100%);
+  }
+  /* The archive's lower pair overlaps decorative tile art. Let this pair go
+     with the shelf instead of becoming a persistent blanket over controls. */
+  .figma-home-shelf[data-complete='true'] > .figma-home-actions {
+    position: absolute; inset: auto auto 0 0; padding: 0; z-index: 3; pointer-events: none;
+  }
+  .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
+}
+@media (min-width: 1680px) and (min-height: 561px) {
+  :root:has(.storefront .store-header) { scroll-padding-block-start: 112px; }
+}
+
+@media (min-width: 1680px) {
+  .figma-only, .figma-brand-prefix { display: revert; }
+  .storefront .figma-compact-only { display: none; }
+  .storefront .figma-frame {
+    position: relative; display: flex; flex-direction: column; min-height: calc(100svh - 100px);
+    padding: 30px;
+  }
+  .figma-frame > .figma-actions { margin-top: auto; }
+  .storefront .figma-frame > .store-back { display: none; }
+  .storefront .figma-frame h1 { font-size: 48px; line-height: 1.12; letter-spacing: -.025em; }
+  .storefront .figma-frame .store-page-heading { margin: 0 0 30px; }
+
+  /* Full-width category divider and two columns of real brand results. */
+  .storefront .catalog-screen :is(.store-page-heading, .catalog-sidebar-title, .catalog-brands h2, .catalog-current-category) {
+    position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0;
+  }
+  .storefront .catalog-columns {
+    grid-template-columns: minmax(0, 445px) minmax(0, 1fr); gap: 60px;
+    block-size: max(340px, calc(100svh - 244px)); grid-template-rows: minmax(0, 1fr); align-items: stretch;
+  }
+  .storefront .catalog-columns > :is(.catalog-choices, .catalog-brands) {
+    min-height: 0; min-width: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #b6b6b6 transparent;
+    scroll-padding-block: 8px; padding-block-end: 8px;
+  }
+  .storefront .catalog-choices { border-inline-end: 1px solid #d5d5d5; padding-inline-end: 24px; }
+  .storefront .catalog-sidebar { gap: 10px; align-items: start; }
+  .storefront .catalog-sidebar .store-button {
+    justify-content: start; width: auto; min-height: 72px; max-width: 100%; padding: 10px 30px;
+    border: 0; border-radius: 15px; font-size: clamp(26px, 1.667vw, 32px);
+  }
+  .storefront .catalog-sidebar .store-button[aria-pressed='true'] { --button-bg: #e6e6e6; --button-hover: #dedede; }
+  .storefront .brand-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(72px, auto)); grid-auto-flow: column;
+    grid-auto-columns: minmax(250px, 1fr); max-width: min(100%, 1035px); gap: 10px 24px; overflow-x: auto;
+  }
+  .storefront .brand-list .store-button {
+    --button-bg: transparent; --button-line: transparent;
+    border: 0; justify-content: start; min-height: 72px; padding: 10px; font-size: clamp(26px, 1.667vw, 32px);
+  }
+  .storefront :is(.brand-list, .catalog-sidebar) .store-button:not([data-icon-only='true'])::after { content: none; }
+  .figma-catalog-actions { justify-content: space-between; padding-block-start: 0; }
+  .figma-catalog-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 25px; }
+  .figma-catalog-sort > span { color: #777; font-size: 28px; font-weight: 700; }
+  .figma-catalog-sort .store-button { --control-glyph: 36px; --button-bg: #e9e9e9; --button-hover: #dfdfdf; }
+  .figma-catalog-sort .store-button[aria-pressed='true'] {
+    --button-bg: var(--archive-blue); --button-color: white; --button-hover: #0069e6;
+  }
+
+  /* The archive puts the price first visually. The real model and stock remain
+     in the accessible name and none of these cards has a fixed total height. */
+  .storefront .figma-frame .listing-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px 25px; }
+  .storefront .figma-frame .listing-image { height: 201px; aspect-ratio: auto; background: white; border-radius: 12px; }
+  .storefront .figma-frame .listing-image .catalog-product-photo { padding: 6px 12px; }
+  .storefront .figma-frame .listing-image:has(.product-photo-missing) { background: var(--shop-soft); }
+  .figma-frame .listing-info { gap: 6px; padding: 10px 18px 0; }
+  .figma-frame .listing-offer { display: contents; }
+  .storefront .figma-frame .listing-price { order: 0; font-size: 48px; line-height: 1.02; overflow-wrap: anywhere; }
+  .storefront .figma-frame .listing-name { order: 1; font-size: 30px; line-height: 1.04; }
+  .figma-frame :is(.listing-sku, .listing-variant-detail, .listing-variant-status, .listing-stock) { order: 2; }
+  .storefront .figma-frame .listing-controls { padding-inline: 8px; }
+  .storefront .figma-frame .listing-controls .store-button { border-radius: 50%; }
+  .storefront .figma-listing-frame .listing-toolbar { position: absolute; inset: auto 30px 30px auto; z-index: 1; }
+  .storefront .figma-listing-frame .listing-toolbar p { display: none; }
+  .storefront .figma-listing-frame .listing-toolbar .store-button {
+    --control-height: 84px; --control-glyph: 34px; --control-pad: 24px; --control-gap: 14px;
+    --button-bg: #e9e9e9; --button-line: #777; --button-hover: #ddd;
+    font-size: 30px; border-radius: 999px;
+  }
+  .storefront .figma-search-frame .listing-heading > div { display: flex; width: 100%; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; }
+  .storefront .figma-search-frame .listing-heading p { font-size: 42px; font-weight: 700; }
+  .figma-search-frame:has(.figma-search-empty) { isolation: isolate; overflow: clip; }
+  .figma-search-frame:has(.figma-search-empty) .listing-heading p {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .figma-search-empty { flex: 1 1 auto; min-height: 0; }
+  .figma-search-empty .store-state { padding: 0; border: 0; background: none; width: min(59%, 1144px); }
+  .figma-search-empty .store-state h2 { font-size: clamp(70px, 6.667vw, 128px); line-height: 1; white-space: pre-line; }
+  .figma-search-empty .store-state p { font-size: 19px; }
+  .figma-search-empty img {
+    position: absolute; z-index: -1; inset: -53px auto auto 44.16667%;
+    width: min(59.53125vw, 1143px); height: auto; pointer-events: none;
+  }
+  .storefront .figma-empty-frame {
+    width: min(100%, var(--archive-width)); max-width: none; min-height: calc(100svh - 100px); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto; align-items: start; padding: 30px;
+  }
+  .figma-empty-frame > div { grid-column: 1; grid-row: 1; }
+  .figma-empty-frame .store-kicker { color: var(--archive-line); font-size: 48px; line-height: 1.12; }
+  .figma-empty-frame h1 { font-size: clamp(68px, 6.25vw, 122px); line-height: 1; }
+  .figma-empty-frame div > p:not(.store-kicker) { font-size: 20px; }
+  .figma-empty-frame > img { grid-column: 2; grid-row: 1 / span 2; width: 100%; max-width: none; max-height: 85svh; object-fit: contain; }
+  .figma-empty-frame > .figma-actions { grid-column: 1; grid-row: 2; align-self: end; }
+  .storefront .figma-empty-frame > div .favorites-empty-actions { display: none; }
+
+  /* At the design width exactly three genuine products fit without panning. */
+  .storefront .comparison-page.figma-frame .comparison-scroll { --comparison-label: min(16vw, 300px); --comparison-column: min(26vw, 496px); }
+  .storefront .comparison-page.figma-frame .comparison-subtitle { margin: 3px 0 14px; color: var(--shop-muted); }
+  .storefront .comparison-page.figma-frame .comparison-product {
+    min-height: 208px; border: 2px solid var(--archive-line); border-radius: 24px;
+  }
+  .storefront .comparison-page.figma-frame .comparison-toolbar .store-button {
+    --button-bg: #ffeded; --button-color: #9c2828; --button-hover: #f9dede;
+  }
+  .storefront .comparison-page.figma-frame .comparison-product-actions .comparison-open {
+    flex: 0 1 152px; color: white; border-color: var(--archive-line); background: var(--archive-line);
+  }
+  .storefront .comparison-page.figma-frame .comparison-product-actions .comparison-open:hover { background: #373737; }
+  .storefront .comparison-page.figma-frame .comparison-product-actions [data-tone='danger'] {
+    flex: 0 1 112px; --button-bg: #ffeded; --button-line: #c74a4a; --button-color: #922b2b;
+  }
+  .storefront .comparison-page.figma-frame .comparison-note { padding: 14px 22px; border-radius: 20px; background: #eaf3ff; }
+}
+
+@media (min-width: 1680px) {
+  .storefront .figma-detail-frame {
+    grid-template-columns: minmax(0, min(42vw, 806px)) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto; gap: 30px clamp(40px, 4.6875vw, 90px);
+    min-height: calc(100svh - 100px); width: min(100%, var(--archive-width)); padding: 30px;
+  }
+  .storefront .figma-detail-frame .detail-bottom { display: none; }
+  .storefront .figma-detail-frame .detail-image {
+    aspect-ratio: 1; background: white; border: 1px solid #737373; border-radius: 60px;
+  }
+  .storefront .figma-detail-frame .detail-image .catalog-product-photo { padding: 0; }
+  .storefront .figma-detail-frame .detail-content { display: flex; flex-direction: column; min-width: 0; align-self: stretch; }
+  .storefront .figma-detail-frame .detail-content h1 { font-size: clamp(68px, 6.66vw, 128px); line-height: 1; margin: 0 0 15px; letter-spacing: -.025em; }
+  .storefront .figma-detail-frame .detail-description { font-size: 19px; line-height: 1.4; }
+  .storefront .figma-detail-frame .product-configuration { order: 2; border: 0; padding: 0; margin: auto 0 0; }
+  .storefront .figma-detail-frame .variant-display { min-height: 54px; font-size: 18px; border-radius: 16px; }
+  .storefront .figma-detail-frame .detail-price { font-size: clamp(64px, 5vw, 96px); line-height: 1; letter-spacing: -.02em; }
+  .storefront .figma-detail-frame .product-stock-status { font-size: 18px; }
+  .storefront .figma-detail-frame .purchase-state { margin: 8px 0 0; }
+  .storefront .figma-detail-frame .spec-list { font-size: clamp(18px, 1.9vw, 38px); line-height: 1.18; color: var(--shop-muted); }
+  .storefront .figma-detail-frame .spec-list div { grid-template-columns: auto minmax(10px, 1fr) auto; border: 0; padding: 2px 0; }
+  .storefront .figma-detail-frame .spec-list div::after { content: ''; align-self: end; transform: translateY(-4px); }
+  .storefront .figma-detail-frame .spec-list b { grid-column: 3; }
+  .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) .detail-gallery { grid-column: 1 / -1; }
+  .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) {
+    grid-template-columns: minmax(0, 820px); grid-template-rows: auto auto auto; min-height: 0;
+  }
+  .figma-detail-footer { grid-column: 1 / -1; justify-content: space-between; padding: 0; }
+  .figma-detail-purchase { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; min-width: 0; }
+  .figma-detail-purchase .product-icon-actions { --control-height: 84px; --control-glyph: 44px; gap: 14px; align-items: center; }
+  .figma-detail-purchase :is(.figma-brand-link, .product-icon-actions .store-button:not(.purchase-cart-status)) {
+    --button-bg: white; --button-line: var(--archive-line); --button-hover: #f0f0f0;
+  }
+  .figma-detail-purchase .purchase-cart-status { font-size: 16px; min-height: 44px; }
+  .figma-detail-purchase .purchase-button { flex: 0 1 auto; --control-height: 84px; padding-inline: 20px; }
+  .figma-detail-purchase .purchase-button:disabled { --button-bg: #eff0f2; --button-line: #d4d8dd; }
+
+  /* Real cart quantities, reservations and the quote remain the source of
+     truth. The two-column archive contains no active fictitious delivery. */
+  .storefront :is(.figma-cart-frame, .figma-checkout-frame) {
+    position: relative; width: min(100%, var(--archive-width)); max-width: none;
+    min-height: calc(100svh - 100px); padding: 30px;
+  }
+  .storefront :is(.figma-cart-frame, .figma-checkout-frame) > h1 { font-size: 48px; line-height: 1.12; }
+  .storefront .figma-cart-frame > h1 { position: absolute; inset: 30px auto auto 30px; }
+  .storefront .figma-cart-frame .cart-layout { grid-template-columns: minmax(0, 1.696fr) minmax(0, 1fr); gap: 0; min-height: calc(100svh - 160px); align-items: stretch; }
+  .storefront .figma-cart-frame .cart-items-section { display: flex; flex-direction: column; padding: 70px 30px 0 0; }
+  .storefront .figma-cart-frame .cart-products { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 350px)); gap: 20px; }
+  .storefront .figma-cart-frame .customer-cart-product { align-content: start; border: 0; }
+  .storefront .figma-cart-frame .cart-product-main { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .storefront .figma-cart-frame .cart-product-image { height: 201px; border-radius: 16px; background: white; }
+  .storefront .figma-cart-frame .cart-product-image:has(.product-photo-missing) { background: var(--shop-soft); }
+  .storefront .figma-cart-frame .cart-product-info { gap: 7px; padding-inline: 18px; font-size: 19px; }
+  .storefront .figma-cart-frame .cart-product-info b { order: -1; font-size: 48px; line-height: 1; }
+  .storefront .figma-cart-frame .cart-product-info strong { font-size: 27px; line-height: 1.12; }
+  .storefront .figma-cart-frame .cart-line-controls { padding-inline: 8px; }
+  .storefront .figma-cart-frame .cart-bottom { --control-height: 84px; display: flex; justify-content: start; flex-wrap: wrap; gap: 30px; margin-top: auto; padding-top: 20px; }
+  .figma-cart-catalog { padding: 0; }
+  .storefront .figma-cart-frame .figma-cart-clear {
+    --control-pad: 20px; --control-glyph: 40px; --button-bg: #ffe4e4; --button-line: #e84848; --button-color: #9c2828;
+    min-height: 84px; border-radius: 999px; font-size: 32px;
+  }
+  .storefront :is(.figma-cart-frame .cart-summary, .figma-checkout-frame .checkout-summary) {
+    display: flex; flex-direction: column; align-self: stretch; gap: 14px;
+    padding: 8px 0 0 40px; border: 0; border-inline-start: 1px solid #dedede; border-radius: 0; background: white;
+  }
+  .storefront .figma-cart-frame .cart-summary > .summary-head { margin: 0; }
+  .storefront .figma-cart-frame .cart-summary :is(.summary-head h2, .summary-total, h3),
+  .storefront .figma-checkout-frame .checkout-summary :is(h2, .checkout-total) { font-size: clamp(28px, 2.5vw, 48px); line-height: 1.14; letter-spacing: -.025em; }
+  .storefront .figma-cart-frame .cart-summary .pickup-details {
+    background: #f4f4f4; border: 2px solid var(--archive-blue); border-radius: 42px; padding: 22px 28px;
+  }
+  .storefront .figma-cart-frame .pickup-details strong { font-size: 28px; }
+  .storefront .figma-cart-frame .pickup-details p { font-size: 19px; color: var(--shop-muted); }
+  .storefront .figma-cart-frame .checkout-actions { display: flex; justify-content: end; margin-top: auto; }
+  .storefront .figma-cart-frame .checkout-actions .store-button { --control-height: 84px; --control-pad: 25px; width: auto; min-width: 358px; border-radius: 999px; font-size: 32px; }
+
+  .storefront .figma-checkout-frame .checkout-layout { grid-template-columns: minmax(0, 1.696fr) minmax(0, 1fr); gap: 0; align-items: stretch; }
+  .storefront .figma-checkout-frame .checkout-fields { min-width: 0; align-content: start; gap: 18px; padding-inline-end: 40px; }
+  .figma-checkout-frame .checkout-fields .checkout-pickup { order: 2; padding-block-start: 5px; }
+  .figma-checkout-frame .checkout-fields > label:last-child { order: 3; }
+  .storefront .figma-checkout-frame .checkout-fields label, .figma-checkout-frame .checkout-identity dt { font-size: 27px; }
+  .storefront .figma-checkout-frame .checkout-fields :is(input:not([type='checkbox']), textarea),
+  .figma-checkout-frame .checkout-identity dd {
+    min-height: 70px; padding: 16px 20px; border: 1px solid #aeb1b6; border-radius: 24px;
+    background: #f4f4f4; color: var(--archive-line); font-size: 22px; line-height: 1.2;
+  }
+  .storefront .figma-checkout-frame .checkout-fields textarea { min-height: 90px; }
+  .storefront .figma-checkout-frame .checkout-identity { padding: 0; margin: 0; gap: 12px; border: 0; }
+  .figma-checkout-frame .checkout-identity dt { margin-bottom: 5px; }
+  .figma-checkout-frame .checkout-identity dd { display: grid; align-content: center; margin: 0; overflow-wrap: anywhere; }
+  .figma-checkout-frame .figma-payment-context p { margin: 10px 0 0; padding: 20px 28px; border: 2px solid var(--archive-blue); border-radius: 40px; background: #f4f4f4; font-weight: 700; font-size: 25px; }
+  .storefront .figma-checkout-frame .checkout-product { grid-template-columns: 110px minmax(0, 1fr); }
+  .storefront .figma-checkout-frame .checkout-product-art { height: 84px; }
+  .storefront .figma-checkout-frame .checkout-product :is(b, strong) { font-size: 21px; }
+  .storefront .figma-checkout-frame .checkout-product span { font-size: 16px; }
+  .storefront .figma-checkout-frame .checkout-total { margin-top: auto; }
+  .storefront .figma-checkout-frame .checkout-buttons .store-button {
+    --control-height: 84px; --control-pad: 20px; border-radius: 999px; font-size: clamp(22px, 1.6vw, 32px);
+  }
+  .storefront .figma-checkout-frame .checkout-buttons .store-button:disabled { --button-bg: #eff0f2; --button-line: #d4d8dd; }
+
+  /* Only the layout/art on information pages is restored. In-flow actions
+     must never cover the actual published return and contact information. */
+  .storefront .figma-info-frame {
+    display: flex; flex-direction: column; min-height: calc(100svh - 100px);
+    width: min(100%, var(--archive-width)); margin-inline: auto; padding: 30px;
+  }
+  .storefront .figma-info-frame > h1 { font-size: 48px; line-height: 1.125; letter-spacing: 0; margin: 0 0 34px; }
+  .figma-info-frame > .figma-actions { margin-top: auto; }
+  .storefront .figma-info-frame .info-outline-card { border: 2px solid #232323; border-radius: 32px; }
+  .storefront .figma-info-frame :is(.contact-feedback-card, .warranty-blue-card) { border-radius: 32px; background: #e8f2ff; }
+  .storefront .figma-info-frame .contacts-layout { grid-template-columns: minmax(0, .614fr) minmax(0, 1fr); min-height: 718px; }
+  .figma-info-frame .contacts-details { padding: 30px; gap: 0; }
+  .figma-info-frame .contacts-details > h2, .figma-info-frame .contact-feedback-card b { font-size: 28px; line-height: 1.12; }
+  .figma-info-frame .contacts-details > p { font-size: 16px; margin: 0 0 12px; color: #444; }
+  .figma-info-frame .contacts-details > div { flex: 1; justify-content: center; gap: 8px; padding-block: 14px; }
+  .figma-info-frame .contacts-details > div:last-child { padding-block: 14px 0; }
+  .figma-info-frame .contacts-details :is(small, span) { font-size: 16px; color: var(--shop-muted); }
+  .figma-info-frame .contacts-details :is(a, b) { font-size: 21px; line-height: 1.2; }
+  .figma-info-frame .contacts-details a[href^='tel:'] { font-size: 32px; }
+  .figma-info-frame .contacts-details a:nth-child(2) { color: var(--archive-line); }
+  .figma-info-frame .contacts-details a:is(:hover, :focus-visible) { text-decoration: underline; }
+  .figma-info-frame .contacts-right { gap: 20px; }
+  .figma-info-frame .contacts-map-card { min-height: 546px; }
+  .figma-info-frame .contacts-map-card h2 { font-size: 26px; margin: 0; }
+  .figma-info-frame .contacts-map-card > small { font-size: 16px; font-weight: 700; color: #444; }
+  .figma-info-frame .schematic-map { height: 286px; margin-block-start: 50px; border-radius: 22px; }
+  .figma-info-frame .map-footer span { font-size: 14px; color: var(--shop-muted); }
+  .figma-info-frame .map-footer .map-link {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 250px; min-height: 44px;
+    border-radius: 16px; background: #e8f2ff; color: #145cae; font-weight: 700; font-size: 16px;
+  }
+  .figma-info-frame .map-footer .map-link:hover { background: #daebff; }
+  .figma-info-frame .contact-feedback-card { min-height: 152px; padding: 24px 30px; }
+  .figma-info-frame .contact-feedback-card span { font-size: 16px; color: #444; }
+  .figma-info-frame .contact-feedback-card .feedback-link {
+    display: inline-flex; min-width: 220px; min-height: 56px; justify-content: center; align-items: center;
+    border-radius: 18px; font-size: 16px;
+  }
+
+  .storefront .figma-info-frame .warranty-layout { grid-template-columns: minmax(0, 1.92fr) minmax(0, 1fr); }
+  .figma-info-frame :is(.warranty-main, .warranty-aside) { gap: 20px; }
+  .figma-info-frame .warranty-layout :is(.info-outline-card, .warranty-blue-card) { padding: 22px 24px; }
+  .figma-info-frame .warranty-layout h2 { font-size: 26px; line-height: 1.12; margin: 0 0 10px; }
+  .figma-info-frame .warranty-layout :is(p, ol), .figma-info-frame .warranty-return-start small {
+    font-size: 16px; line-height: 1.25; color: #444;
+  }
+  .figma-info-frame .warranty-layout p:last-child { margin-bottom: 0; }
+  .figma-info-frame .warranty-facts { gap: 12px; margin: 20px 0; }
+  .figma-info-frame .warranty-facts > div { min-height: 78px; justify-content: space-between; }
+  .figma-info-frame .warranty-facts b { font-size: 19px; }
+  .figma-info-frame .warranty-facts span { font-size: 15px; color: #444; }
+  .figma-info-frame .warranty-aside .info-outline-card > a { font-size: 20px; font-weight: 700; }
+  .figma-info-frame .warranty-aside .info-outline-card a { color: #145cae; }
+}
+
+.legal-layout { display: grid; gap: 20px; }
+.legal-draft-aside { grid-row: 1; display: grid; align-content: start; gap: 14px; }
+.legal-draft-aside .legal-placeholder-note { margin: 0; }
+.legal-draft-aside h2 { font-size: 19px; line-height: 1.2; margin: 0 0 8px; }
+.legal-draft-aside p { margin: 0; }
+.legal-draft-aside .info-outline-card p { margin-block-end: 10px; }
+.legal-home-link { padding-block-start: 20px; }
+
+@media (min-width: 1680px) {
+  .not-found-screen {
+    position: relative; isolation: isolate; overflow: clip; width: min(100%, 1920px); margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: start;
+    padding: 60px 30px 30px; background: white; color: #1e1e1e;
+  }
+  .not-found-screen > h1 {
+    width: min(68%, 1253px); max-width: none; margin: 0 0 0 30px;
+    font-size: clamp(80px, 6.667vw, 128px); line-height: 1; letter-spacing: 0;
+  }
+  .not-found-screen .not-found-figma-art {
+    position: absolute; z-index: -1; grid-area: auto; inset: -24px auto auto 35.6771%; width: min(64.3229vw, 1235px);
+    max-height: none; pointer-events: none;
+  }
+  .not-found-screen .not-found-home {
+    --icon-size: 44px; display: inline-flex; height: auto; min-height: 84px; width: 440px; border-radius: 999px;
+    align-items: center; justify-content: center; gap: 20px; padding: 16px 20px; font-size: 32px; letter-spacing: 0; white-space: nowrap;
+  }
+
+  .storefront .store-cookie[open] {
+    --archive-blue: #0375ff;
+    position: fixed; isolation: isolate; inset: 0; display: flex; flex-direction: column; align-items: stretch;
+    margin: auto; width: min(100%, 1920px); height: 100dvh; max-width: 1920px; max-height: 100dvh;
+    padding: 60px 30px 30px; border: 0; border-radius: 0; overflow-x: clip; overflow-y: auto;
+  }
+  .storefront .store-cookie::backdrop { background: white; }
+  .storefront .cookie-archive-art {
+    position: absolute; z-index: -1; inset: -31px auto auto 45.46875%;
+    width: min(56.1979vw, 1079px); height: auto; pointer-events: none;
+  }
+  .storefront .store-cookie h2 {
+    width: min(100%, 1230px); margin: 0 30px 18px; font-size: clamp(72px, 6.667vw, 128px);
+    color: #1e1e1e; line-height: 1; font-weight: 700;
+  }
+  .storefront .store-cookie p { max-width: 600px; margin-inline-start: 30px; font-size: 19px; }
+  .storefront .store-cookie .cookie-policy { align-self: flex-start; margin: 0 0 18px 30px; font-size: 16px; }
+  .storefront .store-cookie-actions {
+    display: flex; flex-wrap: wrap; justify-content: end; gap: 30px; margin-top: auto; padding-block-start: 18px;
+  }
+  .storefront .store-cookie-actions .store-button {
+    flex: 0 0 auto; min-height: 84px; --control-pad: 24px; border-radius: 999px; font-size: 32px; letter-spacing: 0;
+  }
+  .storefront .store-cookie-actions .store-button[data-tone='secondary'] {
+    min-width: 308px; --button-bg: #d7eaff; --button-line: #195ec9; --button-color: #145cae; --button-hover: #c1e0ff;
+  }
+  .storefront .store-cookie-actions .store-button[data-tone='primary'] {
+    min-width: 241px; --button-bg: var(--archive-blue); --button-line: var(--archive-blue); --button-hover: #0069e6;
+  }
+
+  .storefront .legal-page.figma-info-frame { max-width: none; }
+  .storefront .legal-layout { grid-template-columns: minmax(0, 2.172fr) minmax(0, 1fr); min-height: 718px; }
+  .storefront .legal-draft-aside { grid-row: auto; gap: 20px; }
+  .storefront .legal-draft-aside .legal-placeholder-note { border-radius: 32px; padding: 26px 28px; font-size: 17px; }
+  .storefront .legal-layout h2 { font-size: 24px; }
+  .storefront .legal-draft-aside .info-outline-card { padding: 26px 28px; }
+}
+
+/* Fresh checkout confirmation: one actual payment action and a distinct link to the order record. */
+.order-receipt {
+  position: relative; isolation: isolate; display: grid; align-content: center; gap: 24px;
+  width: min(100%, 1920px); min-height: 100svh; margin-inline: auto;
+  padding: clamp(24px, 4vw, 60px) var(--shop-gutter); background: white; color: var(--shop-ink);
+}
+.order-receipt-copy { min-width: 0; }
+.order-receipt-copy h1 { font-size: clamp(40px, 7vw, 86px); line-height: 1; margin: 0 0 20px; letter-spacing: -.025em; }
+.order-receipt-copy h1:focus { outline: none; }
+.receipt-reference { margin: 0; font-size: clamp(16px, 2vw, 25px); overflow-wrap: anywhere; }
+.storefront .order-receipt .receipt-status {
+  display: flex; flex-wrap: wrap; column-gap: 32px; row-gap: 8px; width: fit-content;
+  padding: 0; margin: 16px 0 0; border: 0; background: transparent;
+}
+.storefront .order-receipt .receipt-status dd { font-size: clamp(19px, 2.2vw, 28px); }
+.order-receipt-symbol {
+  display: grid; place-items: center; width: min(34vw, 136px); aspect-ratio: 1; justify-self: start;
+  border-radius: 50%; background: #64c755; color: white; pointer-events: none;
+}
+.order-receipt-symbol .app-icon { width: 68%; height: 68%; }
+.order-receipt-symbol .app-icon-fallback { stroke-width: 3.4; }
+.order-receipt-actions, .order-receipt-next { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; }
+.order-receipt-actions { justify-content: space-between; }
+.order-receipt-actions .receipt-payment { min-width: 0; max-width: 100%; }
+.order-receipt-actions .receipt-payment p { max-width: 58ch; margin: 0 0 10px; }
+.order-receipt-actions .receipt-done {
+  --button-bg: #0069e5; --button-line: #0069e5; --button-hover: #005fcf; --button-pressed: #0056be;
+}
+@media (max-width: 620px) {
+  .order-receipt { gap: 20px; }
+  .order-receipt-actions, .order-receipt-actions .receipt-payment { display: grid; justify-items: stretch; }
+  .order-receipt-actions { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .order-receipt-next > .store-button { flex: 1 1 auto; }
+}
+
+@media (min-width: 1680px) {
+  .order-receipt {
+    align-content: stretch; grid-template-rows: minmax(0, 1fr) auto; gap: 28px;
+    padding: 60px 30px 30px; overflow: clip;
+  }
+  .order-receipt-copy { max-width: min(53%, 970px); margin-inline-start: 30px; }
+  .order-receipt-copy h1 { font-size: clamp(84px, 6.667vw, 128px); letter-spacing: 0; }
+  .order-receipt-symbol {
+    position: absolute; z-index: -1; inset: min(17.4074svh, 188px) auto auto 54.1667%;
+    width: min(39.375vw, 756px, 70svh);
+  }
+  .order-receipt-actions, .order-receipt-next { gap: 20px 30px; }
+  .order-receipt-actions .store-button {
+    --control-height: 84px; --control-pad: 24px; border-radius: 999px; font-size: 32px; letter-spacing: 0;
+  }
+  .order-receipt-actions .receipt-done { min-width: 155px; --button-bg: #0375ff; --button-line: #0375ff; }
+  .order-receipt-actions .receipt-details-button {
+    min-width: 277px; --button-bg: #d7eaff; --button-line: #195ec9; --button-color: #145cae; --button-hover: #c1e0ff;
+  }
+
+  .figma-favorites-empty { position: relative; isolation: isolate; overflow: clip; }
+  .storefront .figma-favorites-empty > img {
+    position: absolute; z-index: -1; grid-area: auto; inset: 30px auto auto 46.1979%;
+    width: min(53.8021vw, 1033px); height: auto; max-height: none; pointer-events: none;
+  }
+  .storefront .figma-cart-frame .cart-summary { padding-block-start: 18px; gap: 0; }
+  .storefront .figma-cart-frame .cart-summary .summary-head { align-items: baseline; margin: 0 0 18px; }
+  .storefront .figma-cart-frame .summary-head span { font-size: clamp(22px, 1.4584vw, 28px); }
+  .storefront .figma-cart-frame .figma-cart-amounts { display: grid; margin: 0; }
+  .figma-cart-amounts > div { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 62px; font-size: 32px; font-weight: 700; }
+  .figma-cart-amounts dd { margin: 0; text-align: end; }
+  .storefront .figma-cart-frame .cart-summary .summary-total { margin: 10px 0 44px; padding: 14px 0; border: 0; }
+  .storefront .figma-cart-frame .cart-summary h3 { margin: 0 0 24px; }
+  .storefront .figma-cart-frame .pickup-details { padding-block: 26px; }
+  .storefront .figma-cart-frame .checkout-actions { padding-block-start: 20px; }
+  .storefront .figma-cart-frame .cart-summary > p { margin: 8px 0 0; }
+
+  /* Fit the normal policy at the design height; longer copies still extend the page in flow. */
+  .storefront .figma-info-frame .warranty-layout :is(.info-outline-card, .warranty-blue-card) { padding-block: 16px; }
+  .storefront .figma-info-frame :is(.warranty-main, .warranty-aside) { gap: 16px; }
+  .storefront .figma-info-frame .warranty-facts { margin-block: 14px; }
+  .storefront .figma-info-frame .warranty-facts > div { min-height: 74px; }
+}
+
+
+/* Match only the public informational frames; draft and policy copy remain current. */
+.contacts-map-card .map-pin::after { content: ''; width: 33.333%; aspect-ratio: 1; background: white; border-radius: 50%; }
+.legal-topic-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.legal-topic { min-width: 0; padding: 16px; border-radius: 18px; background: #f4f4f4; }
+.legal-topic h2 { margin: 0 0 8px; line-height: 1.15; }
+.legal-topic ul { margin: 6px 0 8px; padding-inline-start: 1.25em; font-size: 15px; line-height: 1.4; color: #444; }
+.legal-topic p { line-height: 1.4; }
+
+@media (min-width: 1680px) {
+  .figma-info-frame .contacts-map-card .map-pin {
+    left: 53.86%; top: 40.56%; transform: translate(-50%, -50%); box-shadow: none;
+  }
+  .figma-info-frame .contacts-map-card .map-caption {
+    left: calc(53.86% + 32px); top: calc(40.56% - 30px); box-shadow: none;
+  }
+  .storefront .figma-info-frame .warranty-main { gap: 20px; }
+  .storefront .figma-info-frame .warranty-main > .info-outline-card:first-child { padding-block: 14.5px; }
+  .storefront .figma-info-frame .warranty-main > .info-outline-card:first-child > p:first-of-type { margin-bottom: 8px; }
+  .storefront .figma-info-frame .warranty-main > .info-outline-card:first-child .warranty-facts { margin-block: 8px; }
+  .storefront .figma-info-frame .warranty-main > .info-outline-card:nth-child(2) {
+    display: flex; flex-direction: column; justify-content: space-between; min-height: 376px; padding-block: 22px;
+  }
+  .storefront .legal-layout .legal-document { padding: 28px 30px; gap: 10px; }
+  .storefront .legal-document > h2 { margin: 0; }
+  .legal-topic-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(222px, auto) minmax(168px, auto);
+    gap: 14px 20px; margin-block: 8px 4px;
+  }
+  .legal-topic { padding: 18px 20px; border-radius: 24px; }
+}

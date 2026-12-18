@@ -69,6 +69,10 @@
       "destination": "/"
     },
     {
+      "source": "/register/code",
+      "destination": "/"
+    },
+    {
       "source": "/favorites",
       "destination": "/"
     },
