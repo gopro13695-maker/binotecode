@@ -76,7 +76,7 @@
   }
   .storefront .store-header-tools .store-cart-button { display: none; }
   .storefront .store-header-tools > :is([data-glyph='heart'], .store-menu-button, .store-account-button) {
-    position: relative; inset-block-start: 1px;
+    position: relative;
   }
   .storefront .store-menu-button .control-icon .app-icon { display: none; }
   .storefront .store-menu-button .control-icon::after {
@@ -714,7 +714,14 @@
     inset-inline-start: 4px; top: 50%; transform: translateY(-50%);
     width: 44px; height: 44px; border-radius: 50%;
   }
-  .storefront .store-header-tools { gap: var(--home-rail); }
+  .storefront .store-header-tools {
+    --control-height: calc(76 * var(--home-u)); --control-glyph: calc(44 * var(--home-u));
+    --control-gap: calc(14 * var(--home-u)); --control-pad: calc(14 * var(--home-u));
+    gap: var(--home-rail);
+  }
+  .storefront .store-header-tools > :is(.figma-header-tool, .store-menu-button) {
+    width: var(--control-height); min-width: var(--control-height); flex: 0 0 var(--control-height);
+  }
   .storefront .store-header-tools > :is(.figma-header-city, .store-button) {
     --button-bg: white; --button-line: #1e1e1e; --button-color: #1e1e1e;
     height: var(--control-height); border: 1.5px solid var(--button-line);
@@ -787,4 +794,58 @@
     position: absolute; inset: auto auto 0 0; padding: 0; z-index: 3; pointer-events: none;
   }
   .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
+}
+
+@media (min-width: 1200px) and (max-width: 1679px) {
+  .storefront .store-cookie[open] {
+    position: fixed; isolation: isolate; inset: 0; display: flex; flex-direction: column; align-items: stretch;
+    margin: 0; width: 100%; height: 100dvh; max-width: none; max-height: 100dvh;
+    padding: calc(60 * var(--home-u)) var(--home-rail) var(--home-rail);
+    border: 0; border-radius: 0; overflow-x: clip; overflow-y: auto;
+  }
+  .storefront .store-cookie::backdrop { background: white; }
+  .storefront .store-cookie .figma-only { display: revert; }
+  .storefront .cookie-archive-art {
+    position: absolute; z-index: -1; inset: calc(-31 * var(--home-u)) auto auto 45.46875%;
+    width: 56.1979vw; height: auto; pointer-events: none;
+  }
+  .storefront .store-cookie h2 {
+    width: min(100%, calc(1230 * var(--home-u))); margin: 0 var(--home-rail) calc(18 * var(--home-u));
+    font-size: calc(128 * var(--home-u)); color: #1e1e1e; line-height: 1; font-weight: 700;
+  }
+  .storefront .store-cookie p {
+    max-width: calc(600 * var(--home-u)); margin-inline-start: var(--home-rail); font-size: max(16px, calc(19 * var(--home-u)));
+  }
+  .storefront .store-cookie .cookie-policy { align-self: flex-start; margin: 0 0 calc(18 * var(--home-u)) var(--home-rail); font-size: 15px; }
+  .storefront .store-cookie-actions {
+    display: flex; flex-wrap: wrap; justify-content: end; gap: var(--home-rail);
+    margin-top: auto; padding-block-start: max(18px, calc(18 * var(--home-u)));
+  }
+  .storefront .store-cookie-actions .store-button {
+    flex: 0 0 auto; min-height: calc(84 * var(--home-u)); --control-pad: calc(12 * var(--home-u));
+    border-radius: 999px; font-size: calc(32 * var(--home-u)); letter-spacing: 0; white-space: nowrap;
+  }
+  .storefront .store-cookie-actions .store-button[data-tone='secondary'] {
+    width: calc(308 * var(--home-u)); border: 1.5px dashed #0375ff;
+    --button-bg: #b4d6ff; --button-hover: #a4cdfd; --button-color: #0067ed;
+  }
+  .storefront .store-cookie-actions .store-button[data-tone='primary'] {
+    width: calc(241 * var(--home-u)); --button-bg: #0375ff; --button-line: #0375ff; --button-hover: #0069e6;
+  }
+
+  .not-found-screen {
+    position: relative; isolation: isolate; overflow: clip; width: 100%;
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: start;
+    padding: 3.125vw 1.5625vw 1.5625vw; background: white; color: #1e1e1e;
+  }
+  .not-found-screen > h1 { width: 70%; max-width: none; margin: 0 0 0 1.5625vw; font-size: 6.667vw; line-height: 1; letter-spacing: 0; }
+  .not-found-screen .not-found-figma-art {
+    position: absolute; z-index: -1; grid-area: auto; inset: -1.25vw auto auto 35.6771%;
+    width: 64.3229vw; height: auto; max-height: none; pointer-events: none;
+  }
+  .not-found-screen .not-found-home {
+    --icon-size: 2.3vw; display: inline-flex; height: auto; min-height: max(44px, 4.375vw);
+    width: 22.917vw; align-items: center; justify-content: center; gap: 1.04vw;
+    padding-inline: 1.04vw; border-radius: 999px; font-size: 1.667vw; letter-spacing: 0; white-space: nowrap;
+  }
 }

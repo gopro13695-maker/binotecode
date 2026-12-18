@@ -33,9 +33,21 @@ try {
         assert.equal(new URL(req.request().url()).origin, visual, 'the isolated design preview must not contact a shop API');
         return req.continue();
       });
-      await context.addInitScript(() => localStorage.setItem('binote-cookie-choice','necessary'));
       const page = await context.newPage();
       await page.goto(visual);
+      const consent = page.locator('.store-cookie[open]');
+      await consent.waitFor();
+      const bounds = await consent.boundingBox();
+      if(width>=1200) {
+        assert.ok(bounds && bounds.width >= width-1 && bounds.height >= height-1);
+        assert.ok(await consent.locator('.cookie-archive-art').isVisible());
+        const options = await consent.locator('.store-cookie-actions button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect()));
+        assert.ok(options.every(option=>option.height >= 44 && option.bottom <= height+1));
+        assert.ok(Math.abs(options[0].top-options[1].top)<1);
+      } else assert.ok(bounds && bounds.width < width);
+      if (artifact) await page.screenshot({path:join(artifact,'preview-cookie-'+width+'.png')});
+      await consent.getByRole('button',{name:'Принять нужные',exact:true}).click();
+      await consent.waitFor({state:'hidden'});
       const shelf = page.getByRole('group',{name:'Категории товаров',exact:true});
       await shelf.waitFor();
       const names = await shelf.getByRole('button').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('aria-label')));
@@ -59,6 +71,18 @@ try {
         const input = page.getByRole('searchbox',{name:'Поиск товаров'}), submit = page.getByRole('button',{name:'Найти',exact:true});
         const [i,s] = await Promise.all([input.boundingBox(),submit.boundingBox()]);
         assert.ok(i && s && s.width>=44 && s.height>=44 && s.x<i.x+i.width/2);
+        const rail = await page.locator('.store-header').evaluate(header => {
+          const rect = node => {const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+          const search = rect(header.querySelector('.store-search'));
+          const tools = [...header.querySelectorAll('.store-header-tools > button,.figma-header-city')].filter(node=>node.getClientRects().length);
+          return {search, controls:tools.map(rect), round:tools.filter(node=>node.matches('.figma-header-tool,.store-menu-button')).map(rect)};
+        });
+        assert.equal(rail.controls.length,6);
+        for (const control of rail.controls) {
+          assert.ok(Math.abs(control.h-rail.search.h)<=1.1 && Math.abs(control.y-rail.search.y)<=1.1, 'aligned masthead at '+width+': '+JSON.stringify(rail));
+        }
+        assert.equal(rail.round.length,4);
+        for (const circle of rail.round) assert.ok(Math.abs(circle.w-circle.h)<=1.1 && circle.w>=44, 'equal round targets at '+width+': '+JSON.stringify(rail));
       }
       if (artifact) await page.screenshot({path:join(artifact,'preview-'+width+'.png')});
       await shelf.getByRole('button',{name:'Аккумуляторы',exact:true}).click();
