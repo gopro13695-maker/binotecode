@@ -36,7 +36,7 @@ async function controlBox(control) {
       width: visual.width, height: visual.height, top: visual.top, right: visual.right, left: visual.left,
       centerX: group.x + group.width / 2 - (visual.x + visual.width / 2),
       centerY: group.y + group.height / 2 - (visual.y + visual.height / 2),
-      font: style.fontSize, tracking: parseFloat(style.letterSpacing), tone: node.dataset.tone,
+      font: style.fontSize, tracking: style.letterSpacing === 'normal' ? 0 : parseFloat(style.letterSpacing), tone: node.dataset.tone,
       lineCount: labelShown ? new Set([...text.getClientRects()].map(rect => rect.top)).size : 0,
       actualGap: icon && labelShown ? label.getBoundingClientRect().left - icon.getBoundingClientRect().right : null,
       groupGap: parseFloat(getComputedStyle(node.querySelector('.control-group')).columnGap),
@@ -786,7 +786,11 @@ async function runChecks() {
         const submit = tab.locator('.account-auth-submit');
         const button = await checkStoreControl(submit);
         assert.equal(button.tone, 'primary');
-        assert.ok(button.tracking < 0, 'compact labels should not have extra tracking');
+        if (width >= 1200 && width < 1680) {
+          assert.equal(button.tracking, 0, 'laptop Figma labels use the font’s natural spacing');
+        } else {
+          assert.ok(button.tracking < 0, 'compact labels should not have extra tracking');
+        }
         if (path === '/login/password') await checkStoreControl(tab.locator('.account-auth-footer .store-button'));
       }
       if (path === '/account?tab=orders') {
