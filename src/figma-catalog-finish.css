@@ -90,3 +90,173 @@
     opacity: 0;
   }
 }
+
+/* The supplied storefront artboards are 1920 wide. Keep their column and type
+   relationships on laptops; reserve actual pixels for readable SKU details and
+   44px targets. These rules do not change the phone or the original 1920 view. */
+@media (1200px <= width < 1680px) {
+  .storefront :is(.catalog-screen, .figma-listing-frame, .figma-search-frame, .figma-detail-frame) {
+    --design-px: calc(100vw / 1920);
+    --edge: calc(30 * var(--design-px));
+    --masthead: var(--store-masthead-height, calc(100 * var(--design-px)));
+    --action-h: calc(84 * var(--design-px));
+    --action-type: calc(32 * var(--design-px));
+    --card-image-h: calc(201 * var(--design-px));
+    --shop-ink: #1e1e1e;
+    width: 100%; max-width: none; min-height: calc(100svh - var(--masthead));
+    padding: var(--edge); color: var(--shop-ink);
+  }
+  .storefront :is(.catalog-screen, .figma-search-frame) { position: relative; display: flex; flex-direction: column; }
+  .storefront :is(.catalog-screen, .figma-listing-frame, .figma-search-frame, .figma-detail-frame) > .figma-actions {
+    --control-height: var(--action-h); --control-glyph: calc(44 * var(--design-px));
+    --control-gap: calc(16 * var(--design-px)); --control-pad: calc(18 * var(--design-px));
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--edge);
+  }
+  .storefront :is(.catalog-screen, .figma-listing-frame, .figma-search-frame, .figma-detail-frame) > .figma-actions .store-button {
+    min-height: var(--control-height); border-radius: 999px; font-size: var(--action-type); line-height: 1.1; letter-spacing: 0;
+  }
+  .storefront :is(.catalog-screen, .figma-listing-frame, .figma-search-frame, .figma-detail-frame) .figma-action-primary {
+    width: calc(358 * var(--design-px)); border: 0;
+    --button-bg: #0375ff; --button-hover: #0069e6; --button-pressed: #005fcf; --button-color: white;
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame, .figma-detail-frame) .figma-action-dark {
+    min-width: calc(232 * var(--design-px)); border: 0;
+    --button-bg: #1e1e1e; --button-color: white;
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame, .figma-detail-frame) .figma-action-dark .control-badge {
+    color: #1e1e1e; background: white;
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) > .store-back,
+  .storefront .figma-detail-frame > .detail-navigation { display: none; }
+
+  /* Selected category, divider and brand columns match x30 / x475 / x546.
+     Tab and wheel can still reach categories past the bottom action row. */
+  .storefront .catalog-screen :is(.store-page-heading, .catalog-sidebar-title, .catalog-brands > h2, .catalog-current-category) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0;
+  }
+  .storefront .catalog-screen .catalog-columns {
+    grid-template-columns: minmax(0, calc(445 * var(--design-px))) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr); gap: calc(40 * var(--design-px)); align-items: stretch;
+    height: max(280px, calc(100svh - var(--masthead) - 2 * var(--edge) - var(--action-h)));
+  }
+  .storefront .catalog-screen .catalog-columns > :is(.catalog-choices, .catalog-brands) {
+    min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; scroll-padding-block: 4px; padding-block-end: 4px;
+  }
+  .storefront .catalog-screen .catalog-choices { border-inline-end: 1px solid #d5d5d5; padding-inline-end: var(--edge); }
+  .storefront .catalog-screen .catalog-sidebar { align-items: start; gap: calc(10 * var(--design-px)); }
+  .storefront .catalog-screen :is(.catalog-sidebar, .brand-list) .store-button {
+    justify-content: start; min-height: max(44px, calc(72 * var(--design-px)));
+    padding: calc(8 * var(--design-px)) var(--edge); border: 0; border-radius: calc(15 * var(--design-px));
+    font-size: var(--action-type); line-height: 1.1; text-align: start;
+  }
+  .storefront .catalog-screen :is(.catalog-sidebar, .brand-list) .store-button::after { content: none; }
+  .storefront .catalog-screen .catalog-sidebar .store-button { width: auto; }
+  .storefront .catalog-screen .catalog-sidebar [aria-pressed='true'] { --button-bg: #e9e9e9; --button-hover: #dedede; }
+  .storefront .catalog-screen .brand-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(10, minmax(calc(72 * var(--design-px)), auto));
+    grid-auto-flow: column; gap: calc(10 * var(--design-px)) calc(26 * var(--design-px)); max-width: calc(1022 * var(--design-px));
+  }
+  .storefront .catalog-screen .brand-list:has(> :nth-child(21)) { grid-auto-flow: row; grid-template-rows: none; }
+  .storefront .catalog-screen .brand-list .store-button { --button-bg: transparent; }
+  .storefront .catalog-screen .catalog-brands .store-state { padding: calc(12 * var(--design-px)) var(--edge); border: 0; background: none; }
+  .storefront .catalog-screen .catalog-brands .store-state h2 { font-size: var(--action-type); }
+  .storefront .catalog-screen .figma-brand-prefix { display: inline; }
+  .storefront .catalog-screen .figma-catalog-actions { justify-content: space-between; margin-block-start: auto; }
+  .storefront .catalog-screen .figma-catalog-actions > .figma-action-primary { width: calc(353 * var(--design-px)); }
+  .storefront .catalog-screen .figma-catalog-sort { display: flex; align-items: center; flex-wrap: wrap; gap: var(--edge); }
+  .storefront .catalog-screen .figma-catalog-sort > span { margin-inline-end: var(--edge); color: #707070; font-size: var(--action-type); font-weight: 700; }
+  .storefront .catalog-screen .figma-catalog-sort .store-button { --button-bg: #e9e9e9; --button-hover: #ddd; }
+  .storefront .catalog-screen .figma-catalog-sort .store-button[aria-pressed='true'] { --button-bg: #0375ff; --button-color: white; --button-hover: #0069e6; }
+
+  /* A row of five real products starts at y218 on the 1920 source. The price
+     comes first visually, but SKU, stock and accessible actions stay available. */
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-heading { margin: 0; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-heading h1,
+  .storefront .figma-search-frame .listing-heading p { margin: 0; font-size: calc(48 * var(--design-px)); font-weight: 700; line-height: 1; letter-spacing: 0; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(27 * var(--design-px));
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-card { min-height: calc(350 * var(--design-px)); }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-image { height: var(--card-image-h); aspect-ratio: auto; background: white; border-radius: calc(12 * var(--design-px)); }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-image:has(.product-photo-missing) { background: var(--shop-soft); }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .catalog-product-photo { padding: 2px 4px; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-info {
+    display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-content: start;
+    grid-template-areas: 'price price' 'name name' 'sku tools' 'stock tools'; gap: 0 calc(10 * var(--design-px)); padding: calc(10 * var(--design-px)) calc(18 * var(--design-px)) 2px;
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-offer { display: contents; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-price {
+    grid-area: price; font-size: calc(48 * var(--design-px)); line-height: 1; overflow-wrap: anywhere;
+  }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-price-prefix { font-size: .5em; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-name { grid-area: name; margin-block: calc(15 * var(--design-px)) 2px; font-size: calc(30 * var(--design-px)); line-height: 1; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-sku { grid-area: sku; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-stock { grid-area: stock; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-variant-detail { grid-area: sku; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-variant-status { grid-column: 1; }
+  /* Keep the entire price on its own line at laptop widths. The two 44px
+     utilities share the metadata rows, never the price, title or photo. */
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-info::after { content: ''; grid-area: tools; min-height: 44px; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-controls { position: absolute; inset: auto calc(12 * var(--design-px)) 2px auto; padding: 0; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-controls .store-button { border-radius: 50%; }
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-main:focus-visible { outline-offset: -3px; }
+  .storefront .figma-listing-frame {
+    position: relative; display: grid; height: max(410px, calc(100svh - var(--masthead)));
+    grid-template-columns: minmax(0, 1fr) 38.12%; grid-template-rows: auto minmax(90px, 1fr) auto;
+    grid-template-areas: 'heading heading' 'results results' 'browse filter'; row-gap: var(--edge); reading-flow: grid-rows;
+  }
+  .storefront .figma-listing-frame:has(.listing-filters:not([hidden])) { grid-template-areas: 'heading heading' 'results results' 'browse filter' 'filters filters'; grid-template-rows: auto minmax(90px, 1fr) auto auto; }
+  .storefront .figma-listing-frame > .listing-heading { grid-area: heading; margin-block-end: calc(10 * var(--design-px)); }
+  .storefront .figma-listing-frame > .listing-results { grid-area: results; min-width: 0; min-height: 0; overflow-y: auto; margin-inline: -4px; padding-inline: 4px; scrollbar-width: thin; }
+  .storefront .figma-listing-frame > .listing-results:focus-visible { outline: 3px solid var(--shop-focus); outline-offset: 0; }
+  .storefront .figma-listing-frame > .figma-actions { grid-area: browse; }
+  .storefront .figma-listing-frame > .listing-toolbar { grid-area: filter; margin: 0; justify-content: end; }
+  .storefront .figma-listing-frame .listing-toolbar p,
+  .storefront .figma-listing-frame .listing-scroll-note { display: block; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .storefront .figma-listing-frame .listing-toolbar .store-button {
+    --control-height: var(--action-h); --control-glyph: calc(36 * var(--design-px)); --control-gap: calc(14 * var(--design-px)); --control-pad: calc(23 * var(--design-px));
+    --button-bg: #e9e9e9; --button-line: #777; --button-hover: #ddd; border-radius: 999px; font-size: var(--action-type);
+  }
+  .storefront .figma-listing-frame > .listing-filters { grid-area: filters; margin: 0; }
+  .storefront .figma-search-frame .listing-heading { margin-block-end: calc(40 * var(--design-px)); }
+  .storefront .figma-search-frame .listing-heading > div { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px var(--edge); }
+  .storefront .figma-search-frame > .figma-actions { margin-block-start: auto; padding-block-start: var(--edge); }
+  .storefront .figma-search-frame:has(.figma-search-empty) { isolation: isolate; overflow: clip; }
+  .storefront .figma-search-frame:has(.figma-search-empty) .listing-heading p { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .figma-search-empty .store-state { padding: 0; border: 0; background: none; width: 59%; }
+  .figma-search-empty .store-state h2 { font-size: calc(128 * var(--design-px)); line-height: 1; white-space: pre-line; letter-spacing: 0; }
+  .figma-search-empty img.figma-only { display: block; position: absolute; z-index: -1; inset: calc(-53 * var(--design-px)) auto auto 44.16667%; width: calc(1143 * var(--design-px)); height: auto; pointer-events: none; }
+
+  /* With a genuine photo, the 806 square and the x926 text rail underpin the
+     whole page. A missing photo must remain a small truthful inline message. */
+  .storefront .figma-detail-frame {
+    grid-template-columns: minmax(0, calc(806 * var(--design-px))) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto; gap: var(--edge) calc(90 * var(--design-px));
+  }
+  .storefront .figma-detail-frame .detail-image:not(:has(> .product-photo-missing)) { aspect-ratio: 1; background: white; border: 1.5px solid #707070; border-radius: calc(60 * var(--design-px)); }
+  .storefront .figma-detail-frame .detail-image .catalog-product-photo { padding: 0; }
+  .storefront .figma-detail-frame .detail-content { display: flex; flex-direction: column; align-self: stretch; min-width: 0; }
+  .storefront .figma-detail-frame .detail-content h1 { font-size: calc(128 * var(--design-px)); line-height: 1; letter-spacing: -.025em; margin: 0 0 calc(35 * var(--design-px)); }
+  .storefront .figma-detail-frame .detail-content:has(> .detail-description) h1 { margin-block-end: calc(10 * var(--design-px)); }
+  .storefront .figma-detail-frame .detail-description { margin-block-end: calc(11 * var(--design-px)); line-height: 1.35; }
+  .storefront .figma-detail-frame .spec-list { font-size: calc(38 * var(--design-px)); line-height: 1.14; color: #666; }
+  .storefront .figma-detail-frame .spec-list div { padding-block: calc(3 * var(--design-px)); }
+  .storefront .figma-detail-frame .product-configuration { order: 2; border: 0; margin: auto 0 0; padding: 0; }
+  .storefront .figma-detail-frame .purchase-state { margin: 6px 0 0; }
+  .storefront .figma-detail-frame .detail-price { font-size: calc(96 * var(--design-px)); line-height: 1; letter-spacing: -.02em; }
+  .storefront .figma-detail-frame .product-configuration > .figma-visible-cart-status { display: inline-flex; min-height: 44px; margin-block-start: 4px; }
+  .storefront .figma-detail-frame .detail-bottom { display: none; }
+  .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) .detail-content { max-width: calc(1100 * var(--design-px)); }
+  .storefront .figma-detail-frame > .figma-detail-footer { grid-column: 1 / -1; justify-content: space-between; }
+  .storefront .figma-detail-frame .figma-detail-purchase { display: grid; width: calc(1121 * var(--design-px)); min-width: 0; gap: var(--edge); grid-template-columns: minmax(0, 458fr) auto minmax(0, 405fr); }
+  .storefront .figma-detail-frame .figma-brand-link .control-label { overflow-wrap: anywhere; }
+  .storefront .figma-detail-frame .figma-detail-purchase:has(> .purchase-button[aria-label^='Войти']) { width: calc(1203 * var(--design-px)); grid-template-columns: minmax(0, 458fr) auto minmax(0, 487fr); }
+  .storefront .figma-detail-frame .figma-detail-purchase .product-icon-actions { --control-height: var(--action-h); display: flex; flex-wrap: nowrap; gap: var(--edge); align-items: center; }
+  .storefront .figma-detail-frame .figma-detail-purchase :is(.figma-brand-link, .product-icon-actions .store-button:not([aria-pressed='true'])) { --button-line: var(--shop-ink); --button-color: var(--shop-ink); --button-bg: white; --button-hover: #f0f0f0; border-width: 1.5px; }
+  .storefront .figma-detail-frame .figma-detail-purchase :is(.purchase-button, .figma-brand-link) { --control-height: var(--action-h); --control-gap: calc(12 * var(--design-px)); --control-pad: calc(10 * var(--design-px)); min-width: 0; }
+}
+
+@media (1200px <= width < 1680px) and (hover: hover) and (pointer: fine) {
+  .storefront :is(.figma-listing-frame, .figma-search-frame) .listing-card:not(:hover):not(:focus-within) .listing-controls { opacity: 0; }
+}

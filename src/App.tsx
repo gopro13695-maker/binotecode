@@ -12,6 +12,8 @@ import './storefront.css';
 import './figma-public.css';
 import './figma-account.css';
 import './figma-catalog-finish.css';
+import './figma-commerce-medium.css';
+import './figma-info-medium.css';
 import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
 import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
@@ -1837,7 +1839,7 @@ function App() {
                     <div className="map-block map-block-a"/><div className="map-block map-block-b"/><div className="map-block map-block-c"/>
                     <div className="map-road road-horizontal"/><div className="map-road road-horizontal road-second"/>
                     <div className="map-road road-vertical"/><div className="map-road road-vertical road-second"/>
-                    <div className="map-pin" aria-hidden="true" /><span className="map-caption">БИНОТЕ · Павильон 525</span>
+                    <div className="map-pin" aria-hidden="true" /><span className="map-caption">БИНОТЕ<span className="map-divider"> · </span><span className="map-pavilion">Павильон 525</span></span>
                   </div>
                   <div className="map-footer"><span>Схема условная, не в масштабе.</span><a className="map-link" href={'https://yandex.ru/maps/?text=' + encodeURIComponent('Москва, Пятницкое шоссе, 18')} target="_blank" rel="noreferrer">Найти здание на карте</a></div>
                 </article>
@@ -1918,7 +1920,14 @@ function App() {
             </article>
             <aside className="legal-draft-aside" aria-labelledby="legal-draft-title">
               <div className="legal-placeholder-note"><h2 id="legal-draft-title">Не готово к публикации</h2><p>Необходимо заполнить юридические реквизиты оператора, конкретные правовые основания, сроки хранения, список подрядчиков/получателей и процедуру отзыва согласия. Получение согласия должно фиксироваться отдельно от других документов.</p></div>
-              <div className="info-outline-card"><h2>Связаться с магазином</h2><p>По вопросам работы магазина используйте контакты Binote.</p><StoreButton onClick={() => setPage('contacts')}>Контакты магазина</StoreButton></div>
+              <div className="info-outline-card"><h2>Связаться с магазином</h2><p>По вопросам работы магазина используйте контакты Binote.</p>
+                <address className="legal-store-address">
+                  <a href="tel:+79251859612">+7 (925) 185-96-12</a>
+                  <a href="mailto:binote.ru@yandex.ru">binote.ru@yandex.ru</a>
+                  <span>{PICKUP.address}<br/>{PICKUP.location}</span><span>{PICKUP.hours}</span>
+                </address>
+                <StoreButton onClick={() => setPage('contacts')}>Контакты магазина</StoreButton>
+              </div>
             </aside>
             </div>
             <div className="legal-home-link figma-compact-only"><StoreButton icon="back" onClick={() => setPage('home')}>На главную</StoreButton></div>

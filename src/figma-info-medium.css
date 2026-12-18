@@ -1,0 +1,145 @@
+/* The original public frames are 1920 units wide. Below 1200px retain the
+   reading-first layouts; on desktop keep the Figma rails and let text grow. */
+.legal-store-address { display: none; }
+@media (min-width: 1200px) and (max-width: 1679px) {
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) {
+    --info-px: calc(100vw / 1920);
+    --info-rail: calc(30 * var(--info-px));
+    --info-gap: calc(20 * var(--info-px));
+    --info-radius: calc(32 * var(--info-px));
+    --info-body: max(12px, calc(16 * var(--info-px)));
+    width: 100%; max-width: none; min-height: calc(100svh - 100 * var(--info-px));
+    margin-inline: auto; padding: var(--info-rail); color: #1e1e1e;
+  }
+  .storefront .figma-info-frame { display: flex; flex-direction: column; }
+  .storefront .figma-info-frame > h1 {
+    margin: 0 0 calc(40 * var(--info-px)); font-size: calc(48 * var(--info-px));
+    line-height: 1; letter-spacing: 0; text-rendering: geometricPrecision;
+  }
+  .storefront .contacts-page.figma-info-frame > h1 { line-height: calc(58 * var(--info-px)); margin-bottom: var(--info-rail); }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) .figma-compact-only { display: none; }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) > .figma-actions {
+    --control-height: calc(84 * var(--info-px)); --control-glyph: calc(44 * var(--info-px));
+    --control-gap: calc(16 * var(--info-px)); --control-pad: calc(14 * var(--info-px));
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--info-rail);
+    margin-block-start: auto; padding-block-start: var(--info-rail);
+  }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) > .figma-actions .store-button {
+    min-height: var(--control-height); border: 0; border-radius: 999px; padding-inline: var(--control-pad);
+    font-size: calc(32 * var(--info-px)); line-height: 1.15; letter-spacing: 0; text-rendering: geometricPrecision;
+  }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) .figma-action-primary {
+    --button-bg: #0375ff; --button-hover: #0069e6; --button-pressed: #005fcf; min-width: calc(358 * var(--info-px));
+  }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) .figma-action-dark {
+    --button-bg: #1e1e1e; min-width: calc(232 * var(--info-px));
+  }
+  .storefront :is(.figma-info-frame, .figma-favorites-empty) .figma-action-dark .control-badge { color: #1e1e1e; background: white; }
+  .figma-info-frame :is(.contacts-layout, .warranty-layout, .legal-layout) { gap: var(--info-gap); }
+  .figma-info-frame .info-outline-card { border: max(1px, calc(2 * var(--info-px))) solid #1e1e1e; border-radius: var(--info-radius); }
+  .figma-info-frame :is(.contact-feedback-card, .warranty-blue-card) { border-radius: var(--info-radius); background: #eaf3ff; }
+
+  /* 150:4423: the contact / map columns are 700 / 1140, separated by 20. */
+  .figma-info-frame .contacts-layout { grid-template-columns: minmax(0, 700fr) minmax(0, 1140fr); min-height: calc(718 * var(--info-px)); }
+  .figma-info-frame .contacts-details { padding: var(--info-rail); gap: 0; }
+  .figma-info-frame .contacts-details > h2, .figma-info-frame .contact-feedback-card b { margin: 0; font-size: calc(28 * var(--info-px)); line-height: calc(34 * var(--info-px)); }
+  .figma-info-frame .contacts-details > p { min-height: calc(40 * var(--info-px)); margin: calc(8 * var(--info-px)) 0 calc(9 * var(--info-px)); font-size: var(--info-body); color: #444; }
+  .figma-info-frame .contacts-details > div { flex: 1; justify-content: center; gap: calc(6 * var(--info-px)); padding-block: calc(12 * var(--info-px)); }
+  .figma-info-frame .contacts-details > div:nth-of-type(-n + 2) { flex: 0 0 calc(112 * var(--info-px)); }
+  .figma-info-frame .contacts-details > div:last-of-type { padding-bottom: 0; }
+  .figma-info-frame .contacts-details :is(small, span) { font-size: var(--info-body); color: #666; }
+  .figma-info-frame .contacts-details :is(a, b) { font-size: calc(21 * var(--info-px)); line-height: 1.2; color: #1e1e1e; }
+  .figma-info-frame .contacts-details a[href^='tel:'] { font-size: calc(28 * var(--info-px)); }
+  .figma-info-frame .contacts-details a:is(:hover, :focus-visible) { text-decoration: underline; }
+  .figma-info-frame .contacts-right { gap: var(--info-gap); }
+  .figma-info-frame .contacts-map-card {
+    display: grid; align-content: start; gap: 0; position: relative; min-height: calc(546 * var(--info-px));
+    padding: calc(26 * var(--info-px) - 1px) calc(22 * var(--info-px) - 1px) calc(26 * var(--info-px) - 1px) calc(26 * var(--info-px) - 1px);
+    grid-template-rows: auto auto calc(58 * var(--info-px)) auto minmax(calc(20 * var(--info-px)), 1fr) auto;
+  }
+  .figma-info-frame .contacts-map-card h2 { margin: 0; font-size: calc(26 * var(--info-px)); line-height: calc(30 * var(--info-px)); }
+  .figma-info-frame .contacts-map-card > small { margin-top: calc(4 * var(--info-px)); color: #444; font-size: max(11px, calc(15 * var(--info-px))); font-weight: 700; line-height: calc(18 * var(--info-px)); }
+  .figma-info-frame .schematic-map {
+    grid-row: 4; width: 100%; aspect-ratio: 1092 / 286; height: auto; margin: 0; overflow: hidden;
+    border-radius: calc(22 * var(--info-px)); background: #f0f2f2 url('/assets/binote-location-blocks.svg') center / 100% 100% no-repeat;
+  }
+  .figma-info-frame .schematic-map :is(.map-block, .map-road) { display: none; }
+  .figma-info-frame .schematic-map::before {
+    content: 'Пятницкое шоссе'; position: absolute; top: 44.755%; left: 2.747%;
+    color: #767676; font-size: max(10px, calc(15 * var(--info-px))); font-weight: 700; line-height: 1.2;
+  }
+  .figma-info-frame .schematic-map .map-pin {
+    left: calc(100% * 586 / 1092); top: calc(100% * 112 / 286); width: calc(42 * var(--info-px)); height: auto;
+    aspect-ratio: 1; transform: translate(-50%, -50%); box-shadow: none;
+  }
+  .figma-info-frame .map-caption {
+    left: calc(100% * 618 / 1092); top: calc(100% * 82 / 286); min-width: calc(190 * var(--info-px));
+    padding: calc(8 * var(--info-px)) calc(14 * var(--info-px)); border-radius: calc(14 * var(--info-px)); box-shadow: none;
+    color: #1e1e1e; font-size: max(11px, calc(16 * var(--info-px))); line-height: 1.25;
+  }
+  .figma-info-frame .map-caption .map-divider { display: none; }
+  .figma-info-frame .map-caption .map-pavilion { display: block; margin-top: calc(3 * var(--info-px)); color: #666; font-size: max(10px, calc(14 * var(--info-px))); }
+  .figma-info-frame .map-footer { grid-row: 6; margin: 0; }
+  .figma-info-frame .map-footer span { font-size: max(11px, calc(14 * var(--info-px))); color: #636363; }
+  .figma-info-frame .map-footer .map-link, .figma-info-frame .contact-feedback-card .feedback-link {
+    min-width: calc(250 * var(--info-px)); min-height: max(36px, calc(40 * var(--info-px))); justify-content: center;
+    padding: 6px calc(12 * var(--info-px)); border-radius: calc(16 * var(--info-px)); font-size: var(--info-body);
+  }
+  .figma-info-frame .map-footer .map-link { color: #145cae; background: #eaf3ff; }
+  .figma-info-frame .map-footer .map-link:hover { background: #dcecff; }
+  .figma-info-frame .contact-feedback-card { gap: var(--info-gap); min-height: calc(152 * var(--info-px)); padding: var(--info-rail); }
+  .figma-info-frame .contact-feedback-card > div { align-self: flex-start; gap: calc(8 * var(--info-px)); }
+  .figma-info-frame .contact-feedback-card span { font-size: var(--info-body); color: #444; }
+  .figma-info-frame .contact-feedback-card .feedback-link { min-width: calc(220 * var(--info-px)); min-height: max(40px, calc(56 * var(--info-px))); }
+
+  /* 150:4491: keep both sides of the actual return policy visible, including
+     the replacement text which is longer than the archived mock copy. */
+  .figma-info-frame .warranty-layout { grid-template-columns: minmax(0, 1210fr) minmax(0, 630fr); }
+  .figma-info-frame :is(.warranty-main, .warranty-aside) { gap: var(--info-gap); }
+  .figma-info-frame .warranty-layout :is(.info-outline-card, .warranty-blue-card) { padding: calc(18 * var(--info-px)) calc(24 * var(--info-px)); }
+  .figma-info-frame .warranty-layout h2 { margin: 0 0 calc(8 * var(--info-px)); font-size: calc(25 * var(--info-px)); line-height: 1.15; }
+  .storefront .figma-info-frame .warranty-layout :is(p, ol, small) { color: #444; font-size: var(--info-body); line-height: 1.25; }
+  .figma-info-frame .warranty-layout ol { padding-inline-start: 1.25em; }
+  .figma-info-frame .warranty-layout p { margin: 0 0 calc(8 * var(--info-px)); }
+  .figma-info-frame .warranty-layout p:last-child { margin-bottom: 0; }
+  .figma-info-frame .warranty-main > .info-outline-card { display: flex; flex-direction: column; justify-content: space-between; min-height: calc(322 * var(--info-px)); }
+  .figma-info-frame .warranty-main > .info-outline-card + .info-outline-card { min-height: calc(376 * var(--info-px)); padding-block: calc(22 * var(--info-px)); }
+  .figma-info-frame .warranty-facts { gap: calc(12 * var(--info-px)); margin-block: calc(8 * var(--info-px)); }
+  .figma-info-frame .warranty-facts > div { min-height: calc(78 * var(--info-px)); padding: calc(12 * var(--info-px)); gap: calc(6 * var(--info-px)); justify-content: space-between; border-radius: calc(16 * var(--info-px)); }
+  .figma-info-frame .warranty-facts b { font-size: max(13px, calc(18 * var(--info-px))); }
+  .figma-info-frame .warranty-facts span { font-size: max(11px, calc(14 * var(--info-px))); color: #444; }
+  .figma-info-frame .warranty-aside > .warranty-return-start { min-height: calc(250 * var(--info-px)); }
+  .figma-info-frame .warranty-aside > article:nth-child(2) { min-height: calc(220 * var(--info-px)); }
+  .figma-info-frame .warranty-aside > article:nth-child(3) { min-height: calc(208 * var(--info-px)); }
+  .figma-info-frame .warranty-aside .info-outline-card a { color: #145cae; }
+  .figma-info-frame .warranty-aside .info-outline-card > a { display: inline-block; font-size: max(14px, calc(20 * var(--info-px))); font-weight: 700; }
+
+  /* 150:4545: two columns with four topic panels. The conspicuous warning is
+     intentionally retained: the operator has not approved the document. */
+  .figma-info-frame .legal-layout { grid-template-columns: minmax(0, 1260fr) minmax(0, 580fr); min-height: calc(718 * var(--info-px)); }
+  .figma-info-frame .legal-document { gap: calc(10 * var(--info-px)); padding: calc(28 * var(--info-px)) var(--info-rail); }
+  .figma-info-frame .legal-layout h2 { margin: 0; font-size: max(16px, calc(23 * var(--info-px))); line-height: 1.17; }
+  .figma-info-frame .legal-document p, .figma-info-frame .legal-layout ul, .figma-info-frame .legal-draft-aside p { color: #444; font-size: var(--info-body); line-height: 1.35; }
+  .figma-info-frame .legal-topic-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(calc(222 * var(--info-px)), auto) minmax(calc(168 * var(--info-px)), auto); gap: calc(14 * var(--info-px)) var(--info-gap); margin: calc(8 * var(--info-px)) 0; }
+  .figma-info-frame .legal-topic { padding: calc(18 * var(--info-px)) var(--info-gap); border-radius: calc(22 * var(--info-px)); }
+  .figma-info-frame .legal-document > p:last-child {
+    margin-block-start: auto; padding: calc(16 * var(--info-px)) var(--info-gap); border-radius: calc(14 * var(--info-px)); background: #eaf3ff;
+  }
+  .figma-info-frame .legal-store-address { display: grid; justify-items: start; gap: calc(12 * var(--info-px)); margin-block: calc(14 * var(--info-px)); font-size: var(--info-body); font-style: normal; }
+  .figma-info-frame .legal-store-address a { color: #1e1e1e; text-decoration: none; }
+  .figma-info-frame .legal-store-address a:first-child { font-size: max(14px, calc(21 * var(--info-px))); font-weight: 700; }
+  .figma-info-frame .legal-store-address a:is(:hover, :focus-visible) { text-decoration: underline; }
+  .figma-info-frame .legal-document a { overflow-wrap: anywhere; }
+  .figma-info-frame .legal-draft-aside { grid-row: auto; grid-template-rows: minmax(calc(220 * var(--info-px)), auto) 1fr; gap: var(--info-gap); }
+  .figma-info-frame .legal-draft-aside > div { padding: calc(26 * var(--info-px)) calc(28 * var(--info-px)); border-radius: var(--info-radius); }
+  .figma-info-frame .legal-draft-aside h2 { margin-bottom: calc(10 * var(--info-px)); }
+  .figma-info-frame .legal-placeholder-note p { color: inherit; }
+
+  /* 150:4739: original full-size artwork anchored to the right of the copy. */
+  .storefront .figma-favorites-empty { position: relative; isolation: isolate; overflow: clip; display: flex; flex-direction: column; align-items: start; gap: 0; }
+  .figma-favorites-empty .figma-only { display: inline; }
+  .figma-favorites-empty .store-kicker { color: inherit; font-size: calc(48 * var(--info-px)); line-height: 1; letter-spacing: 0; margin: 0 0 calc(40 * var(--info-px)); }
+  .storefront .figma-favorites-empty h1 { margin: 0; font-size: calc(128 * var(--info-px)); line-height: 1; letter-spacing: 0; text-rendering: geometricPrecision; }
+  .storefront .figma-favorites-empty > img { position: absolute; z-index: -1; top: var(--info-rail); left: calc(100% * 887 / 1920); width: calc(1033 * var(--info-px)); height: auto; max-width: none; max-height: none; pointer-events: none; }
+  .storefront .figma-favorites-empty .favorites-empty-actions { display: none; }
+}

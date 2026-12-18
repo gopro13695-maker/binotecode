@@ -172,7 +172,7 @@
   .storefront .figma-frame .store-page-heading { margin: 0 0 30px; }
 
   /* Full-width category divider and two columns of real brand results. */
-  .storefront .catalog-screen :is(.store-page-heading, .catalog-sidebar-title, .catalog-brands h2, .catalog-current-category) {
+  .storefront .catalog-screen :is(.store-page-heading, .catalog-sidebar-title, .catalog-brands > h2, .catalog-current-category) {
     position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0;
   }
   .storefront .catalog-columns {
