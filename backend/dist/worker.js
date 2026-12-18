@@ -437,6 +437,11 @@ function intParam(value, fallback, min, max) {
   const parsed = value === null ? fallback : Number(value);
   return Number.isInteger(parsed) ? Math.min(max, Math.max(min, parsed)) : fallback;
 }
+function orderableStockSql(table, key) {
+  const column = table === "inventory" ? "product_id" : "variant_id";
+  return `COALESCE((SELECT MAX(stock.quantity_on_hand-stock.quantity_reserved) FROM ${table} stock
+    JOIN warehouses wh ON wh.id=stock.warehouse_id WHERE stock.${column}=${key} AND wh.is_active=1),0)`;
+}
 async function products(ctx) {
   const url = new URL(ctx.request.url);
   const page = intParam(url.searchParams.get("page"), 1, 1, 1e5), limit = intParam(url.searchParams.get("limit"), 24, 1, 100);
@@ -480,7 +485,10 @@ async function products(ctx) {
       (SELECT i.id FROM product_images i WHERE i.product_id=p.id ORDER BY i.is_primary DESC,i.sort_order LIMIT 1) AS image_id,
       CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
         THEN COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id JOIN product_variants v ON v.id=vi.variant_id WHERE v.product_id=p.id AND v.status='active' AND w.is_active=1),0)
-        ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity
+        ELSE COALESCE((SELECT SUM(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0) END AS available_quantity,
+      CASE WHEN EXISTS(SELECT 1 FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
+        THEN (SELECT COALESCE(SUM(${orderableStockSql("variant_inventory", "v.id")}),0) FROM product_variants v WHERE v.product_id=p.id AND v.status='active')
+        ELSE ${orderableStockSql("inventory", "p.id")} END AS orderable_quantity
      FROM products p LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN categories c ON c.id=p.category_id
      WHERE ${where} ORDER BY ${order},p.id LIMIT ? OFFSET ?`,
     ...args,
@@ -505,11 +513,11 @@ async function productDetail(ctx, productKey) {
     all(
       ctx.env.DB,
       `SELECT v.id,v.sku,v.barcode,v.name,v.attributes_json,v.price_kopecks,v.old_price_kopecks,v.status,
-        COALESCE((SELECT SUM(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0) AS available_quantity
+        ${orderableStockSql("variant_inventory", "v.id")} AS available_quantity
        FROM product_variants v WHERE v.product_id=? AND v.status='active' ORDER BY v.sort_order,v.name`,
       product.id
     ),
-    first(ctx.env.DB, "SELECT COALESCE(SUM(i.quantity_on_hand-i.quantity_reserved),0) AS available_quantity FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=? AND w.is_active=1", product.id)
+    first(ctx.env.DB, `SELECT ${orderableStockSql("inventory", "?")} AS available_quantity`, product.id)
   ]);
   const availableQuantity = variants.length ? variants.reduce((sum, v) => sum + Number(v.available_quantity ?? 0), 0) : legacyStock?.available_quantity ?? 0;
   return json({ product, images, attributes, variants, availableQuantity });
@@ -869,8 +877,8 @@ async function cartLines(ctx, cartId) {
       CASE WHEN cl.variant_id IS NULL THEN p.old_price_kopecks ELSE v.old_price_kopecks END AS old_price_kopecks,
       p.category_id,
       CASE WHEN cl.variant_id IS NULL
-        THEN COALESCE((SELECT MAX(i.quantity_on_hand-i.quantity_reserved) FROM inventory i JOIN warehouses w ON w.id=i.warehouse_id WHERE i.product_id=p.id AND w.is_active=1),0)
-        ELSE COALESCE((SELECT MAX(vi.quantity_on_hand-vi.quantity_reserved) FROM variant_inventory vi JOIN warehouses w ON w.id=vi.warehouse_id WHERE vi.variant_id=v.id AND w.is_active=1),0)
+        THEN ${orderableStockSql("inventory", "p.id")}
+        ELSE ${orderableStockSql("variant_inventory", "v.id")}
       END AS available_quantity
      FROM cart_lines cl JOIN products p ON p.id=cl.product_id
      LEFT JOIN product_variants v ON v.id=cl.variant_id
@@ -897,9 +905,18 @@ async function cartAddItem(ctx) {
   const hasVariants = await first(ctx.env.DB, "SELECT id FROM product_variants WHERE product_id=? AND status='active' LIMIT 1", productId);
   if (hasVariants && !variantId) throw new HttpError(422, "VARIANT_REQUIRED", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0432\u0430\u0440\u0438\u0430\u043D\u0442 \u0442\u043E\u0432\u0430\u0440\u0430");
   const cartId = await ensureActiveCart(ctx), timestamp = now();
-  const sql = variantId ? "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active') ON CONFLICT(cart_id,variant_id) WHERE variant_id IS NOT NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at" : "INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at) SELECT ?,?,?,NULL,?,?,? WHERE EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active') ON CONFLICT(cart_id,product_id) WHERE variant_id IS NULL DO UPDATE SET quantity=MIN(cart_lines.quantity+excluded.quantity,99),updated_at=excluded.updated_at";
-  const changes = ctx.env.DB.prepare(sql).bind(...variantId ? [id(), cartId, productId, variantId, quantity, timestamp, timestamp, cartId] : [id(), cartId, productId, quantity, timestamp, timestamp, cartId]);
-  await applyCartChange(ctx, cartId, changes, "CART_CHANGED");
+  const available = variantId ? orderableStockSql("variant_inventory", "?4") : orderableStockSql("inventory", "?3");
+  const match = variantId ? "variant_id=?4" : "product_id=?3 AND variant_id IS NULL";
+  const conflict = variantId ? "(cart_id,variant_id) WHERE variant_id IS NOT NULL" : "(cart_id,product_id) WHERE variant_id IS NULL";
+  const changes = ctx.env.DB.prepare(`INSERT INTO cart_lines (id,cart_id,product_id,variant_id,quantity,created_at,updated_at)
+    SELECT ?1,?2,?3,?4,?5,?6,?6 WHERE EXISTS(SELECT 1 FROM carts WHERE id=?2 AND status='active')
+      AND ?5+COALESCE((SELECT quantity FROM cart_lines WHERE cart_id=?2 AND ${match}),0)<=MIN(99,${available})
+    ON CONFLICT${conflict} DO UPDATE SET quantity=cart_lines.quantity+excluded.quantity,updated_at=excluded.updated_at`).bind(id(), cartId, productId, variantId, quantity, timestamp);
+  if (!await applyCartChange(ctx, cartId, changes)) {
+    if (!await first(ctx.env.DB, "SELECT id FROM carts WHERE id=? AND status='active'", cartId))
+      throw new HttpError(409, "CART_CHANGED", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0435\u0451 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.");
+    throw cartQuantityError();
+  }
   return cartResponse(ctx);
 }
 async function cartUpdateItem(ctx, lineId) {
@@ -908,8 +925,15 @@ async function cartUpdateItem(ctx, lineId) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) throw new HttpError(422, "VALIDATION_ERROR", "\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043E\u0442 1 \u0434\u043E 99");
   const cart = await first(ctx.env.DB, "SELECT id FROM carts WHERE user_id=? AND status='active'", ctx.user.id);
   if (!cart) throw new HttpError(404, "CART_NOT_FOUND", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
-  const changes = ctx.env.DB.prepare("UPDATE cart_lines SET quantity=?,updated_at=? WHERE id=? AND cart_id=? AND EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active')").bind(quantity, now(), lineId, cart.id, cart.id);
-  await applyCartChange(ctx, cart.id, changes, "CART_LINE_NOT_FOUND");
+  const changes = ctx.env.DB.prepare(`UPDATE cart_lines SET quantity=?1,updated_at=?2 WHERE id=?3 AND cart_id=?4
+    AND EXISTS(SELECT 1 FROM carts WHERE id=?4 AND status='active')
+    AND (?1<=quantity OR ?1<=CASE WHEN variant_id IS NULL THEN ${orderableStockSql("inventory", "cart_lines.product_id")}
+      ELSE ${orderableStockSql("variant_inventory", "cart_lines.variant_id")} END)`).bind(quantity, now(), lineId, cart.id);
+  if (!await applyCartChange(ctx, cart.id, changes)) {
+    if (!await first(ctx.env.DB, "SELECT cl.id FROM cart_lines cl JOIN carts c ON c.id=cl.cart_id WHERE cl.id=? AND c.id=? AND c.status='active'", lineId, cart.id))
+      throw new HttpError(409, "CART_LINE_NOT_FOUND", "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0435\u0451 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.");
+    throw cartQuantityError();
+  }
   return cartResponse(ctx);
 }
 async function cartDeleteItem(ctx, lineId) {
@@ -919,12 +943,15 @@ async function cartDeleteItem(ctx, lineId) {
   await applyCartChange(ctx, cart.id, ctx.env.DB.prepare("DELETE FROM cart_lines WHERE id=? AND cart_id=? AND EXISTS(SELECT 1 FROM carts WHERE id=? AND status='active')").bind(lineId, cart.id, cart.id));
   return cartResponse(ctx);
 }
-async function applyCartChange(ctx, cartId, change, requiredCode) {
+function cartQuantityError() {
+  return new HttpError(409, "CART_QUANTITY_UNAVAILABLE", "\u041D\u0435\u043B\u044C\u0437\u044F \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u0442\u043E\u043B\u044C\u043A\u043E \u0435\u0434\u0438\u043D\u0438\u0446 \u0442\u043E\u0432\u0430\u0440\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043E\u0441\u0442\u0430\u0442\u043E\u043A \u0438 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0432 \u043A\u043E\u0440\u0437\u0438\u043D\u0435.");
+}
+async function applyCartChange(ctx, cartId, change) {
   const [result] = await ctx.env.DB.batch([
     change,
     ctx.env.DB.prepare("UPDATE carts SET updated_at=MAX(updated_at+1,?) WHERE id=? AND status='active' AND changes() > 0").bind(now(), cartId)
   ]);
-  if (requiredCode && (result.meta?.changes ?? 0) !== 1) throw new HttpError(409, requiredCode, "\u041A\u043E\u0440\u0437\u0438\u043D\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0431\u043D\u043E\u0432\u0438\u0442\u0435 \u0435\u0451 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0441\u043D\u043E\u0432\u0430.");
+  return (result.meta?.changes ?? 0) > 0;
 }
 async function clearCart(ctx) {
   await authenticate(ctx);

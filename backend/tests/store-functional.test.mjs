@@ -125,12 +125,70 @@ test('quote and placement agree for a line across active warehouses',async()=>{
   sqlite.prepare('INSERT INTO warehouses (id,name,code,is_active,created_at) VALUES (?,?,?,1,?)').run(secondary,'Дополнительный тестовый склад','FIXTURE-SECOND',Date.now());
   sqlite.prepare('INSERT INTO variant_inventory (warehouse_id,variant_id,quantity_on_hand,updated_at) VALUES (?,?,?,?)').run(secondary,'fixture_variant_large',2,Date.now());
   const {accessToken:token}=await register('warehouses@fixture.test');
-  assertStatus(await req('/cart/items','POST',{productId:'fixture_battery',variantId:'fixture_variant_large',quantity:3},token),200);
+  const purchase={productId:'fixture_battery',variantId:'fixture_variant_large',quantity:3};
+  const setPrimary=sqlite.prepare('UPDATE variant_inventory SET quantity_on_hand=? WHERE variant_id=? AND warehouse_id=?');
+  // The cart is valid when created. The later stock drop leaves 2 + 2 units
+  // across warehouses, so neither the quote nor placement may promise 3.
+  setPrimary.run(3,'fixture_variant_large',warehouseId);
+  assertStatus(await req('/cart/items','POST',purchase,token),200);
+  const before=await quoteFor(token);
+  assertStatus(before,200);
+  setPrimary.run(2,'fixture_variant_large',warehouseId);
   const quote=await req('/checkout/quote','POST',{deliveryMethod:'pickup'},token);
-  const order=await req('/checkout/orders','POST',{...orderArgs,...expectations(quote.body)},token,key());
+  const order=await req('/checkout/orders','POST',{...orderArgs,...expectations(before.body)},token,key());
   assertStatus(quote,409);
   assertStatus(order,409);
   assert.equal(order.body.error.code,'INSUFFICIENT_STOCK');
+});
+
+test('catalog, PDP and atomic cart mutations use one active warehouse per SKU; existing overstock can be reduced',async()=>{
+  const ts=Date.now();
+  const addWarehouse=sqlite.prepare('INSERT INTO warehouses (id,name,code,is_active,created_at) VALUES (?,?,?,?,?)');
+  addWarehouse.run('guard_extra','Склад 2','GUARD-2',1,ts);
+  addWarehouse.run('guard_inactive','Закрытый склад','GUARD-X',0,ts);
+  const addProduct=sqlite.prepare("INSERT INTO products(id,sku,name,slug,price_kopecks,status,created_at,updated_at) VALUES (?,?,?,?,100,'active',?,?)");
+  addProduct.run('guard_base','GUARD-BASE','Базовая деталь','guard-base',ts,ts);
+  addProduct.run('guard_model','GUARD-MODEL','Деталь с вариантами','guard-model',ts,ts);
+  sqlite.prepare('INSERT INTO product_variants(id,product_id,sku,name,price_kopecks,created_at,updated_at) VALUES (?,?,?,?,100,?,?)')
+    .run('guard_sku','guard_model','GUARD-SKU','Вариант',ts,ts);
+  for (const [table,column,id,body,url] of [
+    ['inventory','product_id','guard_base',{productId:'guard_base'},'/products/guard-base'],
+    ['variant_inventory','variant_id','guard_sku',{productId:'guard_model',variantId:'guard_sku'},'/products/guard-model'],
+  ]) {
+    const stock=sqlite.prepare(`INSERT INTO ${table}(warehouse_id,${column},quantity_on_hand,quantity_reserved,updated_at) VALUES (?,?,?,?,?)`);
+    stock.run(warehouseId,id,3,1,ts);
+    stock.run('guard_extra',id,2,0,ts);
+    stock.run('guard_inactive',id,50,0,ts);
+    const legacy = !body.variantId;
+    const search=await req('/search?q='+(legacy?'GUARD-BASE':'GUARD-SKU'));
+    assertStatus(search,200);assert.equal(search.body.items[0].orderable_quantity,2);
+    assert.equal(search.body.items[0].available_quantity,4,'staff catalog retains the combined unreserved stock');
+    const detail=await req(url);
+    assertStatus(detail,200);assert.equal(detail.body.availableQuantity,2);
+    if (!legacy) assert.equal(detail.body.variants[0].available_quantity,2);
+    const {accessToken:token}=await register(id+'@fixture.test');
+    const attempt=quantity=>req('/cart/items','POST',{...body,quantity},token);
+    const reject=result=>{assertStatus(result,409);assert.equal(result.body.error.code,'CART_QUANTITY_UNAVAILABLE');};
+    reject(await attempt(3));
+    const empty=await req('/cart','GET',undefined,token);
+    assert.deepEqual(empty.body.items,[]);
+    const concurrent=await Promise.all([attempt(1),attempt(1),attempt(1),attempt(1)]);
+    assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,200,409,409]);
+    const cart=await req('/cart','GET',undefined,token);
+    const line=cart.body.items[0];assert.equal(line.quantity,2);assert.equal(line.available_quantity,2);
+    const revision=()=>sqlite.prepare('SELECT updated_at FROM carts WHERE id=?').get(cart.body.cartId).updated_at;
+    const patch=quantity=>req('/cart/items/'+line.cart_line_id,'PATCH',{quantity},token);
+    const before=revision();
+    reject(await attempt(1));reject(await patch(3));assert.equal(revision(),before);
+    // Stock grew, then fell: allow stepwise reductions even above the new limit.
+    const setStock=sqlite.prepare(`UPDATE ${table} SET quantity_on_hand=? WHERE warehouse_id=? AND ${column}=?`);
+    setStock.run(5,'guard_extra',id);assertStatus(await patch(5),200);
+    setStock.run(2,'guard_extra',id);assertStatus(await patch(4),200);reject(await patch(5));
+    assertStatus(await patch(2),200);assertStatus(await quoteFor(token),200);
+    // The global per-line cap must not silently report successful excess adds.
+    setStock.run(200,'guard_extra',id);assertStatus(await patch(99),200);reject(await attempt(1));
+    assert.equal((await req('/cart','GET',undefined,token)).body.items[0].quantity,99);
+  }
 });
 
 test('scheduled expiry releases a real SQLite reservation, closes order and creates notice',async()=>{

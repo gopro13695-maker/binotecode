@@ -12,7 +12,9 @@
     "backend:typecheck": "tsc --noEmit -p backend/tsconfig.json",
     "backend:test": "node --experimental-strip-types --test backend/tests/*.test.mjs",
     "backend:build": "esbuild backend/src/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=backend/dist/worker.js",
-    "test:storefront": "node --experimental-strip-types scripts/test-storefront.mjs"
+    "test:storefront": "node --experimental-strip-types scripts/test-storefront.mjs",
+    "test:checkout-tabs": "node --experimental-strip-types scripts/test-checkout-tabs.mjs",
+    "test:stock-limits": "node --experimental-strip-types scripts/test-stock-limits.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

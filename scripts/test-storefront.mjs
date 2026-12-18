@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { build, preview } from 'vite';
 import { env, sqlite, startFixtureServer, fixtureHostedCheckout } from '../backend/tests/helpers/store-fixture.mjs';
+import { checkProfileDraft } from './check-profile-draft.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'binote-store-test-'));
 // Only one SKU supplies structured capacity; the other must not inherit the base model's capacity.
@@ -231,6 +232,9 @@ async function checkHeader(page) {
   if (width === 1920) {
     assert.equal(search.height, 76);
     assert.ok(Math.abs(search.left - 290) <= 1 && Math.abs(search.width - 699) <= 1, 'desktop search uses the supplied design rail');
+    const glass = await headerBar.locator('.store-search-submit svg').boundingBox();
+    assert.deepEqual([glass.x, glass.y, glass.width, glass.height], [309.5, 33.5, 33, 33],
+      'the original search vector is centered at its native size, independently of the 52px hit area');
     assert.deepEqual(await headerBar.getByRole('button', { name: 'Открыть меню' }).locator('.control-icon').evaluate(node => {
       const pseudo = getComputedStyle(node, '::after');
       return [pseudo.width, pseudo.height, pseudo.maskImage.includes('/assets/icons/settings.svg')];
@@ -251,6 +255,17 @@ async function checkHomeFlow(page) {
     assert.deepEqual(names.slice(0, 8), ['Материнские платы', 'Клавиатуры', 'Вентиляторы и кулеры', 'Шлейфы', 'Корпусные детали', 'Блоки питания', 'Экраны и матрицы', 'Аккумуляторы']);
     const anchor = page.locator('.figma-home-actions');
     assert.equal(await anchor.evaluate(node => getComputedStyle(node).position), 'absolute', 'archive actions scroll with their shelf');
+    if (page.viewportSize().width === 1920) {
+      const art = page.locator(".category-card[data-artwork='cooling'] .category-art[data-ready='true']");
+      await art.waitFor();
+      const cover = await art.evaluate(node => {
+        const tile = node.closest('button').getBoundingClientRect();
+        const image = node.getBoundingClientRect(), patch = getComputedStyle(node, '::after');
+        return [image.x - tile.x + parseFloat(patch.left), image.y - tile.y + parseFloat(patch.top),
+          parseFloat(patch.width), parseFloat(patch.height)].map(Math.round);
+      });
+      assert.deepEqual(cover, [51, 64, 92, 99], 'the cooling title backing belongs to its illustration, not to the hit target');
+    }
   }
   return names;
 }
@@ -266,7 +281,7 @@ async function checkKeyboardFocus(page, control) {
   }), ['solid', '3px', 'rgb(25, 94, 201)']);
 }
 
-try {
+async function runChecks() {
   execFileSync(process.execPath, [process.env.npm_execpath, 'run', 'prebuild'], { stdio: 'inherit' });
   process.env.VITE_API_BASE_URL = api;
   await build({ build: { outDir: temp, emptyOutDir: true }, logLevel: 'warn' });
@@ -293,6 +308,8 @@ try {
     }, { accessToken: token, withCookie });
     return context;
   };
+  await checkProfileDraft({ open, origin, api, sqlite });
+  if (process.argv.includes('--profile-draft')) return;
   const context = await open({ width: 390, height: 844 });
   const page = await context.newPage();
   const errors = [];
@@ -571,6 +588,13 @@ try {
   await fuzzyHit.click();
   await selectedSku.waitFor();
   assert.equal(await selectedSku.inputValue(), '', 'a partial SKU query must never guess a variant');
+  await selectedSku.selectOption('fixture_variant_large');
+  await skuPage.waitForURL(/\?sku=FIXTURE-102$/);
+  await skuPage.reload();
+  await skuPage.waitForFunction(() => document.querySelector('.product-variant-select select')?.value === 'fixture_variant_large');
+  assert.match(await skuPage.locator('.detail-price').innerText(), /7\s*590/);
+  await selectedSku.selectOption('');
+  await skuPage.waitForURL(url => !url.searchParams.has('sku'));
   await buyerJourney.close();
 
   // Ordinary buyers cannot see staff orders; a permitted account can fulfil one.
@@ -1280,6 +1304,10 @@ try {
   const vercel = JSON.parse(await readFile(new URL('../vercel.json',import.meta.url),'utf8'));
   assert.ok(vercel.rewrites.some(item => item.source === '/account/orders/:id' && item.destination === '/'));
   console.log(`Chromium: main commerce flows, control geometry/keyboard/cookie checks, direct links and ${routes.length} screens × ${viewportCases.length} viewports passed`);
+}
+
+try {
+  await runChecks();
 } finally {
   await browser?.close();
   await storefront?.close();

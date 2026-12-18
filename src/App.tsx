@@ -380,7 +380,9 @@ function App() {
   const [authName, setAuthName] = useState('');
   const [authConsent, setAuthConsent] = useState(false);
   const [registerErrors, setRegisterErrors] = useState<{ email?: string; password?: string; name?: string; consent?: string }>({});
-  const [profileDraft, setProfileDraft] = useState('');
+  const [profileEdit, setProfileEdit] = useState<string | null>(null);
+  const profileDraft = profileEdit ?? user?.fullName ?? '';
+  const profileRevision = useRef(0);
   const [profileBusy, setProfileBusy] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState({currentPassword: '', newPassword: '', repeated: ''});
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -435,20 +437,18 @@ function App() {
   useEffect(() => {
     if (!authToken) return;
     const controller = new AbortController();
+    const revision = profileRevision.current;
+    const isCurrent = () => !controller.signal.aborted && getAccessToken() === authToken && profileRevision.current === revision;
     apiRequest<{ user: User }>('/auth/me', { signal: controller.signal })
-      .then(response => { if (!controller.signal.aborted) setUser(response.user); })
+      .then(response => { if (isCurrent()) setUser(response.user); })
       .catch(error => {
-        if (controller.signal.aborted) return;
+        if (!isCurrent()) return;
         if (error instanceof ApiError && error.status === 401) {
-          clearAccessToken();
-          setAuthToken(null);
-          setUser(null);
+          updateSession(null);
         } else toast('Не удалось загрузить профиль. Попробуйте обновить страницу.');
       });
     return () => controller.abort();
   }, [authToken]);
-
-  useEffect(() => { setProfileDraft(user?.fullName ?? ''); }, [user]);
 
   useEffect(() => {
     setServerCart(null);
@@ -481,9 +481,27 @@ function App() {
     setQuoteError('');
     if (page !== 'checkout' || !authToken || !serverCart?.items.length || !capabilities?.onlinePaymentAvailable || !capabilities.pickupAvailable) return;
     const controller = new AbortController();
+    const refreshChangedCart = () => {
+      // The old cart may have been checked out in another tab. Never submit the new one automatically.
+      checkoutKey.current = null;
+      setCheckoutUncertain(false);
+      setPriceReview(null);
+      setCheckoutData(current => ({ ...current, comment: '' }));
+      setCheckoutError('Корзина изменилась. Проверьте товары перед оформлением.');
+      setServerCart(null);
+      setCartRetry(value => value + 1);
+    };
     apiRequest<CheckoutQuote>('/checkout/quote', { method: 'POST', body: JSON.stringify({ deliveryMethod: 'pickup' }), signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setCheckoutQuote(value); })
-      .catch(error => { if (!controller.signal.aborted) setQuoteError(error instanceof Error ? error.message : 'Не удалось проверить товары и сумму заказа'); });
+      .then(value => {
+        if (controller.signal.aborted || getAccessToken() !== authToken) return;
+        if (value.cartId !== serverCart.cartId) refreshChangedCart();
+        else setCheckoutQuote(value);
+      })
+      .catch(error => {
+        if (controller.signal.aborted || getAccessToken() !== authToken) return;
+        if (error instanceof ApiError && error.code === 'CART_EMPTY') refreshChangedCart();
+        else setQuoteError(error instanceof Error ? error.message : 'Не удалось проверить товары и сумму заказа');
+      });
     return () => controller.abort();
   }, [page, authToken, serverCart, capabilities, quoteRetry]);
 
@@ -568,9 +586,15 @@ function App() {
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
   const cartBadge = totalUnits > 99 ? '99+' : totalUnits || undefined;
   const cartLabel = 'Корзина' + (totalUnits ? ', ' + totalUnits + ' шт.' : '');
-  const selectedUnits = selectedProduct && (!productVariants.length || selectedVariant)
-    ? serverCartLines.filter(line => line.product_id === selectedProduct.id && line.variant_id === (selectedVariant?.id ?? null)).reduce((sum, line) => sum + line.quantity, 0)
-    : 0;
+  const selectedCartLine = selectedProduct && (!productVariants.length || selectedVariant)
+    ? serverCartLines.find(line => line.product_id === selectedProduct.id && line.variant_id === (selectedVariant?.id ?? null))
+    : undefined;
+  const selectedUnits = selectedCartLine?.quantity ?? 0;
+  const detailStock = selectedVariant?.available_quantity ?? selectedProduct?.availableQuantity ?? 0;
+  // An older Worker may aggregate a product's stock across warehouses, but its
+  // cart line already reports the amount that can actually be fulfilled together.
+  const selectedStock = Math.min(detailStock, selectedCartLine?.available_quantity ?? detailStock);
+  const selectedCartLimit = Math.min(99, selectedStock);
   const cartTotal = signedIn ? (serverCart?.subtotalKopecks ?? 0) / 100 : 0;
   const cartLoading = signedIn && !serverCart && !cartError;
 
@@ -799,9 +823,23 @@ function App() {
       if (getAccessToken() !== authToken) return false;
       setServerCart(result);
       setCartError('');
+      if (page === 'product' && selectedProduct) {
+        const freshLine = result.items.find(line => line.product_id === selectedProduct.id && line.variant_id === (selectedVariant?.id ?? null));
+        if (freshLine && freshLine.available_quantity > detailStock) setProductRetry(value => value + 1);
+      }
       return true;
     } catch (error) {
-      if (getAccessToken() === authToken) toast(error instanceof Error ? error.message : 'Не удалось изменить корзину');
+      if (getAccessToken() === authToken) {
+        toast(error instanceof Error ? error.message : 'Не удалось изменить корзину');
+        if (error instanceof ApiError && ['CART_QUANTITY_UNAVAILABLE', 'CART_LINE_NOT_FOUND', 'CART_CHANGED'].includes(error.code)) {
+          setCartRetry(value => value + 1);
+          if (page === 'product') setProductRetry(value => value + 1);
+          if (page === 'account' && accountTab === 'favorites') {
+            setKnownDetails({});
+            setCatalogRetry(value => value + 1);
+          }
+        }
+      }
       return false;
     } finally { cartLock.current = false; setCartBusy(false); }
   }
@@ -809,9 +847,7 @@ function App() {
   async function addToCart() {
     if (!selectedProduct) return;
     if (!signedIn) { requireSignIn('product'); return; }
-    const stock = selectedVariant?.available_quantity ?? selectedProduct.availableQuantity;
-    const quantityInCart = serverCartLines.find(item => item.product_id === selectedProduct.id && item.variant_id === (selectedVariant?.id ?? null))?.quantity ?? 0;
-    if ((productVariants.length && !selectedVariant) || quantityInCart >= Math.min(99, stock)) { toast('Доступное количество уже в корзине'); return; }
+    if ((productVariants.length && !selectedVariant) || selectedUnits >= selectedCartLimit) { toast('Доступное количество уже в корзине'); return; }
     if (await changeCart('/cart/items', 'POST', { productId: selectedProduct.id, variantId: selectedVariant?.id, quantity: 1 })) toast('Товар добавлен в корзину');
   }
 
@@ -823,10 +859,17 @@ function App() {
     setCompare(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   }
 
+  function updateSession(session: { user: User; accessToken: string } | null) {
+    if (session) setAccessToken(session.accessToken);
+    else clearAccessToken();
+    setAuthToken(session?.accessToken ?? null);
+    setUser(session?.user ?? null);
+    setProfileEdit(null);
+    setProfileBusy(false);
+  }
+
   function signedInAs(result: { user: User; accessToken: string }) {
-    setAccessToken(result.accessToken);
-    setAuthToken(result.accessToken);
-    setUser(result.user);
+    updateSession(result);
     setAuthPassword('');
     if (authNext) { setPage(authNext); setAuthNext(null); }
     else { setAccountTab('overview'); setPage('account'); }
@@ -905,6 +948,7 @@ function App() {
       checkoutKey.current = null;
       setCheckoutUncertain(false);
       setPriceReview(null);
+      setCheckoutData(current => ({ ...current, comment: '' }));
       setServerCart(null);
       setCartRetry(value => value + 1);
       setAccountOrders(null);
@@ -966,9 +1010,7 @@ function App() {
 
   async function logout() {
     const request = apiRequest('/auth/logout', { method: 'POST' });
-    clearAccessToken();
-    setAuthToken(null);
-    setUser(null);
+    updateSession(null);
     setAccountOrders(null);
     setOrderResult(null);
     setCreatedOrderId('');
@@ -1123,7 +1165,7 @@ function App() {
     if (!selectedProduct) return null;
     return <StoreButton className={'purchase-button' + (wide ? ' figma-action-dark' : '')} tone="primary" icon="cart"
       aria-label={cartBusy ? 'Добавляем…' : signedIn ? 'Добавить в корзину' : 'Войти, чтобы добавить в корзину'}
-      disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1}
+      disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || selectedUnits >= selectedCartLimit}
       onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : signedIn ? (wide ? 'Добавить в корзину' : 'В корзину') : 'Войти, чтобы добавить'}</StoreButton>;
   }
 
@@ -1198,7 +1240,7 @@ function App() {
           <StoreButton className="figma-header-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
           <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={cartBadge} aria-label={cartLabel} title="Корзина" onClick={() => setPage('cart')}>Корзина</StoreButton>
           <StoreButton className="store-menu-button" icon="menu" tone="quiet" badge={cartBadge} aria-label="Открыть меню" aria-description={totalUnits ? cartLabel : undefined} title="Разделы сайта" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
-          <StoreButton className="store-account-button" icon="user" tone="quiet" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{headerAccountLabel}</StoreButton>
+          <StoreButton className="store-account-button" icon="user" tone="quiet" data-name-layout={signedIn ? (headerAccountLabel.length > 4 ? 'compact' : 'full') : undefined} aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{headerAccountLabel}</StoreButton>
         </div>
       </header></>}
       {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
@@ -1318,7 +1360,7 @@ function App() {
                     <select value={selectedVariantId} onChange={event => {
                       const variantId = event.target.value;
                       setVariantSelection({ productRouteId, variantId });
-                      if (productSkuHint) setProductSkuHint(productVariants.find(item => item.id === variantId)?.sku || '');
+                      setProductSkuHint(productVariants.find(item => item.id === variantId)?.sku || '');
                     }}>
                       <option value="">Выберите вариант</option>
                       {productVariants.map(variant => <option key={variant.id} value={variant.id}>{variantLabel(variant)}</option>)}
@@ -1327,7 +1369,7 @@ function App() {
                 </label>}
                 <div className="purchase-state" aria-live="polite">
                   <strong className="detail-price">{selectedProduct.priceFrom && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
-                  <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант, чтобы проверить наличие' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</span>
+                  <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант, чтобы проверить наличие' : selectedStock > 0 ? 'В наличии: ' + selectedStock + ' шт.' : 'Нет в наличии'}</span>
                 </div>
                 {cartStatusControl('figma-visible-cart-status')}
                 <div className="detail-bottom">
@@ -1919,17 +1961,21 @@ function App() {
                       try {
                         const result = await apiRequest<{ user: User }>('/auth/me', { method: 'PATCH', body: JSON.stringify({ fullName: profileDraft.trim() }) });
                         if (getAccessToken() !== authToken) return;
+                        // A pending login-time GET may contain the name from before this save.
+                        profileRevision.current++;
                         setUser(result.user);
+                        setProfileEdit(current => current === profileEdit ? null : current);
                         toast('Имя сохранено');
-                      } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось сохранить имя'); }
-                      finally { setProfileBusy(false); }
+                      } catch (error) {
+                        if (getAccessToken() === authToken) toast(error instanceof Error ? error.message : 'Не удалось сохранить имя');
+                      } finally { if (getAccessToken() === authToken) setProfileBusy(false); }
                     }}>
                       <h2>Основная информация</h2>
                       <div className="profile-input-grid">
-                      <label>Имя и фамилия<input required minLength={2} maxLength={120} autoComplete="name" value={profileDraft} onChange={event => setProfileDraft(event.target.value)} /></label>
+                      <label>Имя и фамилия<input required minLength={2} maxLength={120} autoComplete="name" value={profileDraft} onChange={event => setProfileEdit(event.target.value)} /></label>
                       <label>Электронная почта<input type="email" autoComplete="email" value={user?.email || ''} readOnly /></label>
                       </div>
-                      <div className="binote-form-actions"><button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить изменения'}</button><StoreButton type="button" onClick={() => setProfileDraft(user?.fullName || '')} disabled={profileBusy || !user || user.fullName === profileDraft}>Отменить</StoreButton></div>
+                      <div className="binote-form-actions"><button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить изменения'}</button><StoreButton type="button" onClick={() => setProfileEdit(null)} disabled={profileBusy || !user || user.fullName === profileDraft}>Отменить</StoreButton></div>
                     </form>
                     <aside className="profile-help-card"><b>Ваши данные</b><p>Имя используется при оформлении заказа. Электронная почта привязана к этому аккаунту.</p><b>Обработка персональных данных</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных →</button></aside>
                   </div>

@@ -28,6 +28,7 @@ export type ProductSummary = {
   sku: string;
   price_kopecks: number;
   available_quantity: number;
+  orderable_quantity?: number;
   price_from?: number;
   variant_skus_json?: string | null;
   image_url?: string | null;
@@ -77,7 +78,7 @@ export function mapProduct(row: ProductSummary): CatalogProduct {
   return {
     id: String(row.id), title: row.name, category, categoryId: row.category_id || '', brand: row.brand_name || 'Без бренда',
     price: row.price_kopecks / 100, priceFrom: row.price_from === 1, variantSkus, article: row.sku, art: categoryArt(category), description: row.description,
-    specs: [{ label: 'Артикул', value: row.sku }], availableQuantity: row.available_quantity,
+    specs: [{ label: 'Артикул', value: row.sku }], availableQuantity: row.orderable_quantity ?? row.available_quantity,
     images: row.image_url ? [{ url: row.image_url }] : [],
   };
 }

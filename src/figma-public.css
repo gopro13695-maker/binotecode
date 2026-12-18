@@ -27,21 +27,34 @@
     border: 0;
     color: var(--archive-line);
   }
-  .storefront .store-header .wordmark { position: static; height: 76px; font-size: 72px; line-height: 1; letter-spacing: 0; }
+  /* Use the original Mabry outlines, not integer-hinted letter advances, on
+     the large display text. Leave small/UI typography at its normal setting. */
+  .storefront .store-header :is(.wordmark, input, .figma-header-city, .store-account-button),
+  .storefront .home-screen :is(.category-card, .figma-home-actions .store-button) { text-rendering: geometricPrecision; }
+  .storefront .store-header .wordmark {
+    position: static; height: 76px; translate: 0 -2px;
+    font-size: 72px; line-height: 1; letter-spacing: 0;
+  }
   .storefront .store-search {
     position: relative; height: 76px; min-height: 76px; padding: 0;
     border: 2px solid currentColor; border-radius: 999px; background: white;
   }
   .storefront .store-search input[type='search'] {
-    height: 100%; padding-inline: 68px; color: var(--archive-line); font-size: 32px;
+    height: 100%; padding: 2px 26px 0 80px; color: var(--archive-line); font-size: 30px;
     line-height: 1; font-weight: 700; text-align: center;
   }
+  /* The archive centers the prompt and the entered query on different rails.
+     Keep the text clear of the leading submit and keep the native clear action. */
+  .storefront .store-search input[type='search']:placeholder-shown { padding: 0 68px 0 86px; font-size: 32px; }
   .storefront .store-search input::placeholder { color: var(--archive-line); }
   .storefront .store-search:focus-within { border-color: var(--shop-focus); }
   .storefront .store-search-submit {
-    --icon-size: 32px;
+    --icon-size: 33px;
     position: absolute; inset-inline-start: 8px; top: 50%; transform: translateY(-50%);
     width: 52px; height: 52px; border-radius: 50%;
+  }
+  .storefront .store-search-submit .app-icon {
+    position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
   }
   .store-header-tools { --control-height: 76px; --control-glyph: 44px; --control-gap: 14px; gap: 30px; }
   .storefront .store-header-tools > :is(.figma-header-city, .store-button) {
@@ -62,7 +75,9 @@
     flex: 0 0 226px; gap: 20px; font-size: 32px; font-weight: 700; white-space: nowrap;
   }
   .storefront .store-header-tools .store-cart-button { display: none; }
-  .storefront .store-header-tools .store-menu-button { position: relative; }
+  .storefront .store-header-tools > :is([data-glyph='heart'], .store-menu-button, .store-account-button) {
+    position: relative; inset-block-start: 1px;
+  }
   .storefront .store-menu-button .control-icon .app-icon { display: none; }
   .storefront .store-menu-button .control-icon::after {
     content: ''; width: 44px; height: 44px; background: currentColor;
@@ -73,11 +88,13 @@
     color: white; background: var(--archive-line); border: 1px solid white;
   }
   .storefront .store-header-tools .store-account-button {
-    width: 191px; min-width: 191px; padding-inline: 10px; white-space: nowrap; letter-spacing: 0; font-size: 32px;
+    width: 191px; min-width: 191px; padding-inline: 14px; white-space: nowrap; letter-spacing: 0; font-size: 32px;
   }
-  .storefront .store-header-tools .store-account-button[aria-label='Личный кабинет'] { font-size: 26px; --control-gap: 10px; }
-  .storefront .store-account-button .control-group { max-inline-size: 100%; }
-  .storefront .store-account-button .control-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .storefront .store-header-tools .store-account-button[data-name-layout='compact'] { font-size: 26px; --control-gap: 10px; }
+  .storefront .store-account-button .control-group { inline-size: 100%; }
+  .storefront .store-account-button .control-label { flex: 1; min-inline-size: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; }
+  .storefront .store-account-button[data-name-layout] .control-label { text-align: end; }
+  .storefront .store-account-button[data-name-layout='full'] .control-label { padding-inline-end: 6px; }
 
   .figma-actions {
     --control-height: 84px;
@@ -99,6 +116,8 @@
   .figma-actions .figma-action-primary { width: 358px; min-width: 0; border: 0; --control-pad: 17px; }
   .figma-actions .figma-action-dark { min-width: 232px; border: 0; }
   .figma-action-dark .control-badge { color: var(--archive-line); background: white; }
+  .figma-home-actions .store-button { --control-pad: 20px; }
+  .figma-home-actions .control-group { inline-size: 100%; justify-content: flex-start; }
 
   .storefront .home-screen { width: min(100%, var(--archive-width)); padding: 30px; }
   .storefront .home-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
@@ -111,7 +130,7 @@
   .storefront .home-screen .category-grid .category-title { font-size: clamp(32px, 2.5vw, 48px); line-height: 1; }
   .home-screen .category-card[data-artwork='boards'] { --art-x: -6%; --art-y: 13.11%; }
   .home-screen .category-card[data-artwork='keyboards'] { --art-x: 0%; --art-y: 16.89%; --art-size: 100%; }
-  .home-screen .category-card[data-artwork='cooling'] { --art-x: -3.89%; }
+  .home-screen .category-card[data-artwork='cooling'] { --art-x: calc(-100% * 17 / 450); }
   .home-screen .category-card[data-artwork='cables'] { --art-y: 5.33%; }
   .home-screen .category-card[data-artwork='cases'] { --art-y: 7.11%; }
   .home-screen .category-card[data-artwork='screens'] { --art-y: 8.89%; }
@@ -121,8 +140,12 @@
     width: var(--art-size, 107.78%); height: var(--art-size, 107.78%);
   }
   .storefront .home-screen .category-card[data-artwork] .category-art img { width: 100%; height: 100%; max-width: none; object-fit: cover; mask-image: none; }
-  .storefront .home-screen .category-card[data-artwork='cooling'] .category-art img {
-    mask-image: radial-gradient(ellipse 12% 13% at 25.5% 25.5%, transparent 79%, #000 100%);
+  /* The cooling tile has its own solid patch under the title: x51/y64,
+     92×99 in the 450px tile, or x68/y64 in the inset 485px illustration. */
+  .storefront .home-screen .category-card[data-artwork='cooling'] .category-art[data-ready='true']::after {
+    content: ''; position: absolute; pointer-events: none; background: #e8e8ea;
+    inset-inline-start: calc(100% * 68 / 485); inset-block-start: calc(100% * 64 / 485);
+    inline-size: calc(100% * 92 / 485); block-size: calc(100% * 99 / 485);
   }
   /* The archive's lower pair overlaps decorative tile art. Let this pair go
      with the shelf instead of becoming a persistent blanket over controls. */
