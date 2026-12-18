@@ -682,3 +682,109 @@
     opacity: 0;
   }
 }
+
+/* The four-column Figma home scales down on ordinary desktops instead of
+   switching to the tablet presentation. Other routes keep their own reflow. */
+@media (min-width: 1200px) and (max-width: 1679px) {
+  .storefront { --home-u: calc(100vw / 1920); --home-rail: calc(30 * var(--home-u)); }
+  .storefront .store-header {
+    --control-height: calc(76 * var(--home-u)); --control-glyph: calc(44 * var(--home-u));
+    --control-gap: calc(14 * var(--home-u)); --control-pad: calc(14 * var(--home-u));
+    grid-template-columns: calc(230 * var(--home-u)) minmax(0, 1fr) auto;
+    gap: var(--home-rail); min-height: calc(100 * var(--home-u)); height: auto;
+    padding: calc(12 * var(--home-u)) var(--home-rail); border: 0; color: #1e1e1e;
+  }
+  .storefront .store-header .wordmark {
+    position: static; height: auto; font-size: calc(72 * var(--home-u));
+    letter-spacing: 0; line-height: 1; text-rendering: geometricPrecision;
+  }
+  .storefront .store-search {
+    position: relative; height: calc(76 * var(--home-u)); min-height: 46px; padding: 0;
+    border: 1.5px solid currentColor; border-radius: 999px; background: white;
+  }
+  :root:has(.storefront .store-header) { scroll-padding-block-start: calc(100vw * 112 / 1920); }
+  .storefront .store-search:focus-within { border-color: var(--shop-focus); }
+  .storefront .store-search input[type='search'] {
+    height: 100%; padding: 0 42px 0 58px; text-align: center;
+    font-size: calc(32 * var(--home-u)); font-weight: 700; line-height: 1;
+  }
+  .storefront .store-search input::placeholder { color: #1e1e1e; }
+  .storefront .store-search-submit {
+    --icon-size: calc(33 * var(--home-u)); position: absolute;
+    inset-inline-start: 4px; top: 50%; transform: translateY(-50%);
+    width: 44px; height: 44px; border-radius: 50%;
+  }
+  .storefront .store-header-tools { gap: var(--home-rail); }
+  .storefront .store-header-tools > :is(.figma-header-city, .store-button) {
+    --button-bg: white; --button-line: #1e1e1e; --button-color: #1e1e1e;
+    height: var(--control-height); border: 1.5px solid var(--button-line);
+    border-radius: 999px; font-size: calc(32 * var(--home-u)); color: var(--button-color);
+  }
+  .storefront .store-header-tools > .figma-header-tool { display: inline-flex; }
+  .storefront .store-header-tools > .figma-header-tool[data-selected='true'] {
+    --button-bg: #eff6ff; --button-line: #195ec9; --button-color: #195ec9;
+  }
+  .storefront .store-header-tools > .figma-header-city {
+    --icon-size: calc(44 * var(--home-u)); display: inline-flex; align-items: center; justify-content: center;
+    gap: calc(20 * var(--home-u)); width: calc(226 * var(--home-u)); font-weight: 700; white-space: nowrap;
+  }
+  .storefront .store-header-tools > .store-cart-button { display: none; }
+  .storefront .store-menu-button .control-icon .app-icon { display: none; }
+  .storefront .store-menu-button .control-icon::after {
+    content: ''; width: var(--control-glyph); height: var(--control-glyph); background: currentColor;
+    mask: url('/assets/icons/settings.svg') center / contain no-repeat;
+  }
+  .storefront .store-menu-button { position: relative; }
+  .storefront .store-menu-button .control-badge {
+    position: absolute; inset: 3px 3px auto auto; display: grid; min-width: 17px; height: 17px;
+    color: white; background: #1e1e1e; border: 1px solid white;
+  }
+  .storefront .store-header-tools .store-account-button {
+    width: calc(191 * var(--home-u)); padding-inline: calc(14 * var(--home-u)); letter-spacing: 0;
+  }
+  .storefront .store-account-button[data-name-layout='compact'] { font-size: calc(26 * var(--home-u)); }
+  .storefront .store-account-button .control-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  .storefront .home-screen { width: 100%; padding: var(--home-rail); }
+  .storefront .home-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
+  .storefront .home-catalog-link { display: none; }
+  .figma-home-shelf { position: relative; }
+  .storefront .home-screen .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(20 * var(--home-u)); }
+  .storefront .home-screen .category-grid .category-card {
+    aspect-ratio: 1; padding: var(--home-rail); border: 0; border-radius: calc(60 * var(--home-u)); background: #ebeaea;
+  }
+  .storefront .home-screen .category-grid .category-title { font-size: calc(48 * var(--home-u)); line-height: 1; text-rendering: geometricPrecision; }
+  .home-screen .category-card[data-artwork='boards'] { --art-x: -6%; --art-y: 13.11%; }
+  .home-screen .category-card[data-artwork='keyboards'] { --art-x: 0%; --art-y: 16.89%; --art-size: 100%; }
+  .home-screen .category-card[data-artwork='cooling'] { --art-x: calc(-100% * 17 / 450); }
+  .home-screen .category-card[data-artwork='cables'] { --art-y: 5.33%; }
+  .home-screen .category-card[data-artwork='cases'] { --art-y: 7.11%; }
+  .home-screen .category-card[data-artwork='screens'] { --art-y: 8.89%; }
+  .home-screen .category-card[data-artwork='batteries'] { --art-y: 9.56%; }
+  .storefront .home-screen .category-card[data-artwork] .category-art[data-ready='true'] {
+    position: absolute; inset: var(--art-y, 0%) auto auto var(--art-x, -4%);
+    width: var(--art-size, 107.78%); height: var(--art-size, 107.78%);
+  }
+  .storefront .home-screen .category-card[data-artwork] .category-art img { width: 100%; height: 100%; max-width: none; object-fit: cover; mask-image: none; }
+  .storefront .home-screen .category-card[data-artwork='cooling'] .category-art[data-ready='true']::after {
+    content: ''; position: absolute; pointer-events: none; background: #e8e8ea;
+    inset-inline-start: calc(100% * 68 / 485); inset-block-start: calc(100% * 64 / 485);
+    inline-size: calc(100% * 92 / 485); block-size: calc(100% * 99 / 485);
+  }
+  .figma-home-actions {
+    --control-height: calc(84 * var(--home-u)); --control-glyph: calc(44 * var(--home-u));
+    --control-gap: calc(20 * var(--home-u)); display: flex; flex-wrap: wrap;
+    gap: var(--home-rail); padding-block-start: calc(20 * var(--home-u));
+  }
+  .figma-home-actions .store-button {
+    border: 0; border-radius: 999px; font-size: calc(32 * var(--home-u)); letter-spacing: 0;
+    --control-gap: calc(13 * var(--home-u)); padding-inline: calc(15 * var(--home-u));
+  }
+  .figma-home-actions .control-label { white-space: nowrap; }
+  .figma-home-actions .figma-action-primary { width: calc(358 * var(--home-u)); --button-bg: #0375ff; --button-hover: #0069e6; }
+  .figma-home-actions .figma-action-dark { min-width: calc(232 * var(--home-u)); --button-bg: #1e1e1e; }
+  .figma-home-shelf[data-complete='true'] > .figma-home-actions {
+    position: absolute; inset: auto auto 0 0; padding: 0; z-index: 3; pointer-events: none;
+  }
+  .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
+}

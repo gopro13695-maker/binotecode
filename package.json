@@ -14,7 +14,8 @@
     "backend:build": "esbuild backend/src/index.ts --bundle --platform=browser --target=es2022 --format=esm --outfile=backend/dist/worker.js",
     "test:storefront": "node --experimental-strip-types scripts/test-storefront.mjs",
     "test:checkout-tabs": "node --experimental-strip-types scripts/test-checkout-tabs.mjs",
-    "test:stock-limits": "node --experimental-strip-types scripts/test-stock-limits.mjs"
+    "test:stock-limits": "node --experimental-strip-types scripts/test-stock-limits.mjs",
+    "test:visual-preview": "node scripts/test-visual-preview.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

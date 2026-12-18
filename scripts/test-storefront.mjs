@@ -211,7 +211,7 @@ async function checkHeader(page) {
   });
   assert.equal(search.rows, width > 620 ? 1 : 2);
   assert.ok(search.height >= 46 && search.width >= 145 && search.submitWidth >= 44 && search.submitHeight >= 44);
-  const wide = archiveLayout(width);
+  const wide = width >= 1200;
   assert.ok(wide ? search.submitLeft >= search.left && search.submitRight <= search.inputTextStart :
     search.submitLeft >= search.inputRight - 1 && search.submitRight <= search.right + 1, 'the search button does not cover the editable text');
   const headerBar = page.locator('.store-header');
@@ -248,7 +248,7 @@ async function checkHomeFlow(page) {
   assert.equal(names.length, 11);
   assert.equal(new Set(names).size, 11);
   assert.equal(await page.locator('.category-grid img').count(), 8, 'keep the eight original category illustrations');
-  const wide = archiveLayout(page.viewportSize().width);
+  const wide = page.viewportSize().width >= 1200;
   assert.equal(await page.locator('.home-catalog-link:visible').count(), wide ? 0 : 1);
   assert.equal(await page.locator('.home-screen').getByRole('button', { name: /^Корзина/ }).count(), wide ? 1 : 0);
   if (wide) {

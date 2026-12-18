@@ -1,3 +1,4 @@
+import { previewCategories } from './preview-categories';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
 import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from '../shared/store-details.ts';
@@ -391,8 +392,14 @@ function App() {
   useEffect(() => {
     const controller = new AbortController();
     const init = { signal: controller.signal };
-    setCatalogLoading(true);
     setCatalogError('');
+    if (import.meta.env.BINOTE_CATEGORY_PREVIEW) {
+      setServerCategories(previewCategories);
+      setCategory(current => current || previewCategories[0]?.name || '');
+      setCatalogLoading(false);
+      return;
+    }
+    setCatalogLoading(true);
     Promise.all([
       apiRequest<{ items: Category[] }>('/catalog/categories', init),
       apiRequest<{ items: ProductSummary[]; pages: number }>('/products?limit=100&page=1', init),
@@ -1285,7 +1292,7 @@ function App() {
                 {selectedCategory && <p className="catalog-current-category">{selectedCategory.name}</p>}
                 {catalogLoading ? <StoreState pending title="Загружаем каталог…" />
                   : catalogError ? <StoreState title="Не удалось загрузить каталог" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
-                  : !categoryProducts.length ? <StoreState title="В этой категории пока нет товаров" message="Выберите другую категорию или воспользуйтесь поиском." />
+                  : !categoryProducts.length ? <StoreState title={import.meta.env.BINOTE_CATEGORY_PREVIEW ? 'Товары не подключены к этому превью' : 'В этой категории пока нет товаров'} message={import.meta.env.BINOTE_CATEGORY_PREVIEW ? 'Здесь доступны разделы каталога для проверки дизайна.' : 'Выберите другую категорию или воспользуйтесь поиском.'} />
                   : <div className="brand-list">
                     {categoryBrands.map(item => <StoreButton key={item} aria-label={item} onClick={() => openProducts(item)}><span className="figma-brand-prefix" aria-hidden="true">{selectedCategory ? selectedCategory.name + ' ' : ''}</span>{item}</StoreButton>)}
                     {categoryBrands.length > 1 && <StoreButton onClick={() => openProducts('')}>Все бренды</StoreButton>}
