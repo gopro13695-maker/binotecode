@@ -988,7 +988,7 @@ async function runChecks() {
     return range.getClientRects().length === 1;
   }), 'long category wraps between words');
   const active = edge.locator('.catalog-sidebar [aria-pressed=true]');
-  assert.equal(await active.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(234, 240, 248)');
+  assert.equal(await active.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(233, 233, 233)');
   await long.click();
   assert.equal(await picker.getAttribute('aria-expanded'), 'false');
   assert.match(await picker.innerText(), /Дополнительные аксессуары/);
