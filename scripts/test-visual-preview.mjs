@@ -108,7 +108,7 @@ try {
           return [r.left, r.right, r.bottom, r.height];
         }),
       }));
-      const edge = height - (width >= 1680 ? 30 : width >= 1200 ? 30 * width / 1920 : 10);
+      const edge = height - (width >= 1680 ? 30 : width >= 1200 ? 30 * width / 1920 : width <= 620 ? 12 : 10);
       const initial = await dockState();
       assert.equal(initial.position, 'fixed');
       assert.equal(initial.buttons.length, 2);
