@@ -16,7 +16,8 @@
     "test:checkout-tabs": "node --experimental-strip-types scripts/test-checkout-tabs.mjs",
     "test:stock-limits": "node --experimental-strip-types scripts/test-stock-limits.mjs",
     "test:visual-preview": "node scripts/test-visual-preview.mjs",
-    "pretest:visual-preview": "npm run prebuild"
+    "pretest:visual-preview": "npm run prebuild",
+    "test:icon-motion": "node scripts/test-icon-motion.mjs"
   },
   "dependencies": {
     "react": "^19.1.0",

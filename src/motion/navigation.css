@@ -1,0 +1,103 @@
+/* All movement is opt-in. The static glyph remains the fallback for touch,
+   disabled controls and reduced motion; holding the pointer does not loop. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='search'] .nav-lens {
+    transform-origin: 15.4px 15.4px;
+    animation: nav-refocus 630ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='search'] .nav-reflection {
+    stroke-dasharray: .55 1.5;
+    animation: nav-skim 630ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='pin'] .nav-map-west {
+    transform-origin: 7.83px 12px;
+    animation: nav-fold-west 680ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='pin'] .nav-map-east {
+    transform-origin: 16.17px 12px;
+    animation: nav-fold-east 680ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='back'] .nav-back-shaft {
+    transform-origin: 19px 12px;
+    animation: nav-back-extend 560ms cubic-bezier(.33,0,.24,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='back'] .nav-back-tip {
+    animation: nav-back-point 560ms cubic-bezier(.33,0,.24,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='external'] .nav-launch-out {
+    animation: nav-depart 680ms cubic-bezier(.45,.02,.22,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='external'] .nav-launch-in {
+    animation: nav-arrive 680ms cubic-bezier(.45,.02,.22,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='menu'] .nav-menu-row {
+    transform-origin: 6px 12px;
+    animation: nav-index-row 560ms ease-in-out var(--nav-row-delay);
+  }
+  .btn-icon-motion [data-motion-name='menu'] .nav-row-first { --nav-row-length: .75; --nav-row-delay: 0ms; }
+  .btn-icon-motion [data-motion-name='menu'] .nav-row-second { --nav-row-length: .54; --nav-row-delay: 45ms; }
+  .btn-icon-motion [data-motion-name='menu'] .nav-row-third { --nav-row-length: .34; --nav-row-delay: 90ms; }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='settings'] .nav-socket {
+    transform-origin: 12.43px 12px;
+    animation: nav-socket-index 710ms cubic-bezier(.36,.02,.21,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name='settings'] .nav-detent {
+    stroke-dasharray: .5 1.5;
+    animation: nav-ratchet 710ms ease-in-out;
+  }
+}
+
+@keyframes nav-refocus { 0%, 100% { transform: scale(1); } 36% { transform: scale(.89); } }
+@keyframes nav-skim {
+  0%, 12% { stroke-dashoffset: .58; opacity: 0; }
+  36% { opacity: .8; }
+  65% { opacity: .8; }
+  89%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}
+@keyframes nav-fold-west {
+  0%, 100% { transform: skewY(0deg) scaleX(1); }
+  36% { transform: skewY(10deg) scaleX(.46); }
+}
+@keyframes nav-fold-east {
+  0%, 9%, 100% { transform: skewY(0deg) scaleX(1); }
+  51% { transform: skewY(-10deg) scaleX(.53); }
+}
+/* The tail stays planted while the tip lengthens its shaft. */
+@keyframes nav-back-extend {
+  0%, 100% { transform: scaleX(1); }
+  23% { transform: scaleX(.93); }
+  53% { transform: scaleX(1.17); }
+}
+@keyframes nav-back-point {
+  0%, 100% { transform: translateX(0); }
+  23% { transform: translateX(.98px); }
+  53% { transform: translateX(-2.38px); }
+}
+/* A fresh arrow enters the window as the preceding arrow clears its corner. */
+@keyframes nav-depart {
+  0% { transform: translate(0); opacity: 1; }
+  20% { transform: translate(-.55px,.55px); opacity: 1; }
+  48% { opacity: .85; }
+  66%, 100% { transform: translate(4.6px,-4.6px); opacity: 0; }
+}
+@keyframes nav-arrive {
+  0%, 41% { transform: translate(-3.65px,3.65px); opacity: 0; }
+  74% { opacity: 1; }
+  91%, 100% { transform: translate(0); opacity: 1; }
+}
+@keyframes nav-index-row {
+  0%, 100% { transform: scaleX(1); }
+  37%, 54% { transform: scaleX(var(--nav-row-length)); }
+}
+/* The fixed nut takes a hexagonal bit, indexes by one flat, then releases. */
+@keyframes nav-socket-index {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  34% { transform: rotate(0deg) scale(1.52); }
+  68% { transform: rotate(60deg) scale(1.52); }
+  99% { transform: rotate(60deg) scale(1); }
+}
+@keyframes nav-ratchet {
+  0%, 24% { stroke-dashoffset: .51; opacity: 0; }
+  39%, 63% { opacity: .88; }
+  89%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}

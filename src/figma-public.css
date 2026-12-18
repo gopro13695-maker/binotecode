@@ -202,7 +202,7 @@
     --button-bg: transparent; --button-line: transparent;
     border: 0; justify-content: start; min-height: 72px; padding: 10px; font-size: clamp(26px, 1.667vw, 32px);
   }
-  .storefront :is(.brand-list, .catalog-sidebar) .store-button:not([data-icon-only='true'])::after { content: none; }
+  .storefront :is(.brand-list, .catalog-sidebar) .store-button > .btn-motion-chevron { display: none; }
   .figma-catalog-actions { justify-content: space-between; padding-block-start: 0; }
   .figma-catalog-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 25px; }
   .figma-catalog-sort > span { color: #777; font-size: 28px; font-weight: 700; }

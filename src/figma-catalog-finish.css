@@ -149,7 +149,7 @@
     padding: calc(8 * var(--design-px)) var(--edge); border: 0; border-radius: calc(15 * var(--design-px));
     font-size: var(--action-type); line-height: 1.1; text-align: start;
   }
-  .storefront .catalog-screen :is(.catalog-sidebar, .brand-list) .store-button::after { content: none; }
+  .storefront .catalog-screen :is(.catalog-sidebar, .brand-list) .store-button > .btn-motion-chevron { display: none; }
   .storefront .catalog-screen .catalog-sidebar .store-button { width: auto; }
   .storefront .catalog-screen .catalog-sidebar [aria-pressed='true'] { --button-bg: #e9e9e9; --button-hover: #dedede; }
   .storefront .catalog-screen .brand-list {

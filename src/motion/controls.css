@@ -1,0 +1,74 @@
+/* Timelines start on entry, settle on the Figma silhouette and never loop. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="close"] :is(.ctl-close-fall, .ctl-close-rise) {
+    transform-origin: 12px 12px;
+    animation: ctl-close-fall 570ms cubic-bezier(.36, 0, .2, 1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="close"] .ctl-close-rise {
+    animation-name: ctl-close-rise;
+  }
+  @keyframes ctl-close-fall { 0%, 100% { transform: none } 42% { transform: rotate(27deg) scale(1.34) } }
+  @keyframes ctl-close-rise { 0%, 100% { transform: none } 42% { transform: rotate(-27deg) scale(1.34) } }
+
+  /* Three sieve levels compress towards the outlet in sequence. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="filter"] path {
+    transform-origin: 12px 12px;
+    --sieve-y: 2.8px;
+    --sieve-width: .68;
+    animation: ctl-filter-sift 540ms cubic-bezier(.4, 0, .24, 1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="filter"] .ctl-filter-mid {
+    --sieve-y: 2px; --sieve-width: .74; animation-delay: 65ms;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="filter"] .ctl-filter-tip {
+    --sieve-y: 1.4px; --sieve-width: .62; animation-delay: 130ms;
+  }
+  @keyframes ctl-filter-sift { 0%, 100% { transform: none } 43% { transform: translateY(var(--sieve-y)) scaleX(var(--sieve-width)) } }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort"] .ctl-sort-up {
+    --step: -2.35px; animation: ctl-sort-exchange 590ms cubic-bezier(.3, 0, .25, 1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort"] .ctl-sort-down {
+    --step: 2.35px; animation: ctl-sort-exchange 590ms cubic-bezier(.3, 0, .25, 1);
+  }
+  @keyframes ctl-sort-exchange { 0%, 100% { transform: none } 41% { transform: translateY(var(--step)) } }
+
+  /* Write the crossbar of the A last, as with a pen stroke. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort-alphabet"] .ctl-letter-legs {
+    animation: ctl-letter-legs 680ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort-alphabet"] .ctl-letter-bar {
+    animation: ctl-letter-bar 680ms ease-in-out;
+  }
+  @keyframes ctl-letter-legs { 0%, 100% { stroke-dasharray: 1; stroke-dashoffset: 0 } 25% { stroke-dashoffset: .68 } 76% { stroke-dashoffset: 0 } }
+  @keyframes ctl-letter-bar { 0%, 100% { stroke-dasharray: 1; stroke-dashoffset: 0 } 23%, 62% { stroke-dashoffset: 1.05; opacity: 0 } }
+
+  /* Re-rank the bars from their fixed right edge; the arrow lands as they settle. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort-popular"] :is(.ctl-rank-first, .ctl-rank-last) {
+    transform-origin: 13px 0;
+    --rank-width: 1.65; animation: ctl-rank-bars 620ms cubic-bezier(.32, 0, .22, 1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort-popular"] .ctl-rank-last {
+    --rank-width: .65;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="sort-popular"] .ctl-rank-drop {
+    animation: ctl-rank-drop 620ms cubic-bezier(.32, 0, .22, 1);
+  }
+  @keyframes ctl-rank-bars { 0%, 100% { transform: none } 40% { transform: scaleX(var(--rank-width)) } }
+  @keyframes ctl-rank-drop { 0%, 100% { transform: none } 24% { transform: translateY(-1.3px) } 60% { transform: translateY(1.65px) } }
+
+  /* Interlock two rails around a fixed intersection. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="plus"] .ctl-plus-horizontal {
+    transform-origin: 12px 12px; animation: ctl-plus-horizontal 560ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="plus"] .ctl-plus-vertical {
+    transform-origin: 12px 12px; animation: ctl-plus-vertical 560ms ease-in-out;
+  }
+  @keyframes ctl-plus-horizontal { 0%, 100% { transform: none } 36% { transform: scaleX(.57) } 68% { transform: scaleX(1.08) } }
+  @keyframes ctl-plus-vertical { 0%, 100% { transform: none } 36% { transform: scaleY(1.12) } 68% { transform: scaleY(.65) } }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion [data-motion-name="check"] .ctl-check-ink {
+    animation: ctl-check-sign 610ms cubic-bezier(.38, 0, .22, 1);
+  }
+  @keyframes ctl-check-sign { 0%, 100% { stroke-dasharray: 1; stroke-dashoffset: 0 } 28% { stroke-dashoffset: .94 } 57% { stroke-dashoffset: .71 } }
+}

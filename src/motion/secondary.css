@@ -1,0 +1,84 @@
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* Subtract from the free end; the other half of the minus stays inked. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="minus"] .sc-minus-end {
+    animation: sc-retract 480ms ease-in-out;
+  }
+  @keyframes sc-retract {
+    0%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    43% { stroke-dashoffset: .8; }
+  }
+
+  /* Run the tail into the stationary point, then write it back. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="inline-arrow"] .sc-arrow-shaft {
+    animation: sc-run-in 510ms cubic-bezier(.36, 0, .24, 1);
+  }
+  @keyframes sc-run-in {
+    0%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    40% { stroke-dashoffset: .49; }
+  }
+
+  /* The small list chevron briefly picks up a lead-in, without drifting. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="chevron-right"] .sc-entry-stem {
+    animation: sc-lead-in 540ms ease-in-out;
+  }
+  @keyframes sc-lead-in {
+    0% { opacity: 0; stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+    22% { opacity: 1; }
+    48% { opacity: 1; stroke-dashoffset: 0; }
+    100% { opacity: 0; stroke-dasharray: 1 1; stroke-dashoffset: -1; }
+  }
+
+  :is(button:not(:disabled):is(:hover,:focus-visible), .comparison-name-compact summary:is(:hover,:focus-visible), .variant-field-control:has(select:not(:disabled):is(:hover,:focus-visible))) .btn-icon-motion:is([data-motion-name="chevron-down"], [data-motion-name="chevron-up"]) :is(.sc-joint-left, .sc-joint-right) {
+    --sc-fold: 16deg;
+    transform-origin: 12px 17px;
+    animation: sc-fold 500ms ease-in-out;
+  }
+  :is(button:not(:disabled):is(:hover,:focus-visible), .comparison-name-compact summary:is(:hover,:focus-visible), .variant-field-control:has(select:not(:disabled):is(:hover,:focus-visible))) .btn-icon-motion:is([data-motion-name="chevron-down"], [data-motion-name="chevron-up"]) .sc-joint-right {
+    --sc-fold: -16deg;
+  }
+  @keyframes sc-fold {
+    0%, 100% { transform: none; }
+    42% { transform: rotate(var(--sc-fold)); }
+  }
+
+  /* Contacts part, adapter pins telescope, the last slot is traced, and the
+     little index card writes its second line just after the first. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-connector"] :is(.sc-contact-left, .sc-contact-right) {
+    --sc-contact-travel: -2px;
+    animation: sc-contacts 530ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-connector"] .sc-contact-right {
+    --sc-contact-travel: 2px;
+  }
+  @keyframes sc-contacts {
+    0%, 100% { transform: none; }
+    42% { transform: translateX(var(--sc-contact-travel)); }
+  }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-adapter"] .sc-pins {
+    animation: sc-plug 520ms ease-in-out;
+  }
+  @keyframes sc-plug {
+    0%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    45% { stroke-dashoffset: .84; }
+  }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-accessories"] .sc-last-tile {
+    animation: sc-seat-tile 610ms ease-in-out;
+  }
+  @keyframes sc-seat-tile {
+    0%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    36% { stroke-dashoffset: .62; }
+  }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-category"] .sc-row {
+    animation: sc-reindex 490ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name="category-category"] .sc-row-lower {
+    animation-delay: 80ms;
+  }
+  @keyframes sc-reindex {
+    0%, 100% { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+    39% { stroke-dashoffset: .7; }
+  }
+}

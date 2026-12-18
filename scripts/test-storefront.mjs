@@ -30,14 +30,23 @@ async function controlBox(control) {
     const icon = node.querySelector('.control-icon');
     const text = document.createRange();
     const labelShown = label?.getBoundingClientRect().width > 0;
-    if (labelShown) text.selectNodeContents(label);
+    const textLineTops = new Set();
+    if (labelShown) {
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, {
+        acceptNode: node => node.parentElement.closest('svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+      });
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        text.selectNodeContents(node);
+        for (const rect of text.getClientRects()) if (rect.height > 0) textLineTops.add(rect.top);
+      }
+    }
     const style = getComputedStyle(node);
     return {
       width: visual.width, height: visual.height, top: visual.top, right: visual.right, left: visual.left,
       centerX: group.x + group.width / 2 - (visual.x + visual.width / 2),
       centerY: group.y + group.height / 2 - (visual.y + visual.height / 2),
       font: style.fontSize, tracking: style.letterSpacing === 'normal' ? 0 : parseFloat(style.letterSpacing), tone: node.dataset.tone,
-      lineCount: labelShown ? new Set([...text.getClientRects()].map(rect => rect.top)).size : 0,
+      lineCount: textLineTops.size,
       actualGap: icon && labelShown ? label.getBoundingClientRect().left - icon.getBoundingClientRect().right : null,
       groupGap: parseFloat(getComputedStyle(node.querySelector('.control-group')).columnGap),
       background: style.backgroundColor, color: style.color,
@@ -127,7 +136,7 @@ async function checkProductControls(page) {
     await select.selectOption(sku);
     assert.equal((await page.locator('.detail-price').innerText()).replace(/\D/g, ''), price);
     stock.push(await page.locator('.product-stock-status').innerText());
-    const shown = await page.locator('.variant-display > span').evaluate(node => {
+    const shown = await page.locator('.variant-display > span:not(.btn-motion-chevron)').evaluate(node => {
       const text = document.createRange();
       text.selectNodeContents(node);
       const { left, right } = node.getBoundingClientRect();
@@ -277,7 +286,7 @@ async function checkHeader(page) {
   if (width === 1920) {
     assert.equal(search.height, 76);
     assert.ok(Math.abs(search.left - 290) <= 1 && Math.abs(search.width - 699) <= 1, 'desktop search uses the supplied design rail');
-    const glass = await headerBar.locator('.store-search-submit svg').boundingBox();
+    const glass = await headerBar.locator('.store-search-submit .app-icon > svg').boundingBox();
     assert.deepEqual([glass.x, glass.y, glass.width, glass.height], [309.5, 33.5, 33, 33],
       'the original search vector is centered at its native size, independently of the 52px hit area');
     assert.deepEqual(await headerBar.getByRole('button', { name: 'Открыть меню' }).locator('.control-icon').evaluate(node => {

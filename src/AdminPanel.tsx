@@ -1,3 +1,4 @@
+import { MotionTextGlyph } from './motion/ButtonIconMotion';
 import { useEffect, useMemo, useState } from 'react';
 import { apiRequest } from './api';
 import StaffOrders from './StaffOrders';
@@ -463,8 +464,8 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     <header className="admin-header">
       <button className="admin-brand" onClick={() => setSection(previewMode ? 'home' : hasCatalogAccess ? 'products' : 'orders')}>бинот админ-панель</button>
       <div className="admin-header-actions">
-        {previewMode ? <><button className="admin-top-pill" onClick={()=>setSection('profile')}>Главный администратор</button><button className="admin-top-icon" aria-label="Ключи доступа" onClick={()=>setSection('keys')}>⚿</button></> : <span className="staff-name">{adminName}</span>}
-        <button className="admin-top-icon" aria-label="На сайт" onClick={onExit}>☻</button>
+        {previewMode ? <><button className="admin-top-pill" onClick={()=>setSection('profile')}>Главный администратор</button><button className="admin-top-icon" aria-label="Ключи доступа" onClick={()=>setSection('keys')}><MotionTextGlyph name="staff-keys">⚿</MotionTextGlyph></button></> : <span className="staff-name">{adminName}</span>}
+        <button className="admin-top-icon" aria-label="На сайт" onClick={onExit}><MotionTextGlyph name="staff-site">☻</MotionTextGlyph></button>
       </div>
     </header>
     <aside className="admin-sidebar" aria-label="Разделы управления" tabIndex={0}>
@@ -584,7 +585,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
           <div className="admin-table-head employee-cols"><span>Сотрудник</span><span>Роль</span><span>Статус</span><span>Последняя активность</span><span /></div>
           {filteredEmployees.map(e=><div className="admin-table-row employee-cols" key={e.id}>
             <div className="admin-primary-cell"><b>{e.name}</b><small>{e.email}</small></div><span>{e.role}</span><Status value={e.active?'Активен':'Отключён'}/><small>{e.last}</small>
-            <button className="admin-more" onClick={()=>{setFormName(e.name);setFormEmail(e.email);setFormRole(e.role);setModal('employee');}}>•••</button>
+            <button className="admin-more" aria-label={`Редактировать сотрудника: ${e.name}`} onClick={()=>{setFormName(e.name);setFormEmail(e.email);setFormRole(e.role);setModal('employee');}}><MotionTextGlyph name="staff-more">•••</MotionTextGlyph></button>
           </div>)}
         </div>
         {staffManagement&&<p className="admin-footnote">Приглашения и роли станут активны после подключения сервера авторизации.</p>}
@@ -677,7 +678,7 @@ export default function AdminPanel({onExit, previewMode = false, accessToken = n
     </main>
 
     {previewMode&&modal&&<div className="admin-modal-backdrop" onClick={()=>setModal(null)}><div className="admin-modal" onClick={e=>e.stopPropagation()}>
-      <button className="admin-modal-close" onClick={()=>setModal(null)}>×</button>
+      <button className="admin-modal-close" aria-label="Закрыть окно" onClick={()=>setModal(null)}><MotionTextGlyph name="staff-close">×</MotionTextGlyph></button>
       {modal==='employee'&&<><h2>Сотрудник</h2><label>Имя<input value={formName} onChange={e=>setFormName(e.target.value)} placeholder="Имя и фамилия"/></label><label>Электронная почта<input value={formEmail} onChange={e=>setFormEmail(e.target.value)} placeholder="name@example.com"/></label><label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Администратор</option><option>Менеджер</option><option>Контент-менеджер</option></select></label><button className="admin-light-button" onClick={()=>{if(formName.trim()&&formEmail.includes('@'))setEmployees(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formName,email:formEmail,role:formRole,active:true,last:'Только что'}]);setModal(null);}}>Сохранить сотрудника</button></>}
       {modal==='key'&&<><h2>{generatedKey?'Ключ доступа создан':'Создать ключ доступа'}</h2><p>{generatedKey?'Скопируйте ключ — он больше не будет показан полностью.':'Укажите роль и параметры ключа доступа.'}</p>{generatedKey?<div className="generated-key">{generatedKey}</div>:<label>Роль<select value={formRole} onChange={e=>setFormRole(e.target.value)}><option>Менеджер</option><option>Администратор</option><option>Контент-менеджер</option></select></label>}<button className="admin-light-button" onClick={()=>{setGeneratedKey('');setModal(null);}}>Готово</button></>}
       {modal==='content'&&<><h2>Страница сайта</h2><label>Название<input value={formPage} onChange={e=>setFormPage(e.target.value)} placeholder="Название страницы"/></label><label>Адрес<input value={formPath} onChange={e=>setFormPath(e.target.value)} placeholder="/page"/></label><button className="admin-light-button" onClick={()=>{if(formPage.trim()&&formPath.trim())setPages(old=>[...old,{id:Math.max(0,...old.map(x=>x.id))+1,name:formPage,path:formPath,kind:'Информационная',updated:'Сегодня',status:'Черновик'}]);setModal(null);}}>Сохранить</button></>}

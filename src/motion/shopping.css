@@ -1,0 +1,105 @@
+/* The header glyph and a saved favorite stay solid; only an explicit false
+   selection gets the Figma outline. Hover never changes favorite state. */
+button[aria-pressed='false'] .btn-icon-motion[data-motion-name='heart'] .favorite-lobes {
+  fill: none; stroke: currentColor; stroke-width: 1.75;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* A notched receipt peeks out and settles behind the bag as the handle flexes. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='cart'] .bag-handle {
+    animation: shop-handle-fold 620ms ease-in-out;
+  }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='cart'] .bag-receipt {
+    transform-origin: 12px 8px;
+    animation: shop-receipt-tuck 620ms cubic-bezier(.27,.03,.22,1);
+  }
+
+  /* One beat in the right lobe; its short exterior echo is not a fill cue. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='heart'] .favorite-lobes {
+    animation: shop-lobe-beat 630ms ease-in-out;
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='heart'] .favorite-echo {
+    animation: shop-beat-echo 630ms ease-in-out;
+  }
+
+  /* Three columns meet at a common reading and return to their own values. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='compare'] .compare-bar {
+    transform-origin: 12px 18px;
+    animation: shop-compare-reading 660ms cubic-bezier(.36, 0, .24, 1);
+  }
+  .btn-icon-motion[data-motion-name='compare'] .compare-low { --reading: .78; }
+  .btn-icon-motion[data-motion-name='compare'] .compare-high { --reading: .5833; }
+  .btn-icon-motion[data-motion-name='compare'] .compare-short { --reading: 1.4; }
+
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='trash'] .trash-lid {
+    transform-origin: 19.5px 7px;
+    animation: shop-lid-hinge 640ms cubic-bezier(.29,.04,.22,1);
+  }
+
+  /* The bulges in the cell sweep toward the fixed positive terminal. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='battery'] .battery-stripe {
+    transform-origin: 12px 12px;
+    animation: shop-cell-charge 500ms ease-in-out var(--charge-start, 0ms);
+  }
+  .btn-icon-motion[data-motion-name='battery'] .battery-second { --charge-start: 75ms; }
+  .btn-icon-motion[data-motion-name='battery'] .battery-third { --charge-start: 150ms; }
+
+  /* The connector seats first; the bolt is drawn only after contact. */
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='voltage'] .plug-tip {
+    animation: shop-plug-seat 670ms cubic-bezier(.32,.08,.23,1);
+  }
+  button:not(:disabled):is(:hover,:focus-visible) .btn-icon-motion[data-motion-name='voltage'] .plug-current {
+    animation: shop-contact-current 670ms ease-in-out;
+  }
+}
+
+@keyframes shop-handle-fold {
+  0%, 100% { d: path('M9.17 8Q10.02 10 12 10T14.83 8'); }
+  43% { d: path('M9.17 8Q10.55 8.6 12 8.6T14.83 8'); }
+  76% { d: path('M9.17 8Q10.02 10.55 12 10.55T14.83 8'); }
+}
+
+@keyframes shop-receipt-tuck {
+  0%, 90%, 100% { opacity: 0; transform: translateY(1px) rotate(0); }
+  8% { opacity: 1; }
+  39%, 48% { opacity: 1; transform: translateY(-2.95px) rotate(-8deg); }
+}
+
+@keyframes shop-lobe-beat {
+  0%, 100% { d: path('M2 9.14C2 14 6.02 16.59 8.96 18.91C10 19.73 11 20.5 12 20.5C13 20.5 14 19.73 15.04 18.91C17.98 16.59 22 14 22 9.14C22 4.27 16.5 .83 12 5.5C7.5 .83 2 4.27 2 9.14Z'); }
+  36% { d: path('M2 9.14C2 14 6.02 16.59 8.96 18.91C10 19.73 11 20.5 12 20.5C13 20.5 14 19.73 15.04 18.91C17.65 16.75 21 13.95 20.65 9.6C20.45 5.45 16.1 3.03 12 6.75C7.5 .83 2 4.27 2 9.14Z'); }
+}
+@keyframes shop-beat-echo {
+  0%, 36% { opacity: 0; stroke-dashoffset: 1; }
+  49% { opacity: .8; }
+  70% { opacity: .8; stroke-dashoffset: 0; }
+  96%, 100% { opacity: 0; stroke-dashoffset: -1; }
+}
+
+@keyframes shop-compare-reading {
+  0%, 100% { transform: scaleY(1); }
+  38%, 52% { transform: scaleY(var(--reading)); }
+}
+
+@keyframes shop-lid-hinge {
+  0%, 100% { transform: rotate(0); }
+  36%, 47% { transform: rotate(10deg); }
+  72% { transform: rotate(-2.5deg); }
+}
+
+@keyframes shop-cell-charge {
+  0%, 100% { transform: translateX(0) scaleY(1); }
+  37% { transform: translateX(.7px) scaleY(1.65); }
+  74% { transform: translateX(-.15px) scaleY(.88); }
+}
+
+@keyframes shop-plug-seat {
+  0%, 100% { transform: translateY(0); }
+  16% { transform: translateY(-.85px); }
+  36%, 64% { transform: translateY(2px); }
+}
+@keyframes shop-contact-current {
+  0%, 69%, 100% { stroke-dashoffset: 0; }
+  28%, 36% { stroke-dashoffset: 1; }
+}

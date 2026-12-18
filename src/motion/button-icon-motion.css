@@ -1,0 +1,51 @@
+/* The existing Figma icon reserves exactly the same space; the alternate
+   drawings are paint-only layers and never target the pointer or focus. */
+.btn-motion-anchor, .control-icon, .btn-motion-text, .btn-motion-chevron, .category-cue { position: relative; }
+.btn-motion-anchor { display: inline-flex; flex: none; }
+.btn-motion-text { display: inline-block; }
+.btn-icon-motion {
+  position: absolute; inset: 0; margin: auto;
+  display: block; inline-size: 100%; block-size: 100%;
+  opacity: 0; pointer-events: none;
+}
+.btn-motion-text > .btn-icon-motion { inline-size: 1em; block-size: 1em; inset-inline: 50% auto; translate: -50% 0; }
+.btn-motion-anchor > .btn-icon-motion { inline-size: var(--icon-size, 28px); block-size: var(--icon-size, 28px); }
+.storefront .store-search-submit > .btn-icon-motion { inline-size: var(--icon-size); block-size: var(--icon-size); }
+.storefront .store-search-submit { position: relative; }
+.btn-motion-chevron > .btn-icon-motion { stroke-width: 3.2; inline-size: 12px; block-size: 12px; inset: 50% auto auto 50%; translate: -50% -50%; }
+.btn-icon-motion[data-motion-variant='wide'] { display: none; }
+.btn-icon-motion[data-motion-variant='expanded'],
+.comparison-name-compact[open] .btn-icon-motion[data-motion-variant='collapsed'] { display: none; }
+.comparison-name-compact[open] .btn-icon-motion[data-motion-variant='expanded'] { display: block; }
+
+@media (width >= 1200px) {
+  .btn-icon-motion[data-motion-variant='wide'] { display: block; }
+  .btn-icon-motion[data-motion-variant='compact'] { display: none; }
+  .storefront .store-search-submit { position: absolute; }
+}
+
+/* Play once per entry; prolonged hover returns to the untouched static mark.
+   Disabled buttons, touch and reduced-motion keep the resting mark. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(button:not(:disabled):is(:hover, :focus-visible), .comparison-name-compact summary:is(:hover, :focus-visible),
+    .variant-field-control:has(select:not(:disabled):is(:hover, :focus-visible))) .btn-icon-motion {
+    animation: binote-motion-ink 780ms linear;
+  }
+  :is(button:not(:disabled):is(:hover, :focus-visible), .comparison-name-compact summary:is(:hover, :focus-visible),
+    .variant-field-control:has(select:not(:disabled):is(:hover, :focus-visible))) :is(.btn-motion-rest, .control-icon > .app-icon) {
+    animation: binote-motion-rest 780ms linear;
+  }
+  @keyframes binote-motion-ink {
+    0%, 100% { opacity: 0; }
+    9%, 88% { opacity: 1; }
+  }
+  @keyframes binote-motion-rest {
+    0%, 100% { opacity: 1; }
+    9%, 88% { opacity: 0; }
+  }
+}
+@media (width >= 1200px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .storefront button.store-menu-button:not(:disabled):is(:hover, :focus-visible) .control-icon::after {
+    animation: binote-motion-rest 780ms linear;
+  }
+}

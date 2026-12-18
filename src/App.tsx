@@ -5,6 +5,7 @@ import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from '../shared/
 import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
 import { originalIcons } from './generated-icons';
 import AdminPanel from './AdminPanel';
+import { ButtonIconMotion, MotionChevron, MotionTextGlyph } from './motion/ButtonIconMotion';
 import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
@@ -137,24 +138,30 @@ function Icon({ name }: { name: IconName }) {
     check: 'm5 12 4 4L19 6',
   };
   if (originalIcons[name]) {
-    return <span className="app-icon" aria-hidden="true" dangerouslySetInnerHTML={{ __html: originalIcons[name] || '' }} />;
+    return <span className="app-icon btn-motion-rest" aria-hidden="true" dangerouslySetInnerHTML={{ __html: originalIcons[name] || '' }} />;
   }
-  return <span className="app-icon" aria-hidden="true"><svg className="app-icon-fallback" viewBox="0 0 24 24"><path d={paths[name]} /></svg></span>;
+  return <span className="app-icon btn-motion-rest" aria-hidden="true"><svg className="app-icon-fallback" viewBox="0 0 24 24"><path d={paths[name]} /></svg></span>;
 }
 
 type StoreButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
   icon?: IconName;
   badge?: ReactNode;
+  chevron?: 'right' | 'up' | 'down';
 };
 
-function StoreButton({ tone = 'secondary', icon, badge, children, className = '', type = 'button', ...props }: StoreButtonProps) {
+function StoreButton({ tone = 'secondary', icon, badge, chevron, children, className = '', type = 'button', ...props }: StoreButtonProps) {
   return <button {...props} type={type} className={'store-button ' + className} data-glyph={icon} data-tone={tone} data-icon-only={children == null || undefined}>
     <span className="control-group">
-      {icon && <span className="control-icon"><Icon name={icon} /></span>}
+      {icon && <span className="control-icon"><Icon name={icon} />
+        {className === 'store-menu-button' && icon === 'menu'
+          ? <><ButtonIconMotion name="menu" variant="compact" /><ButtonIconMotion name="settings" variant="wide" /></>
+          : <ButtonIconMotion name={icon} />}
+      </span>}
       {children != null && <span className="control-label">{children}</span>}
       {badge && <span className="control-badge" aria-hidden="true">{badge}</span>}
     </span>
+    {chevron && <MotionChevron direction={chevron} />}
   </button>;
 }
 
@@ -212,7 +219,7 @@ function CategoryArtwork({ src, eager, label }: { src?: string; eager: boolean; 
   };
   return <div className="category-art" data-ready={decoded || undefined}>
     {!decoded && <span className="category-art-fallback" aria-hidden="true">
-      <span className="category-cue" data-cue={glyph}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"><path d={outlines[glyph]} /></svg></span>
+      <span className="category-cue" data-cue={glyph}><svg className="btn-motion-rest" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"><path d={outlines[glyph]} /></svg><ButtonIconMotion name={`category-${glyph}`} /></span>
     </span>}
     {src && <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
       onLoad={event => {
@@ -1145,7 +1152,7 @@ function App() {
           </div>
           <StatusChip status={orderStatus(order.status)} />
           <strong className="customer-order-price">{formatPrice(order.total_kopecks / 100)}</strong>
-          <StoreButton tone="quiet" aria-describedby={'customer-order-number-' + order.id} onClick={() => openOrder(order.id)}>{order.status === 'shipped' ? 'Отследить заказ →' : 'Подробнее →'}</StoreButton>
+          <StoreButton tone="quiet" aria-describedby={'customer-order-number-' + order.id} onClick={() => openOrder(order.id)}>{order.status === 'shipped' ? 'Отследить заказ' : 'Подробнее'} <MotionTextGlyph name="inline-arrow">→</MotionTextGlyph></StoreButton>
         </article>)}</div>
     </>;
   }
@@ -1179,7 +1186,7 @@ function App() {
     return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic')} key={item.id} data-artwork={item.artwork ? item.art : undefined} aria-label={item.name} onClick={() => openCategory(item.name)}>
       <span className="category-title">{item.name}</span>
       <CategoryArtwork key={item.artwork || 'fallback'} src={item.artwork} eager={index < 8} label={item.name} />
-      {!item.artwork && <i className="store-chevron" aria-hidden="true" />}
+      {!item.artwork && <MotionChevron />}
     </button>;
   }
 
@@ -1252,7 +1259,7 @@ function App() {
   if (page === 'not-found') return <main className="not-found-screen">
     <img className="not-found-figma-art" src="/assets/illustrations/illustrations/Иллюстрация — набор 3D-эмоций-3.png" alt="" aria-hidden="true" />
     <h1>Страница не<br />найдена</h1>
-    <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><Icon name="external" />Вернуться на главную</button>
+    <button className="action-button dark-button not-found-home" onClick={() => { window.history.replaceState({}, '', '/'); setPage('home'); }}><span className="btn-motion-anchor"><Icon name="external" /><ButtonIconMotion name="external" /></span>Вернуться на главную</button>
   </main>;
   if (page === 'admin-preview') return <AdminPanel onExit={() => setPage('home')} previewMode accessToken={authToken} />;
   if (page === 'admin') return <AdminPanel onExit={() => authToken ? setPage('home') : requireSignIn('admin')} accessToken={authToken} />;
@@ -1267,7 +1274,7 @@ function App() {
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
           <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Поиск" aria-label="Поиск товаров" />
-          <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /></button>
+          <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /><ButtonIconMotion name="search" /></button>
         </form>
         <div className="store-header-tools">
           <span className="figma-header-city" aria-label="Город самовывоза: Москва"><Icon name="pin" />Москва</span>
@@ -1305,11 +1312,11 @@ function App() {
             <div className="catalog-columns">
               <div className="catalog-choices">
                 <h2 className="catalog-sidebar-title">Категории</h2>
-                {rootCategories.length > 0 && <StoreButton className="catalog-picker" aria-expanded={catalogPickerOpen} aria-controls="catalog-categories" onClick={() => setCatalogPickerOpen(!catalogPickerOpen)}>
+                {rootCategories.length > 0 && <StoreButton className="catalog-picker" chevron={catalogPickerOpen ? 'up' : 'down'} aria-expanded={catalogPickerOpen} aria-controls="catalog-categories" onClick={() => setCatalogPickerOpen(!catalogPickerOpen)}>
                   <span className="catalog-picker-caption">Категория</span>{selectedCategory?.name || 'Выбрать категорию'}
                 </StoreButton>}
                 <nav className="catalog-sidebar" id="catalog-categories" aria-label="Категории каталога" data-expanded={catalogPickerOpen}>
-                  {rootCategories.map(item => <StoreButton key={item.id} tone="quiet" aria-pressed={category === item.name} onClick={() => {
+                  {rootCategories.map(item => <StoreButton key={item.id} tone="quiet" chevron="right" aria-pressed={category === item.name} onClick={() => {
                     openCategory(item.name);
                     if (window.matchMedia('(max-width: 620px)').matches) document.querySelector<HTMLButtonElement>('.catalog-picker')?.focus({ preventScroll: true });
                   }}>{item.name}</StoreButton>)}
@@ -1323,8 +1330,8 @@ function App() {
                   : categoryPreviewOnly ? <PreviewProductsNotice />
                   : !categoryProducts.length ? <StoreState title="В этой категории пока нет товаров" message="Выберите другую категорию или воспользуйтесь поиском." />
                   : <div className="brand-list">
-                    {categoryBrands.map(item => <StoreButton key={item} aria-label={item} onClick={() => openProducts(item)}><span className="figma-brand-prefix" aria-hidden="true">{selectedCategory ? selectedCategory.name + ' ' : ''}</span>{item}</StoreButton>)}
-                    {categoryBrands.length > 1 && <StoreButton onClick={() => openProducts('')}>Все бренды</StoreButton>}
+                    {categoryBrands.map(item => <StoreButton key={item} aria-label={item} chevron="right" onClick={() => openProducts(item)}><span className="figma-brand-prefix" aria-hidden="true">{selectedCategory ? selectedCategory.name + ' ' : ''}</span>{item}</StoreButton>)}
+                    {categoryBrands.length > 1 && <StoreButton chevron="right" onClick={() => openProducts('')}>Все бренды</StoreButton>}
                   </div>}
               </section>
             </div>
@@ -1393,7 +1400,7 @@ function App() {
               <div className="product-configuration">
                 {productVariants.length > 0 && <label className="product-variant-select store-field">Вариант товара
                   <span className="variant-field-control">
-                    <span className="variant-display" aria-hidden="true"><span>{selectedVariant ? variantLabel(selectedVariant) : 'Выберите вариант'}</span></span>
+                    <span className="variant-display" aria-hidden="true"><span>{selectedVariant ? variantLabel(selectedVariant) : 'Выберите вариант'}</span><MotionChevron direction="down" /></span>
                     <select value={selectedVariantId} onChange={event => {
                       const variantId = event.target.value;
                       setVariantSelection({ productRouteId, variantId });
@@ -1465,9 +1472,9 @@ function App() {
                         </button>
                         <div className="cart-line-controls">
                           <div className="cart-quantity" role="group" aria-label={'Количество: ' + line.sku}>
-                            <StoreButton tone="quiet" aria-label={'Уменьшить количество: ' + line.sku} disabled={cartBusy || line.quantity <= 1} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity - 1 })}>−</StoreButton>
+                            <StoreButton tone="quiet" aria-label={'Уменьшить количество: ' + line.sku} disabled={cartBusy || line.quantity <= 1} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity - 1 })}><MotionTextGlyph name="minus">−</MotionTextGlyph></StoreButton>
                             <output aria-live="polite">{line.quantity}</output>
-                            <StoreButton tone="quiet" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}>+</StoreButton>
+                            <StoreButton tone="quiet" aria-label={'Увеличить количество: ' + line.sku} disabled={cartBusy || line.quantity >= Math.min(99, line.available_quantity)} onClick={() => void changeCart(itemPath, 'PATCH', { quantity: line.quantity + 1 })}><MotionTextGlyph name="plus">+</MotionTextGlyph></StoreButton>
                           </div>
                           <StoreButton tone="danger" icon="trash" aria-label={'Удалить товар: ' + line.sku} disabled={cartBusy} onClick={() => void changeCart(itemPath, 'DELETE')} />
                           {line.quantity > line.available_quantity && <small className="cart-stock-warning">{line.available_quantity > 0 ? 'Доступно: ' + line.available_quantity + ' шт. Уменьшите количество.' : 'Товара нет в наличии. Удалите его из корзины, чтобы продолжить.'}</small>}
@@ -1816,7 +1823,7 @@ function App() {
                               <span className="comparison-byline"><span className="comparison-category">{item.category}<span aria-hidden="true"> · </span></span>{item.brand}</span>
                               <strong className="comparison-name-wide">{item.title}</strong>
                               <details className="comparison-name-compact">
-                                <summary aria-label={'Полное название: ' + item.title}><span>{item.title}</span></summary>
+                                <summary aria-label={'Полное название: ' + item.title}><span className="comparison-title-text">{item.title}</span><MotionChevron direction="disclosure" /></summary>
                               </details>
                             </div>
                           </div>
@@ -1991,7 +1998,7 @@ function App() {
                 {accountTab === 'overview' && <>
                   <div className="account-welcome"><b>{user?.fullName ? 'Здравствуйте, ' + user.fullName.split(/\s+/)[0] + '!' : 'Ваш аккаунт'}</b><span>Управляйте заказами, данными профиля и сохранёнными товарами.</span></div>
                   <div className="account-stats"><div><span>Активных заказов</span><b>{accountOrders?.filter(order => ['pending_payment', 'confirmed', 'processing', 'shipped'].includes(order.status)).length ?? '—'}</b></div><div><span>Товаров в избранном</span><b>{favorites.length}</b></div><div><span>Получение заказов</span><b>Самовывоз</b></div></div>
-                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={() => goToAccount('orders')}>Все заказы →</button></div>{renderOrders(3)}</div>
+                  <div className="account-orders-panel"><div className="account-panel-title"><b>Последние заказы</b><button onClick={() => goToAccount('orders')}>Все заказы <MotionTextGlyph name="inline-arrow">→</MotionTextGlyph></button></div>{renderOrders(3)}</div>
                 </>}
                 {(accountTab === 'orders' || accountTab === 'tracking') && <>
                   <div className="account-welcome"><b>{accountTab === 'tracking' ? 'Отслеживание заказов' : 'История заказов'}</b><span>{accountTab === 'tracking' ? 'Выберите заказ, чтобы проверить его статус и способ получения.' : 'Ваши заказы и их текущие статусы.'}</span></div>
@@ -2023,7 +2030,7 @@ function App() {
                       </div>
                       <div className="binote-form-actions"><button className="account-save-button" disabled={profileBusy || !user || user.fullName === profileDraft.trim()}>{profileBusy ? 'Сохраняем…' : 'Сохранить изменения'}</button><StoreButton type="button" onClick={() => setProfileEdit(null)} disabled={profileBusy || !user || user.fullName === profileDraft}>Отменить</StoreButton></div>
                     </form>
-                    <aside className="profile-help-card"><b>Ваши данные</b><p>Имя используется при оформлении заказа. Электронная почта привязана к этому аккаунту.</p><b>Обработка персональных данных</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных →</button></aside>
+                    <aside className="profile-help-card"><b>Ваши данные</b><p>Имя используется при оформлении заказа. Электронная почта привязана к этому аккаунту.</p><b>Обработка персональных данных</b><button onClick={() => setPage('privacy')}>Сведения об обработке данных <MotionTextGlyph name="inline-arrow">→</MotionTextGlyph></button></aside>
                   </div>
                 </>}
                 {accountTab === 'favorites' && <>
@@ -2040,7 +2047,7 @@ function App() {
                 </>}
                 {accountTab === 'addresses' && <>
                   <div className="account-welcome"><b>Сохранённые адреса</b><span>Курьерская доставка недоступна. Адреса доставки не нужно добавлять.</span></div>
-                  <article className="binote-account-pickup"><h2>Получение заказа</h2><PickupDetails /><StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина →</StoreButton></article>
+                  <article className="binote-account-pickup"><h2>Получение заказа</h2><PickupDetails /><StoreButton tone="quiet" onClick={() => setPage('contacts')}>Контакты магазина <MotionTextGlyph name="inline-arrow">→</MotionTextGlyph></StoreButton></article>
                 </>}
                 {accountTab === 'security' && <>
                   <div className="account-welcome"><b>Безопасность аккаунта</b><span>Изменение пароля завершит остальные сеансы входа.</span></div>
@@ -2105,17 +2112,17 @@ function App() {
           </header>
           <nav ref={menuViewport} className="store-menu-links" aria-label="Разделы магазина"
             aria-describedby={menuOverflows ? 'store-menu-scroll-hint' : undefined}>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu('catalog')}>Каталог</StoreButton>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu('contacts')}>Контакты</StoreButton>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu(signedIn ? 'account' : 'auth')}>{signedIn ? 'Личный кабинет' : 'Войти'}</StoreButton>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu('favorites')}>Избранное</StoreButton>
-            <StoreButton tone="quiet" onClick={() => navigateFromMenu('compare')}>Сравнение</StoreButton>
-            <StoreButton tone="quiet" badge={cartBadge} aria-label={cartLabel} onClick={() => navigateFromMenu('cart')}>Корзина</StoreButton>
+            <StoreButton chevron="right" tone="quiet" onClick={() => navigateFromMenu('catalog')}>Каталог</StoreButton>
+            <StoreButton chevron="right" tone="quiet" onClick={() => navigateFromMenu('contacts')}>Контакты</StoreButton>
+            <StoreButton chevron="right" tone="quiet" onClick={() => navigateFromMenu(signedIn ? 'account' : 'auth')}>{signedIn ? 'Личный кабинет' : 'Войти'}</StoreButton>
+            <StoreButton chevron="right" tone="quiet" onClick={() => navigateFromMenu('favorites')}>Избранное</StoreButton>
+            <StoreButton chevron="right" tone="quiet" onClick={() => navigateFromMenu('compare')}>Сравнение</StoreButton>
+            <StoreButton chevron="right" tone="quiet" badge={cartBadge} aria-label={cartLabel} onClick={() => navigateFromMenu('cart')}>Корзина</StoreButton>
             <p className="store-kicker">Информация и помощь</p>
             {[{ label: 'Возврат и гарантия', page: 'warranty' }, { label: 'Согласие на обработку данных', page: 'privacy' }, { label: 'Восстановить пароль', page: 'recover-password' }, { label: 'Для сотрудников', page: 'admin' }].map(item =>
-              <StoreButton key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>
+              <StoreButton chevron="right" key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>
             )}
-            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setCookieSettingsOpen(true); }}>Настройки cookie</StoreButton>
+            <StoreButton chevron="right" tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setCookieSettingsOpen(true); }}>Настройки cookie</StoreButton>
           </nav>
           {menuOverflows && <p className="store-menu-scroll-hint" id="store-menu-scroll-hint"><span aria-hidden="true">↕</span> Прокрутите меню, чтобы увидеть все разделы.</p>}
         </div>
