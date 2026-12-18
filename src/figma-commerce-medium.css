@@ -2,7 +2,7 @@
    geometry at laptop widths, but anchor actions to the real viewport height.
    Long baskets, errors and unavailable checkout states still grow in flow. */
 @media (1200px <= width < 1680px) {
-  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt) {
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt, .comparison-page) {
     --cm-u: calc(100vw / 1920);
     --cm-gutter: calc(30 * var(--cm-u));
     --cm-gap: calc(20 * var(--cm-u));
@@ -18,31 +18,56 @@
     color: var(--cm-ink);
   }
 
-  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt) .figma-compact-only { display: none; }
-  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt) .figma-only { display: revert; }
-  .storefront :is(.figma-cart-empty, .figma-cart-frame) .figma-actions {
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt, .comparison-page) .figma-compact-only { display: none; }
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .order-receipt, .comparison-page) .figma-only { display: revert; }
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .comparison-page) .figma-actions {
     display: flex; flex-wrap: wrap; align-items: center; gap: var(--cm-gutter);
   }
   .storefront :is(.figma-cart-empty .figma-actions, .figma-cart-frame .cart-bottom,
-      .figma-cart-frame .checkout-actions, .figma-checkout-frame .checkout-buttons, .order-receipt-actions) .store-button {
+      .figma-cart-frame .checkout-actions, .figma-checkout-frame .checkout-buttons, .order-receipt-actions, .comparison-page .figma-actions) .store-button {
     --control-height: var(--cm-action); --control-glyph: calc(44 * var(--cm-u));
     --control-pad: var(--cm-gap); --control-gap: var(--cm-gap);
     border-radius: 999px; font-size: var(--cm-action-type); line-height: 1.15; letter-spacing: 0;
   }
-  .storefront :is(.figma-cart-empty, .figma-cart-frame) .figma-actions .figma-action-primary {
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .comparison-page) .figma-actions .figma-action-primary {
     --button-bg: var(--cm-blue); --button-line: var(--cm-blue); --button-hover: #0069e6; --button-pressed: #005fcf;
     --control-gap: calc(13 * var(--cm-u)); padding-inline: calc(15 * var(--cm-u));
     width: calc(358 * var(--cm-u)); border: 0; text-rendering: geometricPrecision;
   }
-  .storefront :is(.figma-cart-empty, .figma-cart-frame) .figma-action-primary .control-label { white-space: nowrap; }
-  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame) .figma-action-dark {
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .comparison-page) .figma-action-primary .control-label { white-space: nowrap; }
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .comparison-page) .figma-action-dark {
     --button-bg: var(--cm-ink); --button-line: var(--cm-ink);
   }
 
-  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame) {
+  .storefront :is(.figma-cart-empty, .figma-cart-frame, .figma-checkout-frame, .comparison-page) {
     position: relative; width: 100%; max-width: none; min-height: calc(100svh - var(--cm-header));
     padding: var(--cm-gutter);
   }
+  /* Keep the same three outlined products and bottom actions as the desktop
+     comparison; dimensions may grow for real titles/fields and 44px targets. */
+  .storefront .comparison-page { display: flex; flex-direction: column; }
+  .storefront .comparison-page > h1 { margin: 0; font-size: var(--cm-title); line-height: 1.12; }
+  .comparison-page .comparison-subtitle { margin: 3px 0 var(--cm-gap); font-size: max(14px, calc(18 * var(--cm-u))); line-height: 1.35; }
+  .comparison-page .comparison-content { gap: calc(12 * var(--cm-u)); }
+  .comparison-page .comparison-toolbar > strong { font-size: max(15px, calc(20 * var(--cm-u))); }
+  .storefront .comparison-page .comparison-clear {
+    min-height: 44px; width: auto; --button-bg: #ffeded; --button-color: #9c2828; --button-hover: #f9dede;
+  }
+  .comparison-page .comparison-clear .control-icon { display: none; }
+  .storefront .comparison-page .comparison-product {
+    min-height: max(150px, calc(208 * var(--cm-u))); padding: calc(16 * var(--cm-u));
+    border: 2px solid var(--cm-ink); border-radius: calc(24 * var(--cm-u));
+  }
+  .storefront .comparison-page .comparison-product-main { align-items: flex-start; gap: calc(10 * var(--cm-u)); }
+  .storefront .comparison-page .comparison-product-art { width: calc(100 * var(--cm-u)); height: calc(94 * var(--cm-u)); }
+  .storefront .comparison-page .comparison-product-description { padding: 3px; }
+  .storefront .comparison-page .comparison-product-actions { padding: 0; }
+  .storefront .comparison-page .comparison-open { --button-bg: var(--cm-ink); --button-color: white; --button-hover: #373737; }
+  .comparison-page .comparison-product-actions [data-tone='danger'] { --button-bg: #ffeded; --button-line: #c74a4a; --button-color: #922b2b; }
+  .comparison-page .comparison-data-row { min-height: max(44px, calc(60 * var(--cm-u))); }
+  .storefront .comparison-page .comparison-note { min-height: calc(72 * var(--cm-u)); padding: var(--cm-gap); background: #eaf3ff; border-radius: var(--cm-gap); }
+  .comparison-page > .figma-actions { margin-top: auto; padding-top: var(--cm-gap); }
+
   .storefront .figma-cart-empty {
     isolation: isolate; overflow: clip; grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(min-content, 1fr) auto; gap: var(--cm-gap); align-items: start;

@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import { build, preview } from 'vite';
 import { env, sqlite, startFixtureServer, fixtureHostedCheckout } from '../backend/tests/helpers/store-fixture.mjs';
 import { checkProfileDraft } from './check-profile-draft.mjs';
+import { checkComparison } from './check-comparison.mjs';
 
 const temp = await mkdtemp(join(tmpdir(), 'binote-store-test-'));
 // Only one SKU supplies structured capacity; the other must not inherit the base model's capacity.
@@ -352,8 +353,10 @@ async function runChecks() {
     }, { accessToken: token, withCookie });
     return context;
   };
+  if (process.argv.includes('--comparison')) return checkComparison({ open, origin, sqlite });
   await checkProfileDraft({ open, origin, api, sqlite });
   if (process.argv.includes('--profile-draft')) return;
+  await checkComparison({ open, origin, sqlite });
   const context = await open({ width: 390, height: 844 });
   const page = await context.newPage();
   const errors = [];
@@ -398,6 +401,17 @@ async function runChecks() {
   await page.getByText('Здравствуйте, Мария!', { exact: true }).waitFor();
   const token = await page.evaluate(() => sessionStorage.getItem('binote-access-token'));
   assert.ok(token);
+  const accountNav = page.getByRole('navigation', { name: 'Разделы личного кабинета' });
+  const overviewTab = accountNav.getByRole('button', { name: 'Обзор', exact: true });
+  const profileTab = accountNav.getByRole('button', { name: 'Личные данные', exact: true });
+  await profileTab.click();
+  await page.waitForURL(/\/account\?tab=profile$/);
+  await page.goBack();
+  await page.waitForURL(origin + '/account?tab=overview');
+  await overviewTab.and(accountNav.locator('[aria-current=page]')).waitFor();
+  await page.goForward();
+  await page.waitForURL(/\/account\?tab=profile$/);
+  await profileTab.and(accountNav.locator('[aria-current=page]')).waitFor();
   await page.goto(origin + '/product/test-acer-battery');
   await ready(page, '.product-variant-select select');
   await page.locator('.product-variant-select select').selectOption('fixture_variant_small');
@@ -777,6 +791,12 @@ async function runChecks() {
       }
       if (path === '/account?tab=orders') {
         const selected = tab.locator('.account-tab[aria-current=page]');
+        // The baseline color is for the resting tab, not a cursor left from another route.
+        await tab.mouse.move(0, 0);
+        await selected.evaluate(async node => {
+          getComputedStyle(node).backgroundColor;
+          await Promise.allSettled(node.getAnimations().map(animation => animation.finished));
+        });
         assert.equal((await checkStoreControl(selected, { centered: width <= 850 })).background, width >= 1200 ? 'rgb(3, 117, 255)' : 'rgb(0, 105, 229)');
         assert.equal((await checkStoreControl(tab.getByRole('button', { name: 'Выйти из аккаунта' }), { centered: width <= 850 })).tone, 'quiet');
         for (const button of await tab.locator('.account-tab').all()) await checkStoreControl(button, { centered: width <= 850, oneLine: width > 540 });
@@ -956,7 +976,7 @@ async function runChecks() {
   const comparisonHint = edge.locator('.comparison-scroll-hint');
   await comparisonHint.waitFor();
   const scroller = edge.getByRole('region', { name: 'Таблица сравнения' });
-  const priceLabel = scroller.locator('.comparison-row-label').first();
+  const priceLabel = scroller.getByRole('rowheader', { name: 'Цена', exact: true });
   const originalLabel = (await priceLabel.boundingBox()).x;
   await scroller.focus();
   await edge.keyboard.press('ArrowRight');
@@ -1023,10 +1043,10 @@ async function runChecks() {
     const fullName = region.locator('summary').filter({ hasText: longComparisonTitle });
     await fullName.waitFor();
     await tab.evaluate(() => document.fonts.ready);
-    const priceRow = region.locator('.comparison-data-row').first();
-    const priceLabel = priceRow.locator('.comparison-row-label');
+    const priceRow = region.getByRole('row').filter({ has: tab.getByRole('rowheader', { name: 'Цена', exact: true }) });
+    const priceLabel = priceRow.getByRole('rowheader');
     assert.equal(await priceLabel.innerText(), 'Цена');
-    const initialPrice = await priceRow.locator('.comparison-cell').first().boundingBox();
+    const initialPrice = await priceRow.getByRole('cell').first().boundingBox();
     assert.ok(initialPrice.y + initialPrice.height <= height, `${width}: actual price entirely before the fold, got ${JSON.stringify(initialPrice)}`);
     const stickyX = (await priceLabel.boundingBox()).x;
     const last = region.locator('.comparison-product').last();
@@ -1215,7 +1235,7 @@ async function runChecks() {
   assert.ok(cueBox.x >= tileBox.x && cueBox.x + cueBox.width < tileBox.x + tileBox.width / 3, 'the compact category icon aligns to the row start');
   await images.close();
 
-  for (const [width, height] of [[390, 844], [1920, 1080]]) {
+  for (const [width, height] of [[390, 844], [1680, 900], [1920, 1080], [2560, 1080], [2560, 1440]]) {
     const photography = await open({ width, height });
     const tab = await photography.newPage();
     const media = api + '/media/fixture_image';
@@ -1241,6 +1261,26 @@ async function runChecks() {
     const [nav, title] = await Promise.all([tab.locator(wide ? '.figma-detail-footer' : '.detail-navigation').boundingBox(), tab.locator('.detail-content h1').boundingBox()]);
     if (wide) assert.ok(title.y + title.height <= nav.y, 'wide navigation stays in flow below the product when its photo is missing');
     else assert.ok(nav.y + nav.height <= title.y, 'compact navigation precedes the product title even without a photo');
+    if (width >= 1680) {
+      await tab.evaluate(() => document.fonts.ready);
+      const rail = tab.locator('.figma-detail-footer');
+      const [catalog, brand, buy] = await Promise.all(['.figma-action-primary', '.figma-brand-link', '.purchase-button']
+        .map(selector => controlBox(rail.locator(selector))));
+      assert.equal(brand.lineCount, 1, `${width}×${height}: standard brand label fits on one line without a photo`);
+      assert.equal(buy.lineCount, 1, `${width}×${height}: guest purchase label fits on one line without a photo`);
+      for (const control of [brand, buy]) {
+        assert.ok(Math.abs(control.top - catalog.top) < 1 && Math.abs(control.height - catalog.height) < 1,
+          `${width}×${height}: missing-photo actions align on a single row`);
+        assert.ok(control.top + control.height <= height, 'short, in-stock product does not push its controls below the fold');
+      }
+      await rail.getByRole('button', { name: 'Товары бренда Acer' }).click();
+      await ready(tab, '.listing-card');
+      assert.equal(new URL(tab.url()).searchParams.get('brand'), 'Acer');
+      await tab.goBack();
+      await ready(tab, '.detail-image .product-photo-missing');
+      await rail.getByRole('button', { name: 'Войти, чтобы добавить в корзину' }).click();
+      await tab.waitForURL(/\/login(?:[/?#]|$)/);
+    }
     await photography.close();
   }
 

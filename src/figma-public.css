@@ -159,6 +159,19 @@
   :root:has(.storefront .store-header) { scroll-padding-block-start: 112px; }
 }
 
+/* Node 150:4602: inside the 1860px rail sit a 300px label, three
+   496px products and three 24px gaps. Size them from the visible rail,
+   not the viewport or a max-content table (which may have more products). */
+@media (min-width: 1200px) {
+  .comparison-content { container-type: inline-size; }
+  .comparison-page .comparison-scroll {
+    --comparison-unit: calc(100cqw / 1860);
+    --comparison-label: calc(300 * var(--comparison-unit));
+    --comparison-column: calc(496 * var(--comparison-unit));
+  }
+  .comparison-page :is(.comparison-products-row, .comparison-data-row) { gap: calc(24 * var(--comparison-unit)); }
+}
+
 @media (min-width: 1680px) {
   .figma-only, .figma-brand-prefix { display: revert; }
   .storefront .figma-compact-only { display: none; }
@@ -253,8 +266,6 @@
   .figma-empty-frame > .figma-actions { grid-column: 1; grid-row: 2; align-self: end; }
   .storefront .figma-empty-frame > div .favorites-empty-actions { display: none; }
 
-  /* At the design width exactly three genuine products fit without panning. */
-  .storefront .comparison-page.figma-frame .comparison-scroll { --comparison-label: min(16vw, 300px); --comparison-column: min(26vw, 496px); }
   .storefront .comparison-page.figma-frame .comparison-subtitle { margin: 3px 0 14px; color: var(--shop-muted); }
   .storefront .comparison-page.figma-frame .comparison-product {
     min-height: 208px; border: 2px solid var(--archive-line); border-radius: 24px;
@@ -297,7 +308,15 @@
   .storefront .figma-detail-frame .spec-list b { grid-column: 3; }
   .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) .detail-gallery { grid-column: 1 / -1; }
   .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) {
-    grid-template-columns: minmax(0, 820px); grid-template-rows: auto auto auto; min-height: 0;
+    /* Keep a readable text measure, but let the action row use the full frame. */
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto;
+  }
+  .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) > .detail-content {
+    max-inline-size: 1100px;
+  }
+  .storefront .figma-detail-frame:has(.detail-image > .product-photo-missing):not(:has(.detail-image-picker)) .figma-detail-purchase {
+    width: min(1203px, calc(100% - 388px));
+    grid-template-columns: minmax(0, 1fr) auto max-content;
   }
   .figma-detail-footer { grid-column: 1 / -1; justify-content: space-between; padding: 0; }
   .figma-detail-purchase { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; min-width: 0; }
@@ -399,7 +418,21 @@
   .figma-info-frame .contacts-map-card { min-height: 546px; }
   .figma-info-frame .contacts-map-card h2 { font-size: 26px; margin: 0; }
   .figma-info-frame .contacts-map-card > small { font-size: 16px; font-weight: 700; color: #444; }
-  .figma-info-frame .schematic-map { height: 286px; margin-block-start: 50px; border-radius: 22px; }
+  .figma-info-frame .schematic-map {
+    aspect-ratio: 1092 / 286; height: auto; margin-block-start: 50px; border-radius: 22px;
+    background: #f0f2f2 url('/assets/binote-location-blocks.svg') center / 100% 100% no-repeat;
+  }
+  .figma-info-frame .schematic-map :is(.map-block, .map-road) { display: none; }
+  .figma-info-frame .schematic-map::before {
+    content: 'Пятницкое шоссе'; position: absolute; top: 44.755%; left: 2.747%;
+    color: #767676; font-size: 15px; font-weight: 700; line-height: 1.2;
+  }
+  .figma-info-frame .schematic-map .map-caption {
+    min-width: 190px; padding: 8px 14px; border-radius: 14px;
+    color: #1e1e1e; font-size: 16px; line-height: 1.25;
+  }
+  .figma-info-frame .map-caption .map-divider { display: none; }
+  .figma-info-frame .map-caption .map-pavilion { display: block; margin-top: 3px; color: #666; font-size: 14px; }
   .figma-info-frame .map-footer span { font-size: 14px; color: var(--shop-muted); }
   .figma-info-frame .map-footer .map-link {
     display: inline-flex; align-items: center; justify-content: center; min-width: 250px; min-height: 44px;

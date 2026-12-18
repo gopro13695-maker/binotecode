@@ -35,6 +35,7 @@ const archiveHomeOrder = [
   'материнские платы', 'клавиатуры', 'вентиляторы и кулеры', 'шлейфы',
   'корпусные детали', 'блоки питания', 'экраны и матрицы', 'аккумуляторы',
 ];
+const categoryPreviewOnly = import.meta.env.BINOTE_CATEGORY_PREVIEW;
 const archiveCategoryRank = (name: string) => {
   const rank = archiveHomeOrder.indexOf(specKey(name));
   return rank < 0 ? archiveHomeOrder.length : rank;
@@ -165,6 +166,10 @@ function StoreState({ title, message, action, onAction, pending, error }: {
     <div role={error ? 'alert' : pending ? 'status' : undefined}><h2>{title}</h2>{message && <p>{message}</p>}</div>
     {action && <StoreButton onClick={onAction}>{action}</StoreButton>}
   </div>;
+}
+
+function PreviewProductsNotice() {
+  return <StoreState title="Товары не подключены к этому превью" message="Здесь доступны разделы каталога для проверки дизайна." />;
 }
 
 function PickupDetails({ details = PICKUP }: { details?: { address: string; location: string; hours: string } }) {
@@ -306,6 +311,7 @@ function App() {
   const [serverCategories, setServerCategories] = useState<Category[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
+  const productCatalogReady = !categoryPreviewOnly && !catalogLoading && !catalogError;
   const [catalogRetry, setCatalogRetry] = useState(0);
   const [knownDetails, setKnownDetails] = useState<Record<string, CatalogProduct>>({});
   const [favorites, setFavorites] = useState(() => readStoredIds('binote-favorites-v1'));
@@ -317,10 +323,13 @@ function App() {
   const siteMenuOpener = useRef<HTMLButtonElement>(null);
   const cookieDialog = useRef<HTMLDialogElement>(null);
   const [catalogPickerOpen, setCatalogPickerOpen] = useState(false);
-  const [showCookieConsent, setShowCookieConsent] = useState(() => {
+  const [cookieChoicePending, setCookieChoicePending] = useState(() => {
     try { return window.localStorage.getItem('binote-cookie-choice') === null; }
     catch { return false; }
   });
+  const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
+  // Reading the document only suspends an unanswered first-visit prompt.
+  const showCookieConsent = cookieSettingsOpen || (cookieChoicePending && page !== 'privacy');
   const [notice, setNotice] = useState('');
   const [sort, setSort] = useState<'recent' | 'alphabet' | 'price'>('recent');
   const [brandSort, setBrandSort] = useState<'count' | 'alphabet'>('count');
@@ -395,7 +404,7 @@ function App() {
     const controller = new AbortController();
     const init = { signal: controller.signal };
     setCatalogError('');
-    if (import.meta.env.BINOTE_CATEGORY_PREVIEW) {
+    if (categoryPreviewOnly) {
       setServerCategories(previewCategories);
       setCategory(current => current || previewCategories[0]?.name || '');
       setCatalogLoading(false);
@@ -556,7 +565,11 @@ function App() {
     const currentUrl = window.location.pathname + window.location.search;
     if ((page !== 'product' || productRouteId) && currentUrl !== nextUrl) {
       const nextPath = nextUrl.split('?')[0];
-      if (window.location.pathname === nextPath) window.history.replaceState({ page }, '', nextUrl);
+      // Account sections are destinations; normalizing a bare account URL is not.
+      const currentTab = new URLSearchParams(window.location.search).get('tab');
+      const currentAccountTab = accountTabs.find(tab => tab === currentTab) ?? 'overview';
+      const changesAccountSection = page === 'account' && accountTab !== currentAccountTab;
+      if (window.location.pathname === nextPath && !changesAccountSection) window.history.replaceState({ page }, '', nextUrl);
       else window.history.pushState({ page }, '', nextUrl);
     }
   }, [page, category, brand, productRouteId, accountTab, query, activeOrderId, paymentReturn, productSkuHint]);
@@ -705,7 +718,7 @@ function App() {
   // The list exposes searchable SKUs, but not a specific variant's live price or stock.
   // Read only the single unambiguous exact match, never assume a fuzzy result's configuration.
   const searchSku = page === 'search' ? query.trim().toUpperCase() : '';
-  const exactVariantProducts = searchSku && !catalogLoading && !catalogError
+  const exactVariantProducts = searchSku && productCatalogReady
     ? visibleProducts.filter(item => item.variantSkus.some(sku => sku.toUpperCase() === searchSku)) : [];
   const exactSearchProductId = exactVariantProducts.length === 1 && !visibleProducts.some(item => item.article.toUpperCase() === searchSku)
     ? exactVariantProducts[0].id : '';
@@ -775,12 +788,17 @@ function App() {
     noticeTimer.current = window.setTimeout(() => setNotice(''), 3500);
   }
 
+  function closeCookieDialog() {
+    // Close before unmounting so the dialog restores the active element from when it opened.
+    cookieDialog.current?.close();
+    setCookieSettingsOpen(false);
+  }
+
   function saveCookieChoice(choice: 'necessary' | 'all') {
     try { window.localStorage.setItem('binote-cookie-choice', choice); }
     catch { /* The preference remains session-only when storage is disabled. */ }
-    // Close before unmounting so the dialog restores the active element from when it opened.
-    cookieDialog.current?.close();
-    setShowCookieConsent(false);
+    setCookieChoicePending(false);
+    closeCookieDialog();
   }
 
   function closeSiteMenu() {
@@ -866,6 +884,15 @@ function App() {
 
   function toggleCompare(id: string) {
     setCompare(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+  }
+
+  function removeFromComparison(item?: CatalogProduct) {
+    const index = item ? comparedProducts.findIndex(product => product.id === item.id) : -1;
+    const neighbor = index >= 0 ? comparedProducts[index + 1] ?? comparedProducts[index - 1] : undefined;
+    setCompare(current => item ? current.filter(id => id !== item.id) : []);
+    // The activated button leaves the page. Keep keyboard users at the same
+    // position in the list, or announce the empty state after the last removal.
+    requestAnimationFrame(() => document.getElementById(neighbor ? 'comparison-remove-' + neighbor.id : 'comparison-empty-title')?.focus());
   }
 
   function updateSession(session: { user: User; accessToken: string } | null) {
@@ -1294,7 +1321,8 @@ function App() {
                 {selectedCategory && <p className="catalog-current-category">{selectedCategory.name}</p>}
                 {catalogLoading ? <StoreState pending title="Загружаем каталог…" />
                   : catalogError ? <StoreState title="Не удалось загрузить каталог" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
-                  : !categoryProducts.length ? <StoreState title={import.meta.env.BINOTE_CATEGORY_PREVIEW ? 'Товары не подключены к этому превью' : 'В этой категории пока нет товаров'} message={import.meta.env.BINOTE_CATEGORY_PREVIEW ? 'Здесь доступны разделы каталога для проверки дизайна.' : 'Выберите другую категорию или воспользуйтесь поиском.'} />
+                  : categoryPreviewOnly ? <PreviewProductsNotice />
+                  : !categoryProducts.length ? <StoreState title="В этой категории пока нет товаров" message="Выберите другую категорию или воспользуйтесь поиском." />
                   : <div className="brand-list">
                     {categoryBrands.map(item => <StoreButton key={item} aria-label={item} onClick={() => openProducts(item)}><span className="figma-brand-prefix" aria-hidden="true">{selectedCategory ? selectedCategory.name + ' ' : ''}</span>{item}</StoreButton>)}
                     {categoryBrands.length > 1 && <StoreButton onClick={() => openProducts('')}>Все бренды</StoreButton>}
@@ -1319,8 +1347,8 @@ function App() {
               <h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>
             </div>
             <div className="listing-toolbar">
-              <p>{!catalogLoading && !catalogError ? 'Товаров: ' + visibleProducts.length : ''}</p>
-              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => {
+              {productCatalogReady && <p>Товаров: {visibleProducts.length}</p>}
+              <StoreButton id="listing-filter-toggle" icon="filter" disabled={!productCatalogReady} aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => {
                 if (!showFilters) {
                   setDraftFilters({ inStockOnly, sort });
                   requestAnimationFrame(() => document.querySelector<HTMLSelectElement>('#listing-filters select')?.focus());
@@ -1339,6 +1367,7 @@ function App() {
             <div ref={listingResultsRef} className="listing-results" aria-label="Товары каталога" aria-describedby={visibleProducts.length > 10 ? 'listing-scroll-instructions' : undefined} role="region" tabIndex={visibleProducts.length > 10 ? 0 : undefined}>
               {catalogLoading ? <StoreState pending title="Загружаем товары…" />
                 : catalogError ? <StoreState title="Не удалось загрузить товары" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
+                : categoryPreviewOnly ? <PreviewProductsNotice />
                 : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item))}</div>
                 : <StoreState title="Товары не найдены" message="Измените фильтры или выберите другую категорию."
                     action={inStockOnly ? 'Сбросить фильтры' : 'Открыть каталог'}
@@ -1756,7 +1785,7 @@ function App() {
             </section>
           ) : !comparedProducts.length && !catalogLoading ? (
             <section className="store-empty shop-width">
-              <div><p className="store-kicker">Сравнение</p><h1>Список сравнения пуст</h1><p>Добавьте товары, чтобы сопоставить их характеристики и цены.</p>
+              <div><p className="store-kicker">Сравнение</p><h1 id="comparison-empty-title" tabIndex={-1}>Список сравнения пуст</h1><p>Добавьте товары, чтобы сопоставить их характеристики и цены.</p>
                 <div className="favorites-empty-actions"><StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton></div>
               </div>
               <img src="/assets/compare-empty.svg" alt="" aria-hidden="true" />
@@ -1769,23 +1798,24 @@ function App() {
               <div className="comparison-content">
                 <div className="comparison-toolbar">
                   <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
-                  <StoreButton className="comparison-clear" tone="danger" icon="trash" aria-label="Очистить сравнение" onClick={() => setCompare([])}><span className="figma-compact-only">Очистить</span><span className="figma-only">Очистить сравнение</span></StoreButton>
+                  <StoreButton className="comparison-clear" tone="danger" icon="trash" aria-label="Очистить сравнение" onClick={() => removeFromComparison()}><span className="figma-compact-only">Очистить</span><span className="figma-only">Очистить сравнение</span></StoreButton>
                 </div>
                 {comparisonOverflows && <p className="comparison-scroll-hint" id="comparison-scroll-hint">
                   <span aria-hidden="true">↔</span> Прокрутите таблицу вбок.
                 </p>}
                 <div ref={comparisonViewport} className="comparison-scroll" tabIndex={comparisonOverflows ? 0 : undefined} role="region" aria-label="Таблица сравнения"
                   aria-describedby={comparisonOverflows ? 'comparison-scroll-hint' : undefined}>
-                  <div className="comparison-table">
-                    <div className="comparison-products-row">
-                      <div className="comparison-label-spacer" />
-                      {comparedProducts.map(item => (
-                        <article className="comparison-product" key={item.id} aria-labelledby={'comparison-name-' + item.id}>
+                  <table className="comparison-table" role="table" aria-label="Характеристики выбранных товаров">
+                    <thead role="rowgroup"><tr className="comparison-products-row" role="row">
+                      <th className="comparison-label-spacer" role="columnheader" scope="col"><span className="visually-hidden">Характеристика</span></th>
+                      {comparedProducts.map((item, column) => (
+                        <th className="comparison-product" role="columnheader" scope="col" key={item.id}
+                          id={'comparison-column-' + column} abbr={item.title} aria-label={item.title}>
                           <div className="comparison-product-main">
                             <div className="comparison-product-art"><ProductArt product={item} compact decorative showMissingLabel /></div>
                             <div className="comparison-product-description">
                               <span className="comparison-byline"><span className="comparison-category">{item.category}<span aria-hidden="true"> · </span></span>{item.brand}</span>
-                              <strong id={'comparison-name-' + item.id} className="comparison-name-wide">{item.title}</strong>
+                              <strong className="comparison-name-wide">{item.title}</strong>
                               <details className="comparison-name-compact">
                                 <summary aria-label={'Полное название: ' + item.title}><span>{item.title}</span></summary>
                               </details>
@@ -1794,20 +1824,20 @@ function App() {
                           <div className="comparison-product-actions">
                             <StoreButton className="comparison-open" onClick={() => chooseProduct(item.id)}>К товару</StoreButton>
                             <StoreButton tone="quiet" icon="heart" aria-label={'В избранное: ' + item.title} aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
-                            <StoreButton tone="danger" aria-label={'Убрать из сравнения: ' + item.title} onClick={() => toggleCompare(item.id)}>Убрать</StoreButton>
+                            <StoreButton tone="danger" id={'comparison-remove-' + item.id} aria-label={'Убрать из сравнения: ' + item.title} onClick={() => removeFromComparison(item)}>Убрать</StoreButton>
                           </div>
-                        </article>
+                        </th>
                       ))}
-                    </div>
-                    {comparisonRowsData.map((row, index) => (
-                      <div className={`comparison-data-row ${index % 2 === 0 ? 'is-gray' : ''}`} key={row.label}>
-                        <strong className="comparison-row-label">{row.label}</strong>
-                        {comparedProducts.map(item => (
-                          <span className="comparison-cell" key={item.id}>{row.label === 'Цена' ? (item.priceFrom ? 'от ' : '') + formatPrice(item.price) : item.specs.find(spec => spec.label === row.label)?.value || '—'}</span>
+                    </tr></thead>
+                    <tbody role="rowgroup">{comparisonRowsData.map((row, index) => (
+                      <tr className={`comparison-data-row ${index % 2 === 0 ? 'is-gray' : ''}`} role="row" key={row.label}>
+                        <th className="comparison-row-label" role="rowheader" scope="row" id={'comparison-row-' + index}>{row.label}</th>
+                        {comparedProducts.map((item, column) => (
+                          <td className="comparison-cell" role="cell" key={item.id} headers={`comparison-row-${index} comparison-column-${column}`}>{row.label === 'Цена' ? (item.priceFrom ? 'от ' : '') + formatPrice(item.price) : item.specs.find(spec => spec.label === row.label)?.value || '—'}</td>
                         ))}
-                      </div>
-                    ))}
-                  </div>
+                      </tr>
+                    ))}</tbody>
+                  </table>
                 </div>
                 <div className="comparison-note">Проверьте, подходит ли деталь к вашей модели ноутбука.</div>
               </div>
@@ -1938,8 +1968,9 @@ function App() {
         {page === 'search' && (
           <section className="products-screen shop-width figma-frame figma-search-frame">
             <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
-            <div className="store-page-heading listing-heading"><div><h1>Результаты поиска</h1>{!catalogLoading && !catalogError && query.trim() && <p>Найдено: {visibleProducts.length}</p>}</div></div>
-            {!query.trim() ? <StoreState title="Введите поисковый запрос" message="Можно искать по названию, бренду или артикулу." />
+            <div className="store-page-heading listing-heading"><div><h1>Результаты поиска</h1>{productCatalogReady && query.trim() && <p>Найдено: {visibleProducts.length}</p>}</div></div>
+            {categoryPreviewOnly ? <PreviewProductsNotice />
+              : !query.trim() ? <StoreState title="Введите поисковый запрос" message="Можно искать по названию, бренду или артикулу." />
               : catalogLoading ? <StoreState pending title="Ищем товары…" />
               : catalogError ? <StoreState title="Не удалось выполнить поиск" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
               : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item, 'search'))}</div>
@@ -2051,11 +2082,15 @@ function App() {
       </main>
 
       {showCookieConsent && (
-        <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { cookieDialog.current = node; if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => { event.preventDefault(); saveCookieChoice('necessary'); }}>
+        <dialog className="store-cookie" aria-labelledby="cookie-title" ref={node => { cookieDialog.current = node; if (node && !node.open) { node.showModal(); node.querySelector<HTMLElement>('#cookie-title')?.focus({ preventScroll: true }); } }} onCancel={event => {
+          event.preventDefault();
+          if (cookieSettingsOpen) closeCookieDialog();
+          else saveCookieChoice('necessary');
+        }}>
           <img className="figma-only cookie-archive-art" src="/assets/illustrations/illustrations/Иллюстрация — проверка, печенье и карта.png" alt="" />
           <h2 id="cookie-title" tabIndex={-1}>Мы используем{' '}<br className="figma-only" />куки</h2>
           <p>Необходимые файлы помогают сайту работать. Вы можете ограничиться ими или разрешить все файлы.</p>
-          <a className="cookie-policy" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setShowCookieConsent(false); setPage('privacy'); }}>Политика конфиденциальности</a>
+          <a className="cookie-policy" href="/privacy" onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); closeCookieDialog(); setPage('privacy'); }}>Политика конфиденциальности</a>
           <div className="store-cookie-actions">
             <StoreButton onClick={() => saveCookieChoice('necessary')} aria-description="Оставить только необходимые файлы">Принять нужные</StoreButton>
             <StoreButton tone="primary" onClick={() => saveCookieChoice('all')}>Принять все</StoreButton>
@@ -2081,7 +2116,7 @@ function App() {
             {[{ label: 'Возврат и гарантия', page: 'warranty' }, { label: 'Согласие на обработку данных', page: 'privacy' }, { label: 'Восстановить пароль', page: 'recover-password' }, { label: 'Для сотрудников', page: 'admin' }].map(item =>
               <StoreButton key={item.page} tone="quiet" onClick={() => navigateFromMenu(item.page as Page)}>{item.label}</StoreButton>
             )}
-            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setShowCookieConsent(true); }}>Настройки cookie</StoreButton>
+            <StoreButton tone="quiet" icon="settings" onClick={() => { closeSiteMenu(); siteMenuOpener.current?.focus({ preventScroll: true }); setCookieSettingsOpen(true); }}>Настройки cookie</StoreButton>
           </nav>
           {menuOverflows && <p className="store-menu-scroll-hint" id="store-menu-scroll-hint"><span aria-hidden="true">↕</span> Прокрутите меню, чтобы увидеть все разделы.</p>}
         </div>

@@ -50,6 +50,8 @@
   border-radius: 24px;
   background: white;
 }
+/* A short viewport can scroll; the choice card must still contain every method and its footer. */
+.storefront .binote-auth-screen .binote-auth-choice { min-height: max-content; }
 .storefront .binote-auth-screen .account-auth-card h1 {
   margin: 0 0 6px;
   color: var(--account-ink);
@@ -93,7 +95,7 @@
 .storefront .binote-auth-screen :is(.account-auth-forgot, .account-auth-back, .consent-link) { color: var(--account-link); }
 .storefront .binote-auth-screen .account-auth-footer {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(max-content, 1fr);
   justify-items: stretch;
   gap: 8px;
   margin: 0;
@@ -638,7 +640,6 @@
   .storefront .binote-account-screen .account-layout { flex: 1; }
   .storefront .binote-account-screen .account-sidebar { gap: calc(6 * var(--account-unit)); }
   .storefront .binote-account-screen .binote-account-nav { gap: calc(8 * var(--account-unit)); margin-bottom: calc(16 * var(--account-unit)); }
-  .storefront .binote-account-screen .account-sidebar .account-tab[data-selected='true'] { background: #036ffa; }
   .storefront .binote-account-screen .account-welcome { padding-block: calc(12 * var(--account-unit)); gap: calc(6 * var(--account-unit)); }
   .storefront .binote-account-screen .account-sidebar .account-logout {
     position: relative; background: #f6c3c3;

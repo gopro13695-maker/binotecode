@@ -533,7 +533,6 @@
   }
   .storefront .comparison-scroll { --comparison-label: clamp(106px, 28vw, 126px); --comparison-column: clamp(158px, calc(100vw - 158px), 188px); }
   .storefront .comparison-row-label { padding-inline: 5px; font-size: 14px; }
-  .storefront .comparison-row-label, .storefront .comparison-cell { overflow-wrap: normal; }
 }
 
 @media (max-width: 680px) {
