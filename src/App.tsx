@@ -1286,17 +1286,16 @@ function App() {
           <section className="home-screen shop-width">
             <div className="home-intro">
               <h1>Запчасти для ноутбуков</h1>
-              <StoreButton className="home-catalog-link" tone="quiet" onClick={() => setPage('catalog')}>Открыть каталог<i className="store-chevron" aria-hidden="true" /></StoreButton>
             </div>
             {catalogLoading && !homeCategories.length && <StoreState pending title="Загружаем категории…" />}
             {catalogError && !homeCategories.length && <StoreState title="Не удалось загрузить категории" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />}
             {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" />}
             <div className="figma-home-shelf" data-complete={fullReferenceShelf || undefined}>
               {referenceCategories.length > 0 && <div className="category-grid" role="group" aria-label="Категории товаров">{referenceCategories.map(renderHomeCategory)}</div>}
-              {figmaBrowseActions('figma-home-actions')}
             </div>
             {illustratedCategories.length > referenceCategories.length && <div className="category-grid figma-more-illustrated" role="group" aria-label="Дополнительные категории">{illustratedCategories.slice(referenceCategories.length).map((item, index) => renderHomeCategory(item, index + referenceCategories.length))}</div>}
             {textCategories.length > 0 && <div className="category-more" role="group" aria-label="Другие категории">{textCategories.map(renderHomeCategory)}</div>}
+            {figmaBrowseActions('figma-home-actions')}
           </section>
         )}
 

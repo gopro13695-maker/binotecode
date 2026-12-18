@@ -38,7 +38,7 @@ try {
     args: ['--no-sandbox','--disable-dev-shm-usage','--no-zygote'],
   });
   await checkCookieChoices(browser, visual);
-  for (const [width, height] of [[320,568],[1200,850],[1363,936],[1440,900],[1679,900],[1920,1080]]) {
+  for (const [width, height] of [[320,568],[390,844],[667,375],[1024,768],[1200,700],[1363,936],[1440,900],[1679,900],[1680,800],[1920,1080],[2560,1080]]) {
     const context = await browser.newContext({viewport:{width,height}});
     try {
       await context.route('**/*', req => {
@@ -51,13 +51,15 @@ try {
       const consent = page.locator('.store-cookie[open]');
       await consent.waitFor();
       const bounds = await consent.boundingBox();
-      if(width>=1200) {
+      // Only the original design formats assert full-bleed cookie geometry.
+      // Ultrasmall, short and ultrawide additions below exercise the home dock.
+      if ((width >= 1200 && width <= 1679) || width === 1920) {
         assert.ok(bounds && bounds.width >= width-1 && bounds.height >= height-1);
         assert.ok(await consent.locator('.cookie-archive-art').isVisible());
         const options = await consent.locator('.store-cookie-actions button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect()));
         assert.ok(options.every(option=>option.height >= 44 && option.bottom <= height+1));
         assert.ok(Math.abs(options[0].top-options[1].top)<1);
-      } else assert.ok(bounds && bounds.width < width);
+      } else if (width < 1200) assert.ok(bounds && bounds.width < width);
       if (artifact) await page.screenshot({path:join(artifact,'preview-cookie-'+width+'.png')});
       await consent.getByRole('button',{name:'Принять нужные',exact:true}).click();
       await consent.waitFor({state:'hidden'});
@@ -72,7 +74,7 @@ try {
       assert.equal(await shelf.locator('img').count(),8);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1), 'no horizontal overflow at '+width);
       const row = await shelf.getByRole('button').evaluateAll(nodes=>nodes.filter(node=>Math.abs(node.getBoundingClientRect().top-nodes[0].getBoundingClientRect().top)<1).length);
-      assert.equal(row,width<1200?2:4);
+      if (width < 620 || width >= 1200) assert.equal(row,width<1200?2:4);
       if (width>=1200) {
         const browse = page.locator('.figma-home-actions .figma-action-primary');
         const ink = await browse.evaluate(node => {
@@ -96,16 +98,38 @@ try {
         }
         assert.equal(rail.round.length,4);
         for (const circle of rail.round) assert.ok(Math.abs(circle.w-circle.h)<=1.1 && circle.w>=44, 'equal round targets at '+width+': '+JSON.stringify(rail));
-        const dock = await page.locator('.figma-home-shelf').evaluate(shelf => ({
-          tiles: shelf.querySelector('.category-grid').getBoundingClientRect().bottom,
-          bottoms: [...shelf.querySelectorAll('.figma-home-actions button')].map(button=>button.getBoundingClientRect().bottom),
-        }));
-        const edge = height-30*Math.min(1,width/1920);
-        const expected = Math.max(edge, dock.tiles);
-        assert.equal(dock.bottoms.length,2);
-        for (const bottom of dock.bottoms) assert.ok(Math.abs(bottom-expected)<1.5, 'shared bottom edge at '+width+': '+JSON.stringify(dock));
-
       }
+      const actions = page.getByRole('navigation', {name:'Быстрые действия'});
+      const dockState = () => actions.evaluate(nav => ({
+        position: getComputedStyle(nav).position,
+        scroll: window.scrollY,
+        buttons: [...nav.querySelectorAll('button')].map(button => {
+          const r = button.getBoundingClientRect();
+          return [r.left, r.right, r.bottom, r.height];
+        }),
+      }));
+      const edge = height - (width >= 1680 ? 30 : width >= 1200 ? 30 * width / 1920 : 10);
+      const initial = await dockState();
+      assert.equal(initial.position, 'fixed');
+      assert.equal(initial.buttons.length, 2);
+      for (const [left, right, bottom, size] of initial.buttons) {
+        assert.ok(left >= 0 && right <= width && Math.abs(bottom-edge) < 1.5 && size >= 44, 'visible bottom controls at '+width);
+      }
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const scrolled = await dockState();
+      assert.ok(scrolled.scroll > 0, 'the page must actually scroll at '+width);
+      assert.deepEqual(scrolled.buttons, initial.buttons, 'both controls stay in place while scrolling at '+width);
+      const lastCategory = page.getByRole('button',{name:'Разъёмы питания',exact:true});
+      const lastBounds = await lastCategory.boundingBox();
+      assert.ok(lastBounds.y + lastBounds.height <= edge - initial.buttons[0][3], 'last category clears the fixed rail at '+width);
+      await lastCategory.click({trial:true});
+      await actions.getByRole('button',{name:/^Корзина/}).click();
+      await page.getByRole('heading',{name:'Войдите, чтобы открыть корзину'}).waitFor();
+      assert.equal(await page.locator('.figma-home-actions').count(),0,'homepage dock does not leak to the cart');
+      await page.goto(visual);
+      await page.getByRole('navigation',{name:'Быстрые действия'}).getByRole('button',{name:'Открыть каталог',exact:true}).click();
+      await page.getByRole('heading',{name:'Каталог',exact:true}).waitFor();
+      await page.goto(visual);
       if (artifact) await page.screenshot({path:join(artifact,'preview-'+width+'.png')});
       await shelf.getByRole('button',{name:'Аккумуляторы',exact:true}).click();
       await page.getByText('Товары не подключены к этому превью',{exact:true}).waitFor();
@@ -205,7 +229,7 @@ try {
     await live.getByRole('heading',{name:empty}).waitFor();
     assert.ok((await live.getByRole('main').textContent()).includes(count), 'verified empty list retains its count');
   }
-  console.log('Protected preview: categories, search and direct listing across 6 viewports, no shop requests or false empty results. Configured API: outage, retry and real zero results; unrelated builds keep their error state. 32 sign-in layouts and 5 desktop map cases passed.');
+  console.log('Protected preview: categories, search and direct listing across 11 viewports, fixed home actions through scroll/navigation, no shop requests or false empty results. Configured API: outage, retry and real zero results; unrelated builds keep their error state. 32 sign-in layouts and 5 desktop map cases passed.');
   console.log('Cookie choices on mobile and desktop: pending decision on Back, saved decision preserved on Escape, policy readable on entry, first-visit default unchanged.');
 } finally {
   await browser?.close();

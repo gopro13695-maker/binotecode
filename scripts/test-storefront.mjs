@@ -261,7 +261,7 @@ async function checkHeader(page) {
     search.submitLeft >= search.inputRight - 1 && search.submitRight <= search.right + 1, 'the search button does not cover the editable text');
   const headerBar = page.locator('.store-header');
   const controls = headerBar.locator('.store-header-tools .store-button:visible');
-  assert.equal(await controls.count(), wide ? 5 : 3);
+  assert.equal(await controls.count(), wide ? 5 : 2);
   for (const control of await controls.all()) {
     await checkStoreControl(control);
     const fits = await control.evaluate(node => {
@@ -294,12 +294,11 @@ async function checkHomeFlow(page) {
   assert.equal(new Set(names).size, 11);
   assert.equal(await page.locator('.category-grid img').count(), 8, 'keep the eight original category illustrations');
   const wide = page.viewportSize().width >= 1200;
-  assert.equal(await page.locator('.home-catalog-link:visible').count(), wide ? 0 : 1);
-  assert.equal(await page.locator('.home-screen').getByRole('button', { name: /^Корзина/ }).count(), wide ? 1 : 0);
+  assert.equal(await page.locator('.home-screen').getByRole('button', { name: /^Корзина/ }).count(), 1);
+  const anchor = page.locator('.figma-home-actions');
+  assert.equal(await anchor.evaluate(node => getComputedStyle(node).position), 'fixed', 'home actions stay anchored to the viewport');
   if (wide) {
     assert.deepEqual(names.slice(0, 8), ['Материнские платы', 'Клавиатуры', 'Вентиляторы и кулеры', 'Шлейфы', 'Корпусные детали', 'Блоки питания', 'Экраны и матрицы', 'Аккумуляторы']);
-    const anchor = page.locator('.figma-home-actions');
-    assert.equal(await anchor.evaluate(node => getComputedStyle(node).position), 'absolute', 'archive actions scroll with their shelf');
     if (page.viewportSize().width === 1920) {
       const art = page.locator(".category-card[data-artwork='cooling'] .category-art[data-ready='true']");
       await art.waitFor();

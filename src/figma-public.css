@@ -121,8 +121,6 @@
 
   .storefront .home-screen { width: min(100%, var(--archive-width)); padding: 30px; }
   .storefront .home-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
-  .storefront .home-catalog-link { display: none; }
-  .figma-home-shelf { position: relative; }
   .storefront .home-screen .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
   .storefront .home-screen .category-grid .category-card {
     aspect-ratio: 1; padding: 30px; border: 0; border-radius: 60px; background: #ebeaea;
@@ -147,13 +145,6 @@
     inset-inline-start: calc(100% * 68 / 485); inset-block-start: calc(100% * 64 / 485);
     inline-size: calc(100% * 92 / 485); block-size: calc(100% * 99 / 485);
   }
-  /* Match the bottom page inset when the row fits the window. On a
-     short screen let it follow the shelf instead of covering controls. */
-  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160px)); }
-  .figma-home-shelf[data-complete='true'] > .figma-home-actions {
-    position: absolute; inset: auto auto 0 0; padding: 0; align-items: flex-end; z-index: 3; pointer-events: none;
-  }
-  .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
 }
 @media (min-width: 1680px) and (min-height: 561px) {
   :root:has(.storefront .store-header) { scroll-padding-block-start: 112px; }
@@ -788,8 +779,6 @@
 
   .storefront .home-screen { width: 100%; padding: var(--home-rail); }
   .storefront .home-intro { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; margin: 0; }
-  .storefront .home-catalog-link { display: none; }
-  .figma-home-shelf { position: relative; }
   .storefront .home-screen .category-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(20 * var(--home-u)); }
   .storefront .home-screen .category-grid .category-card {
     aspect-ratio: 1; padding: var(--home-rail); border: 0; border-radius: calc(60 * var(--home-u)); background: #ebeaea;
@@ -824,11 +813,6 @@
   .figma-home-actions .control-label { white-space: nowrap; }
   .figma-home-actions .figma-action-primary { width: calc(358 * var(--home-u)); --button-bg: #0375ff; --button-hover: #0069e6; }
   .figma-home-actions .figma-action-dark { min-width: calc(232 * var(--home-u)); --button-bg: #1e1e1e; }
-  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160 * var(--home-u))); }
-  .figma-home-shelf[data-complete='true'] > .figma-home-actions {
-    position: absolute; inset: auto auto 0 0; padding: 0; align-items: flex-end; z-index: 3; pointer-events: none;
-  }
-  .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
 }
 
 @media (min-width: 1200px) and (max-width: 1679px) {
@@ -883,4 +867,47 @@
     width: 22.917vw; align-items: center; justify-content: center; gap: 1.04vw;
     padding-inline: 1.04vw; border-radius: 999px; font-size: 1.667vw; letter-spacing: 0; white-space: nowrap;
   }
+}
+
+/* The homepage actions belong to the viewport, not to the catalog shelf.
+   Leave a scrollable buffer after the last category so it can clear the dock. */
+:root:has(.storefront .home-screen) {
+  --home-dock-edge: max(10px, env(safe-area-inset-bottom, 0px));
+  --home-dock-height: 46px;
+  --home-dock-clearance: calc(var(--home-dock-edge) + var(--home-dock-height) + 22px);
+  scroll-padding-block-end: var(--home-dock-clearance);
+}
+.storefront .home-screen { padding-block-end: var(--home-dock-clearance); }
+.storefront .home-screen > .figma-home-actions {
+  position: fixed; inset-block-end: var(--home-dock-edge);
+  inset-inline: max(var(--shop-gutter), calc((100% - var(--shop-max)) / 2 + var(--shop-gutter)));
+  z-index: 20; padding: 0; align-items: flex-end; pointer-events: none;
+}
+.storefront .home-screen > .figma-home-actions .store-button { pointer-events: auto; }
+@media (width >= 1680px) {
+  :root:has(.storefront .home-screen) {
+    --home-dock-edge: max(30px, env(safe-area-inset-bottom, 0px));
+    --home-dock-height: 84px;
+  }
+  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160px)); }
+}
+@media (1200px <= width < 1680px) {
+  :root:has(.storefront .home-screen) {
+    --home-dock-edge: max(calc(30 * 100vw / 1920), env(safe-area-inset-bottom, 0px));
+    --home-dock-height: calc(84 * 100vw / 1920);
+  }
+  .storefront .home-screen > .figma-home-actions { inset-inline: var(--home-rail); }
+  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160 * var(--home-u))); }
+}
+@media (width < 1200px) {
+  .storefront:has(.home-screen) .store-header-tools > .store-cart-button { display: none; }
+  .storefront .home-screen > .figma-home-actions {
+    --control-height: var(--home-dock-height);
+    --control-glyph: 19px; --control-pad: 8px; --control-gap: 6px;
+    display: flex; justify-content: center; gap: 8px;
+    inset-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
+  }
+  .storefront .figma-home-actions > .store-button { border-radius: 999px; font-size: clamp(13px, 3.8vw, 15px); }
+  .storefront .figma-home-actions > .figma-action-primary { --button-bg: #0375ff; --button-line: #0375ff; --button-hover: #0069e6; }
+  .storefront .figma-home-actions > .figma-action-dark { --button-bg: #1e1e1e; --button-line: #1e1e1e; }
 }
