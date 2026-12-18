@@ -486,7 +486,8 @@
 }
 .storefront .order-receipt .receipt-status dd { font-size: clamp(19px, 2.2vw, 28px); }
 .order-receipt-symbol {
-  display: block; width: min(42vw, 166px); height: auto; justify-self: start; pointer-events: none;
+  display: block; width: min(42vw, 166px); height: min(42vw, 166px);
+  object-fit: cover; justify-self: start; pointer-events: none;
 }
 .order-receipt-actions, .order-receipt-next { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: end; }
 .order-receipt-actions { justify-content: space-between; }
@@ -510,8 +511,8 @@
   .order-receipt-copy { max-width: min(53%, 970px); margin-inline-start: 30px; }
   .order-receipt-copy h1 { font-size: clamp(84px, 6.667vw, 128px); letter-spacing: 0; }
   .order-receipt-symbol {
-    position: absolute; z-index: -1; inset: 6px auto auto 46.77%;
-    width: min(55vw, 1056px, 98svh);
+    position: absolute; z-index: -1; inset: max(-218px, -11.354167vw, -20.264svh) auto auto 48.28125%;
+    width: min(55.46875vw, 1065px, 99svh); height: auto;
   }
   .order-receipt-actions, .order-receipt-next { gap: 20px 30px; }
   .order-receipt-actions .store-button {

@@ -1523,7 +1523,7 @@ function App() {
                 </dl>
               </> : <p role="status">Загружаем данные заказа…</p>}
             </div>
-            <img className="order-receipt-symbol" src="/assets/order-confirmation-3d.webp" alt="" width={1261} height={1247} />
+            <img className="order-receipt-symbol" src="/assets/order-confirmation-3d.png" alt="" width={607} height={887} />
             <div className="order-receipt-actions" aria-label="Действия с заказом">
               {renderOrderPayment(true)}
               <div className="order-receipt-next">
