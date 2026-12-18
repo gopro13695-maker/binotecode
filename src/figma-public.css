@@ -603,6 +603,7 @@
     grid-template-columns: minmax(0, 458fr) minmax(198px, 198fr) minmax(0, 405fr);
   }
   .storefront .figma-detail-purchase .figma-brand-link { --control-pad: 12px; --control-gap: 14px; }
+  .storefront .figma-detail-purchase .figma-brand-link .control-label { overflow-wrap: anywhere; }
   .storefront .figma-detail-purchase :is(.figma-brand-link, .product-icon-actions .store-button) { border-width: 2px; }
   .figma-detail-purchase .product-icon-actions { gap: 30px; justify-content: center; flex-wrap: nowrap; }
   .figma-detail-purchase .product-icon-actions .store-button:where(:not([aria-pressed='true'])) { --button-color: var(--archive-line); }
