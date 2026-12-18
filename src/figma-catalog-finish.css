@@ -30,11 +30,17 @@
     scrollbar-width: thin;
     scrollbar-color: #9c9c9c transparent;
   }
-  .storefront .figma-listing-frame .listing-grid { gap: 27px 25px; }
-  .storefront .figma-listing-frame .listing-card { min-block-size: 350px; }
-  .storefront .figma-listing-frame .listing-main:focus-visible { outline-offset: -3px; }
+  .storefront .figma-frame .listing-grid { gap: 27px 25px; }
+  .storefront .figma-search-frame .listing-heading p {
+    margin: 0; color: var(--archive-line); font-size: clamp(36px, 2.5vw, 48px); line-height: 1;
+  }
+  .storefront .figma-search-frame:not(:has(.figma-search-empty)) > .listing-heading,
+  .storefront .figma-favorites-frame > .store-page-heading { margin-block-end: 34px; }
+  .storefront .figma-frame .listing-image .catalog-product-photo { padding: 2px 6px; }
+  .storefront .figma-frame .listing-card { min-block-size: 350px; }
+  .storefront .figma-frame .listing-main:focus-visible { outline-offset: -3px; }
   .storefront .figma-listing-frame .listing-results:focus-visible { outline: 3px solid var(--shop-focus); outline-offset: 3px; }
-  .storefront .figma-listing-frame .listing-info {
+  .storefront .figma-frame .listing-info {
     display: grid;
     align-content: start;
     grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
@@ -42,18 +48,20 @@
     gap: 0 10px;
     padding-block-end: 2px;
   }
-  .storefront .figma-listing-frame .listing-price { grid-area: price; margin-inline-end: 90px; }
-  .storefront .figma-listing-frame .listing-price-prefix { font-size: .5em; }
-  .storefront .figma-listing-frame .listing-name {
+  .storefront .figma-frame .listing-price { grid-area: price; margin-inline-end: 90px; }
+  .storefront .figma-frame .listing-price-prefix { font-size: .5em; }
+  .storefront .figma-frame .listing-name {
     grid-area: name;
     margin-block: 15px 2px;
     font-size: 28px;
     line-height: 1;
     overflow-wrap: anywhere;
   }
-  .storefront .figma-listing-frame .listing-sku { grid-area: sku; }
-  .storefront .figma-listing-frame .listing-stock { grid-area: stock; }
-  .storefront .figma-listing-frame .listing-controls {
+  .storefront .figma-frame .listing-sku { grid-area: sku; }
+  .storefront .figma-frame .listing-stock { grid-area: stock; }
+  .storefront .figma-frame :is(.listing-variant-detail, .listing-variant-status) { grid-column: 1 / -1; }
+  .storefront .figma-frame .listing-variant-detail { grid-row: 4; }
+  .storefront .figma-frame .listing-controls {
     position: absolute;
     top: 211px;
     right: 14px;
@@ -68,11 +76,17 @@
   }
   .storefront .figma-listing-frame > .listing-toolbar .store-button { --button-bg: #e8e8e8; }
   .storefront .figma-listing-frame > .listing-toolbar .listing-scroll-note {
-    display: block;
-    font-size: 15px;
-    color: var(--shop-muted);
+    display: block; position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden;
   }
   .storefront .figma-listing-frame > .listing-filters { grid-area: filters; margin: 0; }
   .storefront .figma-listing-frame > .figma-actions { grid-area: browse; margin: 0; padding: 0; }
   .storefront .figma-detail-frame .spec-list div { gap: 10px; padding-block: 4px; }
+}
+
+/* Mouse/keyboard utility controls are contextual at the design width. Touch
+   keeps the same actions visible, not hidden behind an unavailable hover. */
+@media (min-width: 1680px) and (hover: hover) and (pointer: fine) {
+  .storefront .figma-frame .listing-card:not(:hover):not(:focus-within) .listing-controls {
+    opacity: 0;
+  }
 }

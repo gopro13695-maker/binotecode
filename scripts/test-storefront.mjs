@@ -106,11 +106,20 @@ async function checkProductControls(page) {
   assert.notEqual(stock[0], stock[1], 'availability must follow the selected SKU');
   const primary = await checkStoreControl(purchase);
   assert.equal(primary.tone, 'primary');
+  if (wide) {
+    assert.equal(await purchase.innerText(), 'Добавить в корзину');
+    const brandButton = actions.getByRole('button', { name: 'Товары бренда Acer' });
+    assert.equal(await brandButton.locator('.control-label').evaluate(node => {
+      const label = document.createRange();
+      label.selectNodeContents(node);
+      return [...label.getClientRects()].filter(rect => rect.width > 0).length;
+    }), 1, 'the archive brand link fits its standard-width label');
+  }
   if (page.viewportSize().width <= 620) {
     const area = await page.locator('.detail-actions').boundingBox();
     assert.ok(Math.abs(primary.width - area.width) < 1, 'phone purchase action takes its own complete row');
   }
-  const inCartAction = actions.getByRole('button', { name: /^Открыть корзину/ });
+  const inCartAction = (wide ? page.locator('.product-configuration') : actions).getByRole('button', { name: /^Открыть корзину/ });
   assert.equal(await inCartAction.count(), 0, 'quantity in a different SKU must not be attributed to the selected SKU');
   if (wide) assert.equal(await page.locator('.store-menu-button').getAttribute('aria-description'), 'Корзина, 1 шт.');
   else assert.ok(await page.getByRole('button', { name: 'Корзина, 1 шт.' }).isVisible(), 'compact header continues to show all cart items');
@@ -443,6 +452,12 @@ try {
   assert.ok(await receiptTitle.evaluate(node => node === document.activeElement), 'fresh receipt focuses the creation heading');
   assert.equal(await page.locator('.store-header, .binote-account-dock').count(), 0, 'fresh receipt is standalone');
   assert.match(await receipt.locator('.receipt-status').innerText(), /Не оплачен/);
+  const receiptArtwork = receipt.locator('img.order-receipt-symbol');
+  assert.equal(await receiptArtwork.getAttribute('alt'), '', 'receipt artwork is purely decorative');
+  await receiptArtwork.evaluate(async image => {
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('receipt artwork did not decode');
+  });
   assert.equal(seen.length, 2);
   assert.equal(seen[0], seen[1]);
   assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 1);
@@ -461,7 +476,13 @@ try {
     const done = receipt.getByRole('button', { name: 'Готово' });
     const [paymentBox, detailsBox, doneBox] = await Promise.all([pay, goToOrder, done].map(control => checkStoreControl(control)));
     assert.ok([paymentBox, detailsBox, doneBox].every(box => box.left >= 0 && box.right <= width && box.top + box.height <= height));
-    if (width === 1920) assert.deepEqual([paymentBox.top, detailsBox.top, doneBox.top, doneBox.height], [966, 966, 966, 84]);
+    const heading = receipt.getByRole('heading', { name: width === 1920 ? 'Заказ успешно оформлен' : 'Заказ создан', exact: true });
+    assert.ok(await heading.evaluate(node => node === document.activeElement), 'resizing does not lose the same confirmation heading or its focus');
+    assert.equal(new URL(page.url()).pathname, orderPath);
+    if (width === 1920) {
+      assert.deepEqual([paymentBox.top, detailsBox.top, doneBox.top, doneBox.height], [966, 966, 966, 84]);
+      assert.deepEqual((await heading.innerText()).split('\n').map(line => line.trim()).filter(Boolean), ['Заказ успешно', 'оформлен']);
+    }
     await goToOrder.click({ trial: true });
   }
   await page.setViewportSize({ width:390, height:844 });
@@ -491,6 +512,11 @@ try {
     await empty.getByRole('heading', { name: 'Корзина пуста' }).waitFor();
     const catalog = empty.getByRole('button', { name: 'Открыть каталог' });
     assert.equal(await catalog.count(), 1, 'the empty signed-in basket shows one catalog path');
+    if (width === 1920) {
+      assert.equal(await empty.locator('h1').innerText(), 'Упс, тут пусто');
+      const art = await empty.locator('img').boundingBox();
+      assert.deepEqual([Math.round(art.x), Math.round(art.y), Math.round(art.width)], [955, 100, 982]);
+    }
     await catalog.click();
     await ready(page, '.catalog-choices');
   }
@@ -695,11 +721,15 @@ try {
       if (path === '/warranty') {
         const help = tab.locator('.warranty-return-start');
         assert.equal(await tab.locator('.warranty-page .info-page-actions').count(), 0, 'no shopping dock obscures the return policy');
-        const call = help.getByRole('link', { name: 'Позвонить в магазин' });
-        const email = help.getByRole('link', { name: 'Написать в магазин' });
+        const call = archiveLayout(width) ? tab.getByRole('link', { name: '+7 (925) 185-96-12', exact: true }) : help.getByRole('link', { name: 'Позвонить в магазин' });
+        const email = archiveLayout(width) ? tab.getByRole('link', { name: 'binote.ru@yandex.ru', exact: true }) : help.getByRole('link', { name: 'Написать в магазин' });
         assert.equal(await call.getAttribute('href'), 'tel:+79251859612');
         assert.equal(await email.getAttribute('href'), 'mailto:binote.ru@yandex.ru');
-        assert.ok((await call.boundingBox()).height >= 44 && (await email.boundingBox()).height >= 44);
+        if (archiveLayout(width)) {
+          assert.equal(await help.getByRole('link').count(), 0, 'desktop uses the actual contact links rather than a second pair');
+          await call.click({ trial: true });
+          await email.click({ trial: true });
+        } else assert.ok((await call.boundingBox()).height >= 44 && (await email.boundingBox()).height >= 44);
         if (width <= 680) assert.ok((await help.boundingBox()).y < (await tab.locator('.warranty-main').boundingBox()).y, 'mobile returns show the original steps and actions before long text');
       }
       if (path === '/products') {
@@ -707,7 +737,12 @@ try {
         await checkStoreControl(target);
         const [art, strip] = await Promise.all([tab.locator('.listing-image').first().boundingBox(), tab.locator('.listing-controls').first().boundingBox()]);
         assert.ok(strip.y >= art.y + art.height, 'product-card actions must not cover the photograph');
+        if (archiveLayout(width) && await tab.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
+          await tab.mouse.move(1, 1);
+          assert.equal(await target.locator('..').evaluate(node => getComputedStyle(node).opacity), '0');
+        }
         await checkKeyboardFocus(tab, target);
+        assert.equal(await target.locator('..').evaluate(node => getComputedStyle(node).opacity), '1', 'focused card actions remain clearly visible');
         const initial = await controlBox(target);
         await target.hover();
         const hover = await controlBox(target);
@@ -786,7 +821,7 @@ try {
     await trigger.click();
     await menu.getByRole('button', { name: 'Настройки cookie' }).click();
     await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor();
-    await tab.getByRole('button', { name: 'Только необходимые' }).click();
+    await tab.getByRole('button', { name: 'Принять нужные' }).click();
     await tab.getByRole('dialog', { name: 'Мы используем куки' }).waitFor({ state: 'hidden' });
     assert.ok(await trigger.evaluate(node => node === document.activeElement), 'applying cookie choices restores the menu opener');
 
@@ -1196,7 +1231,7 @@ try {
     const dialog = tab.getByRole('dialog');
     await dialog.waitFor();
     const privacy = dialog.getByRole('link');
-    const necessary = dialog.getByRole('button', { name: 'Только необходимые' });
+    const necessary = dialog.getByRole('button', { name: 'Принять нужные' });
     const allow = dialog.getByRole('button', { name: 'Принять все' });
     const denyBox = await checkStoreControl(necessary);
     const allowBox = await checkStoreControl(allow);
@@ -1215,7 +1250,14 @@ try {
     if (width === 1920) {
       const art = dialog.locator('.cookie-archive-art');
       assert.deepEqual(await art.evaluate(async img => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; }), [1079, 1058]);
-      assert.deepEqual([denyBox.top, allowBox.top, denyBox.height, allowBox.height], [966, 966, 84, 84]);
+      assert.deepEqual([denyBox.left, allowBox.left, denyBox.width, allowBox.width, denyBox.top, allowBox.top, denyBox.height, allowBox.height], [1311, 1649, 308, 241, 966, 966, 84, 84]);
+      for (const button of [necessary, allow]) {
+        assert.equal(await button.locator('.control-label').evaluate(node => {
+          const label = document.createRange();
+          label.selectNodeContents(node);
+          return [...label.getClientRects()].filter(rect => rect.width > 0).length;
+        }), 1, 'Figma desktop choice labels remain on one line');
+      }
     }
     // The last dialog control can wrap to the first or briefly through the browser chrome, but never to the inert page.
     await allow.focus();

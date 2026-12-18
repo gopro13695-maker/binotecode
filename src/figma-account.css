@@ -59,20 +59,13 @@
   overflow-wrap: anywhere;
 }
 .storefront .binote-auth-screen .account-auth-card > label { gap: 6px; color: #444; font-weight: 500; }
-.storefront .binote-auth-screen .account-auth-card input:not([type='checkbox']),
-.storefront .binote-auth-screen .binote-auth-email-preview {
+.storefront .binote-auth-screen .account-auth-card input:not([type='checkbox']) {
   min-height: 48px;
   height: auto;
   padding: 10px 18px;
   border: 1px solid var(--account-border);
-  border-radius: 22px;
+  border-radius: 24px;
   background: #f6f6f6;
-}
-.storefront .binote-auth-screen .binote-auth-email-preview {
-  display: grid;
-  place-items: center;
-  color: #595959;
-  text-align: center;
 }
 .storefront .binote-auth-screen .binote-auth-email input { text-align: center; }
 .storefront .binote-auth-screen .account-auth-card input[aria-invalid='true'] { border-color: #b42318; }
@@ -115,9 +108,8 @@
 }
 .storefront .binote-auth-screen .auth-consent input { accent-color: var(--account-blue); }
 .storefront .binote-auth-screen .account-auth-card .field-error { color: #b42318; }
-.storefront .binote-auth-screen .binote-auth-code-slots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.storefront .binote-auth-screen .binote-auth-code-slots > span { min-height: 72px; border-radius: 18px; background: #f6f6f6; }
 .storefront .binote-auth-screen .auth-admin-link { color: var(--account-link); }
+.register-password-rule, .register-name-field > span > small { color: #595959; font-size: .88em; font-weight: 400; }
 
 .storefront .binote-account-screen { width: min(100%, 1920px); margin-inline: auto; min-height: 0; padding: 22px 18px 34px; }
 .storefront .binote-account-screen > h1 { margin: 0 0 22px; font-size: clamp(31px, 3.2vw, 46px); line-height: 1.08; letter-spacing: -.035em; }
@@ -341,20 +333,16 @@
   .storefront .binote-auth-screen .account-auth-card h1 { font-size: 66px; margin-bottom: 19px; }
   .storefront .binote-auth-screen .account-auth-card > label { font-size: 28px; gap: 9px; }
   .storefront .binote-auth-screen .account-auth-card label + label { margin-top: 15px; }
-  .storefront .binote-auth-screen .account-auth-card input:not([type='checkbox']),
-  .storefront .binote-auth-screen .binote-auth-email-preview { min-height: 70px; font-size: 24px; }
+  .storefront .binote-auth-screen .account-auth-card input:not([type='checkbox']) { min-height: 70px; font-size: 24px; }
   .storefront .binote-auth-screen .binote-auth-email { margin-top: 192px; }
   .storefront .binote-auth-screen.is-password .account-auth-card > label:first-of-type { margin-top: 19px; }
   .storefront .binote-auth-screen.is-password .account-auth-card > label + label { margin-top: 35px; }
   .storefront .binote-auth-screen .account-auth-forgot { padding-inline: 0; }
-  .storefront .binote-auth-screen.is-recovery .binote-auth-email-preview { margin-top: auto; }
   .storefront .binote-auth-screen :is(.account-auth-card, .auth-card) .store-button { border-radius: 14px; font-size: 29px; }
   .storefront .binote-auth-screen :is(.account-auth-forgot, .account-auth-back) { font-size: 24px; }
   .storefront .binote-auth-screen .account-auth-card > p { font-size: 23px; }
   .storefront .binote-auth-screen .account-auth-card .auth-consent { min-height: 138px; margin-block: 10px 0; padding: 16px; border-radius: 22px; font-size: 21px; }
   .storefront .binote-auth-screen .auth-consent input { width: 36px; height: 36px; flex-basis: 36px; }
-  .storefront .binote-auth-screen .binote-auth-code-slots { gap: 20px; }
-  .storefront .binote-auth-screen .binote-auth-code-slots > span { min-height: 280px; border-radius: 41px; }
   .storefront .binote-auth-screen .account-auth-footer { grid-template-columns: minmax(0, .9583fr) minmax(0, 1fr); gap: 0; margin-top: 15px; font-size: 27px; }
   .storefront .binote-auth-screen .account-auth-card .account-auth-submit,
   .storefront .binote-auth-screen :is(.account-auth-forgot, .binote-auth-choice .account-auth-footer) { margin-top: auto; }
@@ -447,16 +435,34 @@
     min-height: 68px;
     padding-block-end: 10px;
     padding-inline-start: 1px;
-    gap: calc(.18em + 2px);
+    gap: calc(.18em + 3px);
     font-size: 72px;
     letter-spacing: .5px;
   }
-  .storefront .binote-auth-screen:is(.is-register, .is-recovery) .account-auth-card h1 {
+  .storefront .binote-auth-screen:is(.is-password, .is-email, .is-register, .is-recovery) .account-auth-card h1 {
     font-size: 72px;
     line-height: 75px;
     letter-spacing: .5px;
   }
+  .storefront .binote-auth-screen { --account-border: #838383; }
+  .storefront .binote-auth-screen :is(.account-auth-forgot, .account-auth-back, .auth-admin-link) { color: #036ffa; }
+  .storefront .binote-auth-screen .binote-auth-email { margin-top: 186px; }
+  .storefront .binote-auth-screen.is-password .account-auth-card > label:first-of-type { gap: 22px; margin-top: 0; }
+  .storefront .binote-auth-screen.is-password .account-auth-card > label + label { gap: 16px; margin-top: 28px; }
+  .storefront .binote-auth-screen .account-auth-forgot { font-size: 29px; }
+  .storefront .binote-auth-screen.is-register .account-auth-card h1 { margin-bottom: 18px; }
   .storefront .binote-auth-screen.is-register .account-auth-card > label { gap: 16px; }
+  .storefront .binote-auth-screen.is-register .account-auth-card > label + label { margin-top: 11px; }
+  .storefront .binote-auth-screen.is-register .account-auth-card > .register-name-field { gap: 22px; margin-top: 5px; }
+  .register-password-rule { font-size: 19px; line-height: 19px; }
+  .storefront .binote-auth-screen.is-register .account-auth-card .auth-consent {
+    width: min(100%, 506px);
+    min-height: 162px;
+    justify-content: flex-start;
+    gap: 40px;
+    padding: 20px;
+    margin-block-start: 8px;
+  }
   .storefront .binote-auth-screen.is-register .auth-consent input {
     appearance: none;
     flex-basis: 50px;
@@ -484,7 +490,21 @@
     translate: 0 -2px;
   }
   .storefront .binote-account-screen[data-account-tab] { padding-block-start: 26px; }
-  .storefront .binote-account-screen .account-user-card { min-height: 112px; padding: 16px; }
+  .storefront .binote-account-screen .account-user-card {
+    position: relative;
+    min-height: 112px;
+    margin-bottom: 20px;
+    padding: 16px;
+  }
+  .storefront .binote-account-screen .account-user-card::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: -14px;
+    height: 2px;
+    border-radius: 1px;
+    background: #e3e3e3;
+  }
   .storefront .binote-account-screen .account-avatar {
     --avatar-size: 80px;
     align-self: flex-start;
@@ -492,7 +512,11 @@
   }
   .storefront .binote-account-screen .account-user-card b { font-size: 24px; line-height: 1.08; }
   .storefront .binote-account-screen .account-user-card > div:last-child { gap: 13px; }
+  .storefront .binote-account-screen .account-panel-title > button { color: #036ffa; }
+  .storefront .binote-account-screen .account-status.transit { color: #0366f0; }
+  .storefront .binote-account-screen .binote-order-filters > .store-button { min-height: 48px; }
   .storefront .binote-account-screen .customer-order-card {
+    min-height: 166px;
     grid-template-rows: 27px minmax(41px, auto) auto;
     align-items: start;
     padding: 23px 22px 10px;
@@ -507,18 +531,27 @@
   .storefront .binote-account-screen .customer-order-card .customer-order-reference time { font-size: 17px; }
   .storefront .binote-account-screen .customer-order-card .customer-order-price { align-self: end; font-size: 24px; }
   .storefront .binote-account-screen .customer-order-card > .store-button { font-size: 16.5px; }
+  .storefront .binote-account-screen[data-account-tab='profile'] .profile-content > * { min-height: 500px; }
   .storefront .binote-account-screen[data-account-tab='profile'] .account-form-card {
-    padding-top: 30px;
+    padding: 30px;
   }
+  .storefront .binote-account-screen[data-account-tab='profile'] .profile-input-grid { gap: 16px; }
+  .storefront .binote-account-screen[data-account-tab='profile'] .account-form-card input { height: 56px; }
   .storefront .binote-account-screen[data-account-tab='security'] .account-form-card {
-    padding-top: 34px;
+    padding: 34px 30px 28px;
     gap: 24px;
+  }
+  .storefront .binote-account-screen[data-account-tab='security'] .binote-form-actions { margin-top: -7px; }
+  .storefront .binote-account-screen .binote-form-actions { gap: 12px; }
+  .storefront .binote-account-screen .binote-form-actions > .store-button {
+    min-width: 150px;
+    min-height: 54px;
+    border-radius: 20px;
   }
   .storefront .binote-account-screen .account-form-card input { border-radius: 16px; }
   .storefront .binote-account-screen .account-form-card input::placeholder { color: #595959; opacity: 1; }
-  .storefront .binote-account-screen .account-form-card .account-save-button { border-radius: 24px; }
-  .storefront .binote-account-screen[data-account-tab='profile'] .account-save-button { min-width: 250px; }
-  .storefront .binote-account-screen[data-account-tab='security'] .account-save-button { min-width: 220px; }
+  .storefront .binote-account-screen[data-account-tab='profile'] .account-save-button { min-width: 250px; border-radius: 20px; }
+  .storefront .binote-account-screen[data-account-tab='security'] .account-save-button { min-width: 220px; border-radius: 18px; }
   .storefront .binote-account-screen[data-account-tab='favorites'] .account-welcome { padding-block: 22px 18px; }
   .storefront .binote-account-screen .binote-saved-grid { column-gap: 20px; }
   .storefront .binote-account-screen .binote-saved-card { min-height: 257px; padding: 20px; }
@@ -526,6 +559,13 @@
   .storefront .binote-account-screen .binote-saved-image { width: 116px; margin-top: 14px; }
   .storefront .binote-account-screen .binote-saved-description { padding-top: 25px; }
   .storefront .binote-account-screen .binote-saved-description strong { font-size: 24px; }
+  .storefront .binote-account-screen .binote-saved-actions > .store-button { min-height: 48px; }
+  .storefront .binote-account-screen .binote-saved-actions > [data-tone='primary'] { min-width: 160px; }
+  .storefront .binote-account-screen .binote-saved-actions > [data-tone='danger'] { min-width: 112px; }
+  .storefront .binote-account-dock { gap: 30px; }
+  .storefront .binote-account-dock .store-button { min-height: 84px; }
+  .storefront .binote-account-dock .figma-action-primary { width: 358px; }
+  .storefront .binote-account-dock .figma-action-dark { min-width: 232px; }
 }
 @media (min-width: 1680px) and (forced-colors: active) {
   .storefront .binote-auth-screen.is-register .auth-consent input { appearance: auto; }
