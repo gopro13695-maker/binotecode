@@ -112,7 +112,7 @@ async function checkProductControls(page) {
     assert.equal(await brandButton.locator('.control-label').evaluate(node => {
       const label = document.createRange();
       label.selectNodeContents(node);
-      return [...label.getClientRects()].filter(rect => rect.width > 0).length;
+      return new Set([...label.getClientRects()].filter(rect => rect.width > 0).map(rect => rect.top)).size;
     }), 1, 'the archive brand link fits its standard-width label');
   }
   if (page.viewportSize().width <= 620) {
