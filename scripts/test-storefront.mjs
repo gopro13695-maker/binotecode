@@ -14,7 +14,7 @@ sqlite.prepare('UPDATE product_variants SET attributes_json=? WHERE id=?')
 const apiServer = await startFixtureServer();
 const api = `http://127.0.0.1:${apiServer.address().port}/api/v1`;
 let storefront, browser, paymentAttempts = 0;
-const viewportCases = [[320,568], [390,844], [568,320], [667,375], [768,1024], [850,800], [851,800], [1024,768], [1280,900], [1440,900], [1900,800], [1920,1080]];
+const viewportCases = [[320,568], [390,844], [568,320], [667,375], [768,1024], [850,800], [851,800], [1024,768], [1280,900], [1440,900], [1900,800], [1920,1080], [2560,1440]];
 const userMail = 'storefront@example.test';
 const password = 'local test password 2026';
 const ready = (page, locator) => page.locator(locator).first().waitFor({ state: 'visible', timeout: 8000 });
@@ -118,8 +118,9 @@ async function checkProductControls(page) {
   await select.selectOption('fixture_variant_small');
   assert.match(await inCartAction.innerText(), /В корзине: 1 шт\./);
   const inCart = await checkStoreControl(inCartAction);
-  const catalog = await checkStoreControl(actions.getByRole('button', { name: 'Каталог', exact: true }));
-  assert.ok(inCart.top < catalog.top, 'existing cart status belongs to the purchase group rather than a separate navigation row');
+  const catalog = await checkStoreControl(page.locator('.detail-navigation').getByRole('button', { name: 'Каталог', exact: true }));
+  assert.ok(catalog.top < inCart.top, 'navigation is before the shopping decision');
+  assert.equal(await actions.getByRole('button', { name: 'Каталог', exact: true }).count(), 0);
   for (const name of ['Сравнить', 'В избранное']) await checkStoreControl(actions.getByRole('button', { name, exact: true }));
 }
 
@@ -163,128 +164,60 @@ async function checkCartActions(page, width) {
 }
 
 async function checkFallbackTiles(page) {
-  const layouts = await page.locator('.category-card-generic').evaluateAll(nodes => nodes.map(tile => {
-    const cue = tile.querySelector('.category-cue svg');
-    const caption = tile.querySelector('.category-cue-link');
-    const bounds = tile.getBoundingClientRect();
-    const glyph = cue.getBoundingClientRect();
+  const layouts = await page.locator('.category-more .category-card').evaluateAll(rows => rows.map(row => {
+    const title = row.querySelector('.category-title');
+    const cue = row.querySelector('.category-cue svg').getBoundingClientRect();
+    const bounds = row.getBoundingClientRect();
     const range = document.createRange();
-    range.selectNodeContents(caption);
-    return {
-      icon: glyph.width >= 18 && glyph.height >= 18 && glyph.top >= bounds.top && glyph.bottom <= bounds.bottom,
-      caption: parseFloat(getComputedStyle(caption).fontSize),
-      fits: [...range.getClientRects()].every(rect => rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 && rect.bottom <= bounds.bottom + 1),
-    };
+    range.selectNodeContents(title);
+    return { icon: cue.width >= 20 && cue.height >= 20 && cue.left >= bounds.left,
+      title: [...range.getClientRects()].every(box => box.left > cue.right && box.right <= bounds.right && box.bottom <= bounds.bottom),
+      label: title.textContent, height: bounds.height };
   }));
-  assert.equal(layouts.length, 3, 'all placeholder-art categories are present');
-  assert.ok(layouts.every(tile => tile.icon && tile.fits && tile.caption <= 14), page.viewportSize().width + 'px: ' + JSON.stringify(layouts));
-  const canonicalTitle = 'Дополнительные аксессуары для рабочих станций';
-  const compact = page.getByRole('button', { name: canonicalTitle });
-  if (page.viewportSize().width <= 350) {
-    assert.ok(await compact.locator('.category-title-compact').isVisible());
-    assert.match(await compact.locator('.category-title-compact').innerText(), /^Аксессуары для рабочих станций$/);
-  }
-  assert.equal(await compact.getAttribute('aria-label'), canonicalTitle);
+  assert.equal(layouts.length, 3, 'all unillustrated categories remain visible in the compact list');
+  assert.ok(layouts.every(row => row.icon && row.title && row.height >= 44), JSON.stringify(layouts));
+  const canonical = 'Дополнительные аксессуары для рабочих станций';
+  assert.ok(layouts.some(row => row.label === canonical), 'there is space for the canonical category name at phone sizes');
 }
 
 async function checkHeader(page) {
   const width = page.viewportSize().width;
   const search = await page.locator('.store-search').evaluate(form => {
-    const glyph = form.querySelector('svg').getBoundingClientRect();
-    const input = form.querySelector('input');
-    const header = form.closest('header');
-    return { gap: input.getBoundingClientRect().left - glyph.right, alignment: getComputedStyle(input).textAlign,
-      rows: getComputedStyle(header).gridTemplateRows.split(' ').length,
-      height: form.getBoundingClientRect().height, headerHeight: header.getBoundingClientRect().height,
-      border: getComputedStyle(form).borderTopWidth };
+    const button = form.querySelector('button').getBoundingClientRect();
+    const input = form.querySelector('input').getBoundingClientRect();
+    const bounds = form.getBoundingClientRect();
+    return { inputRight: input.right, submitLeft: button.left, submitRight: button.right, submitWidth: button.width,
+      submitHeight: button.height, width: bounds.width, right: bounds.right, height: bounds.height,
+      rows: getComputedStyle(form.closest('header')).gridTemplateRows.split(' ').length };
   });
-  assert.equal(search.rows, width > 620 ? 1 : 2, 'store header should have no unused row');
-  if (width >= 1900) {
-    assert.deepEqual([search.height, search.headerHeight, search.border, search.alignment], [76, 100, '2px', 'center']);
-    const cart = page.locator('.store-header .store-cart-button');
-    const catalog = page.locator('.store-catalog-shortcut');
-    const cartBox = await checkStoreControl(cart);
-    const catalogBox = await checkStoreControl(catalog);
-    assert.ok(cartBox.width >= 150 && cartBox.height === 76 && cartBox.font === '24px');
-    assert.ok(catalogBox.width >= 132 && catalogBox.height === 76 && catalogBox.font === '24px');
-    assert.equal(await cart.locator('.control-label').innerText(), 'Корзина');
-    const pointerSearch = page.getByRole('button', { name: 'Найти', exact: true });
-    assert.equal((await pointerSearch.boundingBox()).width, 52);
-    assert.equal((await page.locator('.store-menu-button').boundingBox()).height, 76);
-    const rails = await page.locator('.store-header :is(.wordmark, .store-search, .store-header-tools > *)').evaluateAll(nodes => nodes.map(node => {
-      const box = node.getBoundingClientRect();
-      return { left: box.left, right: box.right };
-    }));
-    assert.ok(rails.every((node, index) => node.left >= 0 && node.right <= width && (index === 0 || node.left - rails[index - 1].right >= 12)),
-      'wide controls respect DOM order and offer at least 12px of non-overlapping clearance');
-    for (const control of await page.locator('.store-header-tools .store-button:visible').all()) {
-      await checkStoreControl(control);
-      const clipped = await control.evaluate(button => {
-        const edge = button.getBoundingClientRect();
-        const label = button.querySelector('.control-label');
-        const text = document.createRange();
-        if (label) text.selectNodeContents(label);
-        const badge = button.querySelector('.control-badge');
-        const pieces = [...(label ? text.getClientRects() : []), ...(badge ? [badge.getBoundingClientRect()] : [])];
-        return pieces.some(rect => rect.left < edge.left + 8 || rect.right > edge.right - 8 || rect.top < edge.top + 8 || rect.bottom > edge.bottom - 8);
-      });
-      assert.ok(!clipped, `wide pill content must clear its outline: ${await control.getAttribute('aria-label') || await control.innerText()}`);
-    }
-    return;
+  assert.equal(search.rows, width > 620 ? 1 : 2);
+  assert.ok(search.height >= 46 && search.width >= 145 && search.submitWidth >= 44 && search.submitHeight >= 44);
+  assert.ok(search.submitLeft >= search.inputRight - 1 && search.submitRight <= search.right + 1, 'the search button is inside its field without covering input');
+  const headerBar = page.locator('.store-header');
+  assert.equal(await headerBar.locator('.store-header-tools .store-button').count(), 3);
+  for (const control of await headerBar.locator('.store-header-tools .store-button').all()) {
+    await checkStoreControl(control);
+    const fits = await control.evaluate(node => {
+      const bounds = node.getBoundingClientRect();
+      return [...node.querySelectorAll('.control-icon, .control-label, .control-badge')]
+        .flatMap(piece => piece.getClientRects().length ? [piece.getBoundingClientRect()] : [])
+        .every(box => box.left >= bounds.left + 3 && box.right <= bounds.right - 3 && box.top >= bounds.top + 3 && box.bottom <= bounds.bottom - 3);
+    });
+    assert.ok(fits, `${width}px: account/cart icon, label and count fit the control`);
   }
-  assert.ok(search.gap >= 8 && search.gap <= 12 && ['left','start'].includes(search.alignment), 'compact search glyph and input should begin together on one rail');
-  for (const control of await page.locator('.store-header-tools .store-button:visible').all()) await checkStoreControl(control);
-  const [wordmark, heading] = await Promise.all([page.locator('.store-header .wordmark').boundingBox(), page.locator('.home-intro h1').boundingBox()]);
-  assert.ok(Math.abs(wordmark.x - heading.x) <= 1, 'store rail and homepage content share the same left edge');
-  assert.equal(await page.locator('.home-reference-actions').count(), 0, 'compact home still has its original composition');
+  const [wordmark, heading] = await Promise.all([headerBar.locator('.wordmark').boundingBox(), page.locator('.home-intro h1').boundingBox()]);
+  assert.ok(Math.abs(wordmark.x - heading.x) <= 1, 'wordmark and homepage content share a rail');
 }
 
-const archiveHomeOrder = [
-  'Материнские платы', 'Клавиатуры', 'Вентиляторы и кулеры', 'Шлейфы',
-  'Корпусные детали', 'Блоки питания', 'Экраны и матрицы', 'Аккумуляторы',
-];
-async function checkWideHome(page) {
-  const tiles = page.locator('.category-card');
-  assert.equal(await page.locator('.home-intro').count(), 0);
-  assert.equal(await page.getByRole('heading', { name: 'Комплектующие', level: 1 }).count(), 1);
-  const categories = await tiles.evaluateAll(items => items.map(item => ({
-    name: item.getAttribute('aria-label'), x: item.offsetLeft, y: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight,
-  })));
-  assert.deepEqual(categories.slice(0, 8).map(item => item.name), archiveHomeOrder);
-  assert.equal(categories.length, 11, 'real categories beyond the reference have not been removed');
-  assert.equal(categories[0].x, 30);
-  assert.equal(categories[0].y, 30);
-  assert.equal(new Set(categories.slice(0, 8).map(item => item.y)).size, 2);
-  assert.ok(categories.slice(0, 8).every(item => Math.abs(item.width - item.height) <= 1));
-  if (page.viewportSize().width >= 1920) assert.equal(categories[0].width, 450);
-  const actions = page.locator('.home-reference-actions');
-  const catalog = actions.getByRole('button', { name: 'Открыть каталог' });
-  const cart = actions.getByRole('button', { name: /^Корзина/ });
-  const [home, headerCatalog, headerCart] = await Promise.all([
-    page.locator('.home-screen').boundingBox(), page.locator('.store-catalog-shortcut').boundingBox(), page.locator('.store-header .store-cart-button').boundingBox(),
-  ]);
-  for (const button of [headerCatalog, headerCart]) {
-    assert.ok(button.y >= 0 && button.y + button.height < page.viewportSize().height);
-    assert.ok(button.width >= 44 && button.height >= 44);
-  }
-  await page.locator('.store-catalog-shortcut').click({ trial: true });
-  await page.locator('.store-header .store-cart-button').click({ trial: true });
-  const row = await actions.boundingBox();
-  const lastOriginalBottom = categories[7].y + home.y + categories[7].height;
-  const nextRowTop = categories[8].y + home.y;
-  assert.ok(row.y > lastOriginalBottom && row.y + row.height < nextRowTop, 'wide navigation occupies its own row between reachable categories');
-  assert.equal(await actions.evaluate(node => getComputedStyle(node).position), 'static');
-  assert.equal((await checkStoreControl(catalog)).background, 'rgb(3, 117, 255)');
-  assert.equal((await checkStoreControl(cart)).background, 'rgb(30, 30, 30)');
-  await tiles.nth(7).focus();
-  await page.keyboard.press('Tab');
-  assert.ok(await catalog.evaluate(node => document.activeElement === node), 'keyboard order follows the layout after the original tiles');
-  await catalog.click({ trial: true });
-  await page.keyboard.press('Tab');
-  assert.ok(await cart.evaluate(node => document.activeElement === node));
-  await cart.click({ trial: true });
-  await page.keyboard.press('Tab');
-  assert.ok(await tiles.nth(8).evaluate(node => document.activeElement === node), 'added categories still follow in keyboard order');
+async function checkHomeFlow(page) {
+  const categories = page.locator('.home-screen .category-card');
+  const names = await categories.evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+  assert.equal(names.length, 11);
+  assert.equal(new Set(names).size, 11);
+  assert.equal(await page.locator('.category-grid img').count(), 8, 'keep the eight original category illustrations');
+  assert.equal(await page.locator('.home-catalog-link').count(), 1);
+  assert.equal(await page.locator('.home-screen').getByRole('button', { name: /^Корзина/ }).count(), 0, 'Cart is already in the header');
+  return names;
 }
 
 async function checkKeyboardFocus(page, control) {
@@ -376,7 +309,7 @@ try {
   await page.getByRole('button', { name: 'Открыть корзину · 1 шт.' }).click();
   await page.getByRole('button', { name: 'Увеличить количество: FIXTURE-101' }).click();
   await page.locator('.cart-quantity output').filter({ hasText: '2' }).waitFor();
-  await page.getByRole('button', { name: 'Очистить' }).click();
+  await page.getByRole('button', { name: 'Очистить корзину', exact: true }).click();
   await ready(page, '.store-empty');
   const catalogEmpty = await checkStoreControl(page.getByRole('button', { name: 'Открыть каталог', exact: true }));
   assert.equal(catalogEmpty.tone, 'primary');
@@ -422,20 +355,47 @@ try {
   assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
 
   variantStock.run(stockBefore);
-  await page.goto(origin + '/checkout');
-  await checkout.click({ trial: true });
-  await phone.fill('8 (900) 111-22-33');
-  await page.getByLabel('Комментарий к заказу').fill('Тестовый комментарий');
   const price = sqlite.prepare("UPDATE product_variants SET price_kopecks=? WHERE id='fixture_variant_small'");
-  price.run(919000);
-  await checkout.click();
-  await page.getByRole('alert').filter({ hasText: 'Цена заказа изменилась' }).waitFor();
-  await page.locator('.checkout-total strong').filter({ hasText: /9\s190/ }).waitFor();
-  const review = page.locator('.checkout-price-review dd');
-  assert.deepEqual((await review.allTextContents()).map(text => text.replace(/\D/g, '')), ['5990', '9190']);
-  assert.equal(await checkout.count(), 0, 'a price change replaces ordinary submit with explicit confirmation');
-  assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
-  assert.equal(sqlite.prepare("SELECT quantity_reserved FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().quantity_reserved, 0);
+  for (const [width, height] of [[320,568], [390,844], [768,1024], [1440,900], [1920,1080]]) {
+    price.run(599000);
+    await page.setViewportSize({ width, height });
+    await page.goto(origin + '/checkout');
+    await checkout.click({ trial: true });
+    await phone.fill('8 (900) 111-22-33');
+    await page.getByLabel('Комментарий к заказу').fill('Тестовый комментарий');
+    let releaseQuote;
+    const quoteGate = new Promise(resolve => { releaseQuote = resolve; });
+    const delayNextQuote = async route => { await quoteGate; return route.continue(); };
+    if (width === 320) await page.route(api + '/checkout/quote', delayNextQuote);
+    const review = page.getByRole('region', { name: 'Цена заказа изменилась' });
+    const confirm = page.getByRole('button', { name: 'Подтвердить цену' });
+    try {
+      price.run(919000);
+      await checkout.click();
+      await review.waitFor();
+      if (width === 320) {
+        assert.match(await review.innerText(), /Уточняется/);
+        assert.equal(await confirm.isDisabled(), true);
+        assert.equal(await review.evaluate(node => document.activeElement === node), false);
+      }
+    } finally {
+      releaseQuote();
+    }
+    await page.waitForFunction(() => document.activeElement?.classList.contains('checkout-price-review'));
+    if (width === 320) await page.unroute(api + '/checkout/quote', delayNextQuote);
+    assert.deepEqual((await review.locator('dd').allTextContents()).map(text => text.replace(/\D/g, '')), ['5990', '9190']);
+    assert.equal(await review.locator('[role="alert"], [role="status"], [aria-live]').count(), 0);
+    const summary = await review.getAttribute('aria-describedby');
+    assert.match(summary, /checkout-price-review-totals/);
+    assert.equal(await checkout.count(), 0, 'a new amount requires a new explicit confirmation');
+    assert.equal(sqlite.prepare('SELECT count(*) n FROM orders').get().n, 0);
+    assert.equal(sqlite.prepare("SELECT quantity_reserved FROM variant_inventory WHERE variant_id='fixture_variant_small'").get().quantity_reserved, 0);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.getByRole('button', { name: 'В корзину', exact: true }).evaluate(node => document.activeElement === node), true);
+    await page.keyboard.press('Tab');
+    assert.ok(await confirm.evaluate(node => document.activeElement === node && !node.disabled));
+  }
+  await page.setViewportSize({ width:390, height:844 });
 
   // Lose the browser response after the server really commits. Only retry with the same key.
   const seen = [];
@@ -495,7 +455,7 @@ try {
   const exactHit = skuPage.locator('.search-hit-main');
   await exactHit.waitFor();
   assert.equal(await exactHit.count(), 1);
-  assert.match(await exactHit.locator('.listing-variant-status').innerText(), /Уточняем цену/);
+  assert.match(await exactHit.locator('.listing-variant-status').innerText(), /Проверяем цену/);
   assert.equal(await exactHit.locator('.listing-price').count(), 0, 'never present a model-level minimum as an exact SKU price');
   releaseDetails();
   const exactPrice = exactHit.locator('.listing-price');
@@ -620,6 +580,11 @@ try {
       });
       assert.deepEqual(clipped, [], `${width}×${height} ${path}: clipped controls`);
       if (path.startsWith('/product/')) await checkProductControls(tab);
+      if (path === '/search?q=ZZZ-no-match') {
+        const catalog = tab.locator('main').getByRole('button', { name: /Каталог/i });
+        assert.equal(await catalog.count(), 1);
+        await catalog.click({ trial: true });
+      }
       if (path === '/cart') await checkCartActions(tab, width);
       if (path === '/checkout') {
         const back = await checkStoreControl(tab.getByRole('button', { name: 'В корзину', exact: true }));
@@ -638,7 +603,7 @@ try {
       }
       if (path === '/account?tab=orders') {
         const selected = tab.locator('.account-tab[aria-current=page]');
-        assert.equal((await checkStoreControl(selected)).background, 'rgb(233, 235, 228)');
+        assert.equal((await checkStoreControl(selected)).background, 'rgb(234, 240, 248)');
         assert.equal((await checkStoreControl(tab.getByRole('button', { name: 'Выйти из аккаунта' }))).tone, 'quiet');
         for (const button of await tab.locator('.account-tab').all()) await checkStoreControl(button);
         if (width <= 390) {
@@ -648,7 +613,7 @@ try {
           const [identity, total] = await Promise.all([reference.boundingBox(), card.locator('.customer-order-price').boundingBox()]);
           assert.ok(identity.y + identity.height <= total.y, 'the whole first row is available to the order reference');
           assert.match(await reference.locator('time').getAttribute('datetime'), /^\d{4}-\d{2}-\d{2}T/);
-          assert.equal(await reference.locator('time').evaluate(node => getComputedStyle(node).color), 'rgb(94, 97, 90)');
+          assert.equal(await reference.locator('time').evaluate(node => getComputedStyle(node).color), 'rgb(88, 93, 99)');
           const details = card.getByRole('button', { name: 'Подробнее →' });
           await checkStoreControl(details);
           await details.focus();
@@ -659,6 +624,7 @@ try {
       }
       if (path === '/warranty') {
         const help = tab.locator('.warranty-return-start');
+        assert.equal(await tab.locator('.warranty-page .info-page-actions').count(), 0, 'no shopping dock obscures the return policy');
         const call = help.getByRole('link', { name: 'Позвонить в магазин' });
         const email = help.getByRole('link', { name: 'Написать в магазин' });
         assert.equal(await call.getAttribute('href'), 'tel:+79251859612');
@@ -681,7 +647,10 @@ try {
         await target.click();
         assert.equal(await target.getAttribute('aria-pressed'), 'false');
         const filter = tab.getByRole('button', { name: 'Фильтры', exact: true });
-        await checkStoreControl(filter);
+        const filterBox = await checkStoreControl(filter);
+        const count = await tab.locator('.listing-toolbar p').boundingBox();
+        assert.ok(count.x + count.width <= filterBox.left && filterBox.top <= count.y && count.y < filterBox.top + filterBox.height,
+          'product count and filter share a single reachable line');
         assert.equal(await filter.getAttribute('aria-expanded'), 'false');
         await filter.click();
         assert.equal(await filter.getAttribute('aria-expanded'), 'true');
@@ -692,7 +661,16 @@ try {
       if (path === '/') {
         await checkHeader(tab);
         await checkFallbackTiles(tab);
-        if (width >= 1900) await checkWideHome(tab);
+        await checkHomeFlow(tab);
+        if (width <= 360) {
+          const battery = tab.getByRole('button', { name: 'Аккумуляторы', exact: true }).locator('.category-title');
+          assert.ok(await battery.evaluate(node => {
+            const text = document.createRange();
+            text.selectNodeContents(node);
+            const boxes = [...text.getClientRects()];
+            return boxes.length === 1 && boxes[0].right <= node.getBoundingClientRect().right + 1;
+          }), 'the battery category label is whole at 320px');
+        }
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).scrollIntoViewIfNeeded();
         await tab.getByRole('button', {name:'Переходники для подключения внешних устройств'}).click();
         await ready(tab, '.catalog-choices');
@@ -769,7 +747,7 @@ try {
     return range.getClientRects().length === 1;
   }), 'long category wraps between words');
   const active = edge.locator('.catalog-sidebar [aria-pressed=true]');
-  assert.equal(await active.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(233, 235, 228)');
+  assert.equal(await active.evaluate(node => getComputedStyle(node).backgroundColor), 'rgb(234, 240, 248)');
   await long.click();
   assert.equal(await picker.getAttribute('aria-expanded'), 'false');
   assert.match(await picker.innerText(), /Дополнительные аксессуары/);
@@ -782,7 +760,7 @@ try {
   const firstArt = edge.locator('.comparison-product-art').first();
   assert.ok(await firstArt.evaluate(frame => {
     const parent = frame.getBoundingClientRect();
-    const child = frame.querySelector('img,.battery-product,.product-art').getBoundingClientRect();
+    const child = frame.querySelector('img,.product-photo-missing').getBoundingClientRect();
     return child.left >= parent.left && child.right <= parent.right && child.top >= parent.top && child.bottom <= parent.bottom;
   }), 'comparison thumbnails fit their own frame');
   const comparisonHint = edge.locator('.comparison-scroll-hint');
@@ -843,56 +821,85 @@ try {
     await layout.close();
   }
 
-  const wideDesktop = await open({ width: 1920, height: 1080 }, token);
-  const wideTab = await wideDesktop.newPage();
-  wideTab.on('pageerror', error => errors.push(error.message));
-  await wideTab.goto(origin);
-  await wideTab.locator('.store-catalog-shortcut').click();
-  await ready(wideTab, '.catalog-choices');
-  await wideTab.goto(origin);
-  await wideTab.locator('.home-reference-actions .home-reference-cart').click();
-  await ready(wideTab, '.cart-screen');
-  await wideTab.goto(origin);
-  const searchInput = wideTab.getByRole('searchbox', { name: 'Поиск товаров' });
+  const longComparisonTitle = 'Аккумулятор Acer для защищённого промышленного ноутбука с усиленным креплением, удлинённым разъёмом и дополнительным кожухом для рабочих станций';
+  const comparisonFixtureName = sqlite.prepare("UPDATE products SET name=? WHERE id='fixture_legacy'");
+  comparisonFixtureName.run(longComparisonTitle);
+  for (const [width, height] of [[320,568], [390,844]]) {
+    const compact = await open({ width,height });
+    await compact.addInitScript(() => localStorage.setItem('binote-compare-v1', JSON.stringify(['fixture_battery', 'fixture_legacy'])));
+    const tab = await compact.newPage();
+    await tab.goto(origin + '/compare');
+    const region = tab.getByRole('region', { name: 'Таблица сравнения' });
+    const fullName = region.locator('summary').filter({ hasText: longComparisonTitle });
+    await fullName.waitFor();
+    await tab.evaluate(() => document.fonts.ready);
+    const priceRow = region.locator('.comparison-data-row').first();
+    const priceLabel = priceRow.locator('.comparison-row-label');
+    assert.equal(await priceLabel.innerText(), 'Цена');
+    const initialPrice = await priceRow.locator('.comparison-cell').first().boundingBox();
+    assert.ok(initialPrice.y + initialPrice.height <= height, `${width}: actual price entirely before the fold, got ${JSON.stringify(initialPrice)}`);
+    const stickyX = (await priceLabel.boundingBox()).x;
+    const last = region.locator('.comparison-product').last();
+    assert.ok((await last.boundingBox()).height < 240, 'the long name does not inflate the collapsed product header');
+    await region.evaluate(node => node.scrollTo({ left: node.scrollWidth, behavior: 'instant' }));
+    assert.ok(Math.abs((await priceLabel.boundingBox()).x - stickyX) <= 1);
+    await fullName.focus();
+    await tab.keyboard.press('Enter');
+    assert.ok(await fullName.evaluate(node => {
+      if (!node.closest('details').open) return false;
+      const text = document.createRange();
+      text.selectNodeContents(node.querySelector('span'));
+      const view = node.getBoundingClientRect();
+      return [...text.getClientRects()].every(rect => rect.top >= view.top - 1 && rect.bottom <= view.bottom + 1 && rect.left >= view.left && rect.right <= view.right);
+    }), 'the actual long title can be read in full with the keyboard');
+    await tab.keyboard.press('Space');
+    assert.equal(await fullName.evaluate(node => node.closest('details').open), false);
+    const favorite = last.getByRole('button', { name: 'В избранное: ' + longComparisonTitle });
+    await favorite.click();
+    assert.equal(await favorite.getAttribute('aria-pressed'), 'true');
+    const removal = last.getByRole('button', { name: 'Убрать из сравнения: ' + longComparisonTitle });
+    await removal.click();
+    assert.equal(await region.locator('.comparison-product').count(), 1);
+    await compact.close();
+  }
+  comparisonFixtureName.run('Аккумулятор Acer запасной');
+
+  const continuous = await open({ width: 1920, height: 1080 }, token);
+  const continuousTab = await continuous.newPage();
+  continuousTab.on('pageerror', error => errors.push(error.message));
+  await continuousTab.goto(origin);
+  await continuousTab.locator('.home-catalog-link').click();
+  await ready(continuousTab, '.catalog-choices');
+  await continuousTab.goto(origin);
+  await continuousTab.locator('.store-header .store-cart-button').click();
+  await ready(continuousTab, '.cart-screen');
+  await continuousTab.goto(origin);
+  const searchInput = continuousTab.getByRole('searchbox', { name: 'Поиск товаров' });
   await searchInput.fill('FIXTURE-102');
   await searchInput.press('Enter');
-  await ready(wideTab, '.listing-variant-detail');
-  assert.match(wideTab.url(), /\/search\?q=FIXTURE-102/);
-  await wideTab.goto(origin);
+  await ready(continuousTab, '.listing-variant-detail');
+  assert.match(continuousTab.url(), /\/search\?q=FIXTURE-102/);
+  await continuousTab.goto(origin);
+  await continuousTab.setViewportSize({ width: 320, height: 568 });
   await searchInput.fill('FIXTURE-100-B');
-  await wideTab.getByRole('button', { name: 'Найти' }).click();
-  await ready(wideTab, '.search-hit .listing-stock');
-  assert.match(wideTab.url(), /\/search\?q=FIXTURE-100-B/);
-  await wideTab.goto(origin);
-  const responsiveTile = wideTab.getByRole('button', { name: 'Аккумуляторы', exact: true });
-  await responsiveTile.evaluate(node => { window.__originalResponsiveTile = node; node.focus(); });
-  for (const width of [1501, 1920]) {
-    await wideTab.setViewportSize({ width, height: 1080 });
-    await wideTab.locator('.home-reference-actions').waitFor({ state: width >= 1900 ? 'visible' : 'hidden' });
-    assert.ok(await responsiveTile.evaluate(node => node === window.__originalResponsiveTile && node === document.activeElement),
-      'reordering the same categories across the breakpoint keeps the nodes and user focus');
+  await continuousTab.getByRole('button', { name: 'Найти' }).click();
+  await ready(continuousTab, '.search-hit .listing-stock');
+  assert.match(continuousTab.url(), /\/search\?q=FIXTURE-100-B/);
+  await continuousTab.goto(origin);
+  const category = continuousTab.getByRole('button', { name: 'Аккумуляторы', exact: true });
+  await category.waitFor();
+  const names = await checkHomeFlow(continuousTab);
+  await category.evaluate(node => { window.__responsiveCategory = node; node.focus(); });
+  for (const width of [390, 768, 1501, 1899, 1900, 1920, 2560]) {
+    await continuousTab.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await checkHomeFlow(continuousTab), names);
+    assert.ok(await category.evaluate(node => node === window.__responsiveCategory && node === document.activeElement), 'same focusable category node at every width');
+    await checkHeader(continuousTab);
   }
-  await wideTab.goto(origin);
-  await wideTab.locator('.store-catalog-shortcut').focus();
-  await wideTab.setViewportSize({ width: 1899, height: 900 });
-  await ready(wideTab, '.home-intro h1');
-  const compactCatalog = wideTab.locator('.home-intro .store-button');
-  assert.ok(await compactCatalog.evaluate(node => node === document.activeElement && scrollY === 0));
-  await checkHeader(wideTab);
-  assert.equal(await wideTab.locator('.category-card').first().getAttribute('aria-label'), 'Аккумуляторы');
-  await wideTab.setViewportSize({ width: 1900, height: 900 });
-  await wideTab.locator('.home-reference-actions').waitFor();
-  assert.ok(await wideTab.locator('.store-catalog-shortcut').evaluate(node => node === document.activeElement));
-  assert.equal(await wideTab.locator('.category-card').first().getAttribute('aria-label'), 'Материнские платы');
-  await wideTab.getByRole('button', { name: 'Найти' }).focus();
-  await wideTab.setViewportSize({ width: 1501, height: 900 });
-  await ready(wideTab, '.home-intro h1');
-  assert.ok(await searchInput.evaluate(node => node === document.activeElement && scrollY === 0));
-  await wideTab.setViewportSize({ width: 2560, height: 1080 });
-  await wideTab.locator('.home-reference-actions').waitFor();
-  await checkHeader(wideTab);
-  await checkWideHome(wideTab);
-  await wideDesktop.close();
+  await continuousTab.getByRole('button', { name: 'Найти' }).focus();
+  await continuousTab.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await continuousTab.getByRole('button', { name: 'Найти' }).evaluate(node => node === document.activeElement));
+  await continuous.close();
 
   const wideBadges = await open({ width: 1900, height: 1080 }, token);
   const wideBadgesTab = await wideBadges.newPage();
@@ -907,9 +914,9 @@ try {
   await wideBadgesTab.goto(origin);
   await wideBadgesTab.locator('.store-header .control-badge').getByText('99+', { exact: true }).waitFor();
   assert.equal(await wideBadgesTab.locator('.store-header .store-cart-button').getAttribute('aria-label'), 'Корзина, 105 шт.');
-  for (const width of [1900, 1920]) {
-    await wideBadgesTab.setViewportSize({ width, height: 1080 });
-    assert.equal(await wideBadgesTab.locator('.store-account-button .control-label').innerText(), 'Аккаунт');
+  for (const width of [320, 390, 1900, 1920, 2560]) {
+    await wideBadgesTab.setViewportSize({ width, height: width <= 390 ? 568 : 1080 });
+    if (width > 740) assert.equal(await wideBadgesTab.locator('.store-account-button .control-label').innerText(), 'Аккаунт');
     await checkHeader(wideBadgesTab);
     const signIn = wideBadgesTab.getByRole('button', { name: 'Личный кабинет' });
     await signIn.click({ trial: true });
@@ -955,8 +962,35 @@ try {
   const connector = home.getByRole('button', { name: 'Разъёмы питания' });
   assert.equal(await connector.locator('img').count(), 0);
   const [tileBox, cueBox] = await Promise.all([connector.boundingBox(), connector.locator('.category-cue').boundingBox()]);
-  assert.ok(Math.abs(tileBox.x + tileBox.width / 2 - cueBox.x - cueBox.width / 2) <= 1, 'fallback glyph is centered in its tile');
+  assert.ok(cueBox.x >= tileBox.x && cueBox.x + cueBox.width < tileBox.x + tileBox.width / 3, 'the compact category icon aligns to the row start');
   await images.close();
+
+  for (const [width, height] of [[390, 844], [1920, 1080]]) {
+    const photography = await open({ width, height });
+    const tab = await photography.newPage();
+    const media = api + '/media/fixture_image';
+    let broken = false;
+    await tab.route(media, route => route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: broken ? 'invalid image data' : '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="72" viewBox="0 0 128 72"><rect x="12" y="21" width="104" height="30" rx="5" fill="#2a323c"/></svg>',
+    }));
+    await tab.goto(origin + '/product/test-acer-battery');
+    await tab.waitForFunction(() => document.querySelector('.detail-image img')?.naturalWidth === 128);
+    const mediaArea = await tab.locator('.detail-image').boundingBox();
+    assert.ok(mediaArea.height > 160, 'an actual image keeps the gallery');
+    broken = true;
+    await tab.reload();
+    await ready(tab, '.detail-image .product-photo-missing');
+    assert.equal(await tab.locator('.detail-image .product-photo-missing').innerText(), 'Нет фото');
+    assert.ok((await tab.locator('.detail-image').boundingBox()).height < 48, 'a broken lone image never leaves a giant cabinet');
+    await tab.goto(origin + '/product/test-acer-legacy');
+    await ready(tab, '.detail-image .product-photo-missing');
+    assert.ok((await tab.locator('.detail-image').boundingBox()).height < 48);
+    const [nav, title] = await Promise.all([tab.locator('.detail-navigation').boundingBox(), tab.locator('.detail-content h1').boundingBox()]);
+    assert.ok(nav.y + nav.height <= title.y, 'navigation precedes the product title even without a photo');
+    await photography.close();
+  }
 
   const offline = await open({ width: 390, height: 844 });
   for (const [path, match, restored] of [

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, FormEvent, ReactNode } from 'react';
 import { CHECKOUT_PHONE_ERROR, PICKUP, normalizeCheckoutPhone } from '../shared/store-details.ts';
 import { ApiError, apiRequest, clearAccessToken, getAccessToken, setAccessToken } from './api';
@@ -8,7 +8,6 @@ import './admin.css';
 import './customer-extras.css';
 import './responsive.css';
 import './storefront.css';
-import './figma-wide.css';
 import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
 import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
@@ -24,26 +23,6 @@ const homeCategoryAssets: Record<string, string> = {
   screens: '/assets/illustrations/illustrations/Иллюстрация_ экраны и матрицы.png',
   batteries: '/assets/illustrations/illustrations/Иллюстрация_ аккумуляторы.png',
 };
-
-
-// The archive is a 1920px desktop frame. Keep the existing layout below this range,
-// including the server category order, and keep the wide visual order in keyboard order.
-const figmaWideMedia = '(min-width: 1900px)'; // Same breakpoint as figma-wide.css.
-const figmaHomeOrder = [
-  'материнские платы', 'клавиатуры', 'вентиляторы и кулеры', 'шлейфы',
-  'корпусные детали', 'блоки питания', 'экраны и матрицы', 'аккумуляторы',
-];
-const figmaHomeRank = (name: string) => {
-  const position = figmaHomeOrder.indexOf(specKey(name));
-  return position < 0 ? figmaHomeOrder.length : position;
-};
-function subscribeToFigmaWidth(onChange: () => void) {
-  const media = window.matchMedia(figmaWideMedia);
-  media.addEventListener('change', onChange);
-  return () => media.removeEventListener('change', onChange);
-}
-const getFigmaWidth = () => window.matchMedia(figmaWideMedia).matches;
-const compactWidth = () => false;
 
 
 type Page = 'home' | 'catalog' | 'products' | 'product' | 'cart' | 'checkout' | 'order-success' | 'order-detail' | 'auth' | 'login' | 'login-email' | 'login-code' | 'register' | 'recover-password' | 'favorites' | 'compare' | 'account' | 'search' | 'contacts' | 'warranty' | 'privacy' | 'admin' | 'admin-preview' | 'not-found';
@@ -202,7 +181,6 @@ function CategoryArtwork({ src, eager, label }: { src?: string; eager: boolean; 
   return <div className="category-art" data-ready={decoded || undefined}>
     {!decoded && <span className="category-art-fallback" aria-hidden="true">
       <span className="category-cue" data-cue={glyph}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinecap="round" strokeLinejoin="round"><path d={outlines[glyph]} /></svg></span>
-      <span className="category-cue-link">Открыть раздел <i className="store-chevron" /></span>
     </span>}
     {src && <img src={src} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false}
       onLoad={event => {
@@ -213,94 +191,18 @@ function CategoryArtwork({ src, eager, label }: { src?: string; eager: boolean; 
   </div>;
 }
 
-function BatteryArt({ compact = false, voltage = '15.4 V' }: { compact?: boolean; voltage?: string }) {
-  return (
-    <div className={compact ? 'battery-product battery-product-compact' : 'battery-product'} aria-hidden="true">
-      <div className="battery-cable" />
-      <div className="battery-body">
-        <div className="battery-label"><i /><i /><i /><i /><i /></div>
-        <div className="battery-code">{voltage}</div>
-      </div>
-    </div>
-  );
-}
-
-
-function ProductArt({ product, compact = false }: { product: CatalogProduct; compact?: boolean }) {
+function ProductArt({ product, compact = false, decorative = false, showMissingLabel = !compact }: {
+  product: CatalogProduct; compact?: boolean; decorative?: boolean; showMissingLabel?: boolean;
+}) {
   const image = product.images[0];
   const [failedUrl, setFailedUrl] = useState('');
-  if (image?.url && image.url !== failedUrl) return <img className="catalog-product-photo" src={image.url} alt={image.alt || product.title} loading={compact ? 'lazy' : undefined} onError={() => setFailedUrl(image.url)} />;
-  if (product.art === 'batteries') return <BatteryArt compact={compact} voltage={product.specs.find(spec => /напряжение/i.test(spec.label))?.value || ''} />;
-  return (
-    <div className={'product-art product-art-' + product.art + (compact ? ' compact' : '')} aria-hidden="true">
-      <CategoryIllustration type={product.art} />
-    </div>
-  );
-}
-
-function CategoryIllustration({ type }: { type: string }) {
-  const common = { fill: 'none', stroke: '#202326', strokeWidth: 5, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  return (
-    <svg className={'category-illustration illustration-' + type} viewBox="0 0 420 300" role="presentation">
-      {type === 'boards' && <g transform="rotate(-8 210 150)">
-        <path d="M66 54 338 42 367 235 85 252Z" fill="#243d52" stroke="#172c3c" strokeWidth="8" />
-        <path d="M96 82h78v64H96zM217 76h89v83h-89z" fill="#364b60" stroke="#101c27" strokeWidth="6"/>
-        <path d="M114 100h42v27h-42zM234 94h55v48h-55z" fill="#151d26"/>
-        {Array.from({length:7},(_,i)=><path key={i} d={"M"+(92+i*12)+" 184v30"} stroke="#b6c1ca" strokeWidth="5"/>)}
-        <path d="M74 100h-16v72h16M338 86h18v60h-18M140 47v-14h74v14" {...common}/>
-        <circle cx="330" cy="210" r="13" fill="#b5c3cc"/><circle cx="98" cy="226" r="8" fill="#b5c3cc"/>
-      </g>}
-      {type === 'keyboards' && <g transform="rotate(-10 210 150)">
-        <path d="m49 90 300-30 30 142-302 31Z" fill="#25292d" stroke="#111518" strokeWidth="9"/>
-        {Array.from({length:4},(_,row)=>Array.from({length:13},(_,col)=><rect key={row+'-'+col} x={70+col*21+row*2} y={91+row*28-col*.7} width="15" height="17" rx="3" fill={row===0?'#68717a':'#555e67'} stroke="#a9b0b6" strokeWidth="1.6"/>))}
-        <path d="m133 204 128-13 4 17-128 13z" fill="#49515a"/>
-      </g>}
-      {type === 'cooling' && <g transform="rotate(-8 210 150)">
-        <rect x="95" y="50" width="230" height="205" rx="36" fill="#25282b" stroke="#101214" strokeWidth="8"/>
-        <circle cx="210" cy="150" r="88" fill="#343a40" stroke="#0f1215" strokeWidth="9"/>
-        <circle cx="210" cy="150" r="70" fill="#151a20" stroke="#858d95" strokeWidth="5"/>
-        {Array.from({length:7},(_,i)=><path key={i} d={"M210 150 Q"+(210+Math.cos(i*Math.PI/3.5)*82)+" "+(150+Math.sin(i*Math.PI/3.5)*82)+" "+(210+Math.cos((i+.4)*Math.PI/3.5)*30)+" "+(150+Math.sin((i+.4)*Math.PI/3.5)*30)} fill="#5b626a" stroke="#171b20" strokeWidth="4"/>)}
-        <circle cx="210" cy="150" r="26" fill="#707983" stroke="#14181d" strokeWidth="5"/>
-        <circle cx="113" cy="68" r="9" fill="#b9c1c6"/><circle cx="307" cy="68" r="9" fill="#b9c1c6"/><circle cx="113" cy="237" r="9" fill="#b9c1c6"/><circle cx="307" cy="237" r="9" fill="#b9c1c6"/>
-      </g>}
-      {type === 'cables' && <g>
-        <path d="M62 175c40-104 123-135 205-78 58 41 80 119 28 139-45 18-99-42-144-49-33-5-62 16-67 41-4 18 12 30 30 29" fill="none" stroke="#e0a32a" strokeWidth="28" strokeLinecap="round"/>
-        <path d="M62 175c40-104 123-135 205-78 58 41 80 119 28 139-45 18-99-42-144-49-33-5-62 16-67 41-4 18 12 30 30 29" fill="none" stroke="#f8c64b" strokeWidth="18" strokeLinecap="round"/>
-        <rect x="30" y="147" width="58" height="65" rx="8" fill="#343b43" transform="rotate(18 59 180)"/>
-        <rect x="275" y="213" width="78" height="50" rx="8" fill="#343b43" transform="rotate(-12 314 238)"/>
-        {Array.from({length:6},(_,i)=><path key={i} d={"M"+(291+i*8)+" 220v30"} stroke="#d4d7d9" strokeWidth="4"/>)}
-      </g>}
-      {type === 'cases' && <g transform="rotate(-8 210 150)">
-        <path d="M49 103 333 60q20-3 24 18l13 109q2 18-17 23L73 250q-20 4-24-17L36 126q-3-18 13-23Z" fill="#8d9399" stroke="#454b51" strokeWidth="7"/>
-        <path d="m76 119 253-39 14 92-253 41z" fill="#aeb4b9" stroke="#6b7177" strokeWidth="4"/>
-        {Array.from({length:12},(_,i)=><path key={i} d={"M"+(123+i*13)+" 188l2 26"} stroke="#5d646b" strokeWidth="4"/>)}
-        <rect x="79" y="117" width="40" height="13" rx="6" fill="#3c444b"/><rect x="296" y="82" width="30" height="12" rx="5" fill="#3c444b"/>
-        <circle cx="80" cy="220" r="7" fill="#333b42"/><circle cx="337" cy="180" r="7" fill="#333b42"/>
-      </g>}
-      {type === 'power' && <g transform="rotate(-8 210 150)">
-        <rect x="106" y="72" width="174" height="132" rx="34" fill="#f3f3f0" stroke="#c4c9c8" strokeWidth="7"/>
-        <path d="M280 117c61-6 79 25 58 66-12 25-37 31-73 26" fill="none" stroke="#e9e9e5" strokeWidth="17" strokeLinecap="round"/>
-        <path d="M105 115c-24-13-40-8-43 12-3 15 7 28 23 32" fill="none" stroke="#dddeda" strokeWidth="13" strokeLinecap="round"/>
-        <rect x="67" y="111" width="15" height="27" rx="3" fill="#bcc3c2"/><rect x="93" y="85" width="10" height="47" rx="4" fill="#b7bfbe"/>
-        <path d="M123 71V49h40M175 71V49h40" stroke="#b8c0be" strokeWidth="9" strokeLinecap="round"/>
-      </g>}
-      {type === 'screens' && <g transform="rotate(-7 210 150)">
-        <path d="M66 57h282q18 0 18 18v154H48V75q0-18 18-18Z" fill="#222b37" stroke="#111923" strokeWidth="8"/>
-        <path d="M66 75h282v135H66z" fill="#2589ed"/>
-        <path d="m66 75 282 135M348 75 66 210" stroke="#8ac4ff" strokeWidth="3" opacity=".35"/>
-        <path d="M48 229h318l-22 26H70Z" fill="#a9b0b5" stroke="#4b535b" strokeWidth="5"/>
-        <path d="M182 255h54l9 23h-73z" fill="#727b83"/>
-      </g>}
-      {type === 'batteries' && <g transform="rotate(-13 210 150)">
-        <path d="M63 109q0-18 19-21l250-18q20-1 22 17l12 94q2 19-17 23L99 229q-18 2-23-16Z" fill="#292c31" stroke="#111419" strokeWidth="8"/>
-        <path d="m94 109 245-19 6 62-245 20z" fill="#171a1f" stroke="#697078" strokeWidth="4"/>
-        <path d="m107 117 206-16 2 38-206 16z" fill="#343941"/>
-        <path d="M112 125h188M112 135h132M112 145h155" stroke="#9da5ad" strokeWidth="3" opacity=".8"/>
-        <path d="M105 220v12h30v-12M318 198v12h27v-12" fill="#777f87"/>
-        <path d="M66 132c-34-12-52 2-57 22" fill="none" stroke="#24282c" strokeWidth="6"/>
-      </g>}
+  if (image?.url && image.url !== failedUrl) return <img className="catalog-product-photo" src={image.url} alt={decorative ? '' : image.alt || product.title} loading={compact ? 'lazy' : undefined} onError={() => setFailedUrl(image.url)} />;
+  return <div className="product-photo-missing" aria-hidden={decorative || !showMissingLabel || undefined}>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="9.5" r="1.5"/><path d="m4 17 4-4 3 3 4-4 5 5"/>
     </svg>
-  );
+    {showMissingLabel && <span>Нет фото</span>}
+  </div>;
 }
 
 function SpecRows({ specs }: { specs: ProductSpec[] }) {
@@ -315,32 +217,6 @@ function StatusChip({status}:{status:string}) {
 }
 
 function App() {
-  const widthFocus = useRef<{ origin: HTMLElement; fallback?: 'catalog' | 'cart' | 'search' } | null>(null);
-  const subscribeToWidth = useCallback((onChange: () => void) => subscribeToFigmaWidth(() => {
-    const active = document.activeElement;
-    if (active instanceof HTMLElement) {
-      if (active.matches('.store-catalog-shortcut, .home-intro .store-button, .home-reference-catalog')) widthFocus.current = { origin: active, fallback: 'catalog' };
-      else if (active.matches('.home-reference-cart')) widthFocus.current = { origin: active, fallback: 'cart' };
-      else if (active.matches('.store-search-submit')) widthFocus.current = { origin: active, fallback: 'search' };
-      else if (active.matches('.home-screen .category-card')) widthFocus.current = { origin: active };
-    }
-    onChange();
-  }), []);
-  const figmaWide = useSyncExternalStore(subscribeToWidth, getFigmaWidth, compactWidth);
-  useLayoutEffect(() => {
-    const former = widthFocus.current;
-    widthFocus.current = null;
-    if (!former || document.activeElement !== document.body) return;
-    const catalogSelector = figmaWide ? '.store-catalog-shortcut' : '.home-intro .store-button';
-    const target = former.origin.isConnected ? former.origin
-      : former.fallback === 'catalog' ? document.querySelector<HTMLElement>(catalogSelector) || document.querySelector<HTMLElement>('.store-menu-button')
-      : former.fallback === 'cart' ? document.querySelector<HTMLElement>('.store-header .store-cart-button')
-      : former.fallback === 'search' ? document.querySelector<HTMLElement>('.store-search input') : null;
-    if (!target) return;
-    const area = target.getBoundingClientRect();
-    const center = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
-    target.focus({ preventScroll: target.contains(center) });
-  }, [figmaWide]);
   const initialUrl = new URL(window.location.href);
   const initialOrderId = pathId(initialUrl.pathname, '/account/orders/');
   const initialPaymentReturn = initialUrl.searchParams.get('payment') === 'return';
@@ -399,6 +275,8 @@ function App() {
   const [quoteRetry, setQuoteRetry] = useState(0);
   const [checkoutError, setCheckoutError] = useState('');
   const [priceReview, setPriceReview] = useState<{ cartId: string; previousTotalKopecks: number } | null>(null);
+  const priceReviewPanel = useRef<HTMLElement>(null);
+  const focusedPriceReview = useRef<typeof priceReview>(null);
   const [checkoutUncertain, setCheckoutUncertain] = useState(false);
   const [phoneError, setPhoneError] = useState('');
   const phoneInput = useRef<HTMLInputElement>(null);
@@ -606,6 +484,14 @@ function App() {
   const checkoutAvailable = capabilities?.onlinePaymentAvailable === true && capabilities.pickupAvailable;
   const verifiedQuote = checkoutAvailable && checkoutQuote?.cartId === serverCart?.cartId ? checkoutQuote : null;
   const activePriceReview = priceReview?.cartId === serverCart?.cartId ? priceReview : null;
+  const canReadPriceReview = page === 'checkout' && Boolean(verifiedQuote) && !checkoutBusy;
+  useEffect(() => {
+    const panel = priceReviewPanel.current;
+    if (!canReadPriceReview || !activePriceReview || !panel || focusedPriceReview.current === activePriceReview) return;
+    // Announce the new decision once, with the verified values in the focus target.
+    focusedPriceReview.current = activePriceReview;
+    panel.focus();
+  }, [activePriceReview, canReadPriceReview]);
   const awaitingPayment = orderDetails?.order.status === 'pending_payment' && orderDetails.order.payment_status === 'pending';
   const serverCartLines = signedIn ? serverCart?.items ?? [] : [];
   const totalUnits = serverCartLines.reduce((sum, item) => sum + item.quantity, 0);
@@ -741,11 +627,11 @@ function App() {
     // These exports depict specific parts. Don't substitute a charger for a connector or a laptop case for accessories.
     const illustrated = !(art === 'power' && /разъем|гнездо|штекер|переходник/.test(label)) && !(art === 'cases' && !label.includes('корпус'));
     return {
-      ...item, artwork: illustrated && homeCategoryAssets[art] ? { kind: art, src: homeCategoryAssets[art] } : undefined,
-      compactTitle: label === 'дополнительные аксессуары для рабочих станций' ? 'Аксессуары для рабочих станций' : undefined,
+      ...item, artwork: illustrated ? homeCategoryAssets[art] : undefined,
     };
   });
-  if (figmaWide) homeCategories.sort((a, b) => figmaHomeRank(a.name) - figmaHomeRank(b.name));
+  const illustratedCategories = homeCategories.filter(item => item.artwork);
+  const textCategories = homeCategories.filter(item => !item.artwork);
   const categoryBrands = useMemo(() => Array.from(new Set(categoryProducts.map(item => item.brand))).sort((a, b) => a.localeCompare(b, 'ru')), [categoryProducts]);
 
   useEffect(() => {
@@ -1048,22 +934,11 @@ function App() {
   }
 
   function renderHomeCategory(item: (typeof homeCategories)[number], index: number) {
-    return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic') + (item.compactTitle ? ' category-card-compact-title' : '')}
-      data-artwork={item.artwork?.kind} key={'category-' + item.id} aria-label={item.name} onClick={() => openCategory(item.name)}>
-      <span className="category-title"><span className="category-title-full">{item.name}</span>{item.compactTitle && <span className="category-title-compact" aria-hidden="true">{item.compactTitle}</span>}</span>
-      <CategoryArtwork key={item.artwork?.src || 'fallback'} src={item.artwork?.src} eager={index < figmaHomeOrder.length} label={item.name} />
+    return <button className={'category-card' + (item.artwork ? '' : ' category-card-generic')} key={item.id} aria-label={item.name} onClick={() => openCategory(item.name)}>
+      <span className="category-title">{item.name}</span>
+      <CategoryArtwork key={item.artwork || 'fallback'} src={item.artwork} eager={index < 8} label={item.name} />
+      {!item.artwork && <i className="store-chevron" aria-hidden="true" />}
     </button>;
-  }
-
-  function renderHomeCategories() {
-    // Stable sibling keys keep the same category node through reordering at 1900px.
-    const tiles: ReactNode[] = homeCategories.map(renderHomeCategory);
-    if (figmaWide) tiles.splice(figmaHomeOrder.length, 0,
-      <nav className="home-reference-actions" aria-label="Быстрые действия" key="reference-actions">
-        <StoreButton className="home-reference-catalog" tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
-        <StoreButton className="home-reference-cart" tone="primary" icon="cart" badge={cartBadge} aria-label={cartLabel} onClick={() => setPage('cart')}>Корзина</StoreButton>
-      </nav>);
-    return tiles;
   }
 
   function renderProductCard(item: CatalogProduct, surface: 'catalog' | 'search' | 'saved' = 'catalog') {
@@ -1073,19 +948,21 @@ function App() {
     const linkedSku = surface === 'search' ? item.variantSkus.find(sku => sku.toUpperCase() === searchSku) : undefined;
     return <article className={'listing-card' + (surface === 'catalog' ? '' : ' ' + surface + '-hit')} key={item.id}>
       <button className={'listing-main' + (surface === 'search' ? ' search-hit-main' : '')} onClick={() => chooseProduct(item.id, null, linkedSku)}>
-        <div className="listing-image"><ProductArt product={item} /></div>
-        {variant ? <>
-          <strong className="listing-price">{formatPrice(variant.price_kopecks / 100)}</strong>
-          <span className="listing-stock">{variant.available_quantity > 0 ? 'В наличии: ' + variant.available_quantity + ' шт.' : 'Нет в наличии'}</span>
-        </> : exact ? <span className="listing-variant-status">{matchingDetails ? 'Проверьте цену и наличие в карточке товара.' : 'Уточняем цену и наличие…'}</span> : <>
-          <strong className="listing-price">{item.priceFrom ? 'от ' : ''}{formatPrice(item.price)}</strong>
-          <span className="listing-stock">{item.availableQuantity > 0 ? 'В наличии' : 'Нет в наличии'}</span>
-        </>}
-        <span className="listing-name">{item.title}</span>
-        {exact && <span className="listing-variant-detail">
-          {variant?.name && <span>{variant.name}</span>}
-          <span>Артикул: {variant?.sku || linkedSku}</span>
-        </span>}
+        <div className="listing-image"><ProductArt product={item} decorative /></div>
+        <span className="listing-info">
+          <span className="listing-name">{item.title}</span>
+          {exact ? <span className="listing-variant-detail">
+            {variant?.name && <span>{variant.name}</span>}
+            <span>Артикул: {variant?.sku || linkedSku}</span>
+          </span> : <span className="listing-sku">Артикул: {item.article}</span>}
+          {variant ? <span className="listing-offer">
+            <strong className="listing-price">{formatPrice(variant.price_kopecks / 100)}</strong>
+            <span className="listing-stock" data-in-stock={variant.available_quantity > 0}>{variant.available_quantity > 0 ? 'В наличии: ' + variant.available_quantity + ' шт.' : 'Нет в наличии'}</span>
+          </span> : exact ? <span className="listing-variant-status">{matchingDetails ? 'Цена и наличие в карточке товара' : 'Проверяем цену и наличие…'}</span> : <span className="listing-offer">
+            <strong className="listing-price">{item.priceFrom ? 'от ' : ''}{formatPrice(item.price)}</strong>
+            <span className="listing-stock" data-in-stock={item.availableQuantity > 0}>{item.availableQuantity > 0 ? 'В наличии' : 'Нет в наличии'}</span>
+          </span>}
+        </span>
       </button>
       <div className="listing-controls" role="group" aria-label={'Действия с товаром: ' + item.title}>
         <StoreButton tone="quiet" icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
@@ -1106,45 +983,38 @@ function App() {
 
   return (
     <div className="app-shell storefront">
-      {!accountEntryPage && <header className="site-header store-header">
+      {!accountEntryPage && <><a className="store-skip-link" href="#store-main">К содержанию</a><header className="site-header store-header">
         <button className="wordmark" onClick={() => setPage('home')} aria-label="На главную">бинот</button>
         <form className="store-search" role="search" onSubmit={event => { event.preventDefault(); setPage('search'); }}>
-          {!figmaWide && <Icon name="search" />}
-          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={figmaWide ? 'Поиск' : 'Поиск по каталогу'} aria-label="Поиск товаров" />
-          {figmaWide && <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /></button>}
+          <input type="search" enterKeyHint="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Название, модель или артикул" aria-label="Поиск товаров" />
+          <button className="store-search-submit" type="submit" aria-label="Найти"><Icon name="search" /></button>
         </form>
         <div className="store-header-tools">
-          {figmaWide && <StoreButton className="store-catalog-shortcut" onClick={() => setPage('catalog')}>Каталог</StoreButton>}
-          <span className="store-city" aria-label="Город доставки: Москва"><Icon name="pin" />Москва</span>
-          <StoreButton className="desktop-tool" icon="phone" tone="quiet" aria-label="Контакты" title="Контакты" onClick={() => setPage('contacts')} />
-          <StoreButton className="desktop-tool" icon="compare" tone="quiet" aria-label="Сравнение" title="Сравнение" data-selected={compare.length > 0 || undefined} onClick={() => setPage('compare')} />
-          <StoreButton className="desktop-tool" icon="heart" tone="quiet" aria-label="Избранное" title="Избранное" data-selected={favorites.length > 0 || undefined} onClick={() => signedIn ? goToAccount('favorites') : setPage('favorites')} />
-          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={cartBadge} aria-label={cartLabel} title="Корзина" onClick={() => setPage('cart')}>{figmaWide ? 'Корзина' : undefined}</StoreButton>
-          <StoreButton className="store-account-button" icon="user" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
+          <StoreButton className="store-cart-button" icon="cart" tone="quiet" badge={cartBadge} aria-label={cartLabel} title="Корзина" onClick={() => setPage('cart')}>Корзина</StoreButton>
+          <StoreButton className="store-account-button" icon="user" tone="quiet" aria-label={signedIn ? 'Личный кабинет' : 'Войти в аккаунт'} onClick={() => signedIn ? goToAccount('overview') : setPage('auth')}>{signedIn ? 'Аккаунт' : 'Войти'}</StoreButton>
           <StoreButton className="store-menu-button" icon="menu" tone="quiet" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={siteMenuOpen} aria-controls="site-menu" onClick={event => { siteMenuOpener.current = event.currentTarget; siteMenu.current?.showModal(); setSiteMenuOpen(true); }} />
         </div>
-      </header>}
+      </header></>}
       {accountEntryPage && <header className="store-auth-header"><button className="store-auth-brand" aria-label="Бинот, на главную" onClick={() => setPage('home')}>бинот<span>аккаунт</span></button></header>}
 
-      <main>
+      <main id="store-main" tabIndex={-1}>
         {page === 'home' && (
           <section className="home-screen shop-width">
-            {figmaWide ? <h1 className="home-reference-title">Комплектующие</h1> : <div className="home-intro">
-              <div><p className="store-kicker">Запчасти для ноутбуков</p><h1>Комплектующие</h1><p>Выберите раздел каталога, чтобы найти нужную деталь.</p></div>
-              <StoreButton icon="menu" tone="primary" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
-            </div>}
+            <div className="home-intro">
+              <h1>Запчасти для ноутбуков</h1>
+              <StoreButton className="home-catalog-link" tone="quiet" onClick={() => setPage('catalog')}>Открыть каталог<i className="store-chevron" aria-hidden="true" /></StoreButton>
+            </div>
             {catalogLoading && !homeCategories.length && <StoreState pending title="Загружаем категории…" />}
             {catalogError && !homeCategories.length && <StoreState title="Не удалось загрузить категории" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />}
-            {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" message="Каталог пополнится, когда появятся товары." />}
-            <div className="category-grid" aria-label="Категории товаров">
-              {renderHomeCategories()}
-            </div>
+            {!catalogLoading && !catalogError && !homeCategories.length && <StoreState title="Категорий пока нет" />}
+            {illustratedCategories.length > 0 && <div className="category-grid" role="group" aria-label="Категории товаров">{illustratedCategories.map(renderHomeCategory)}</div>}
+            {textCategories.length > 0 && <div className="category-more" role="group" aria-label="Другие категории">{textCategories.map(renderHomeCategory)}</div>}
           </section>
         )}
 
         {page === 'catalog' && (
           <section className="catalog-screen shop-width">
-            <div className="store-page-heading"><div><p className="store-kicker">Комплектующие</p><h1>Каталог</h1></div></div>
+            <div className="store-page-heading"><h1>Каталог</h1></div>
             <div className="catalog-columns">
               <div className="catalog-choices">
                 <h2 className="catalog-sidebar-title">Категории</h2>
@@ -1177,8 +1047,11 @@ function App() {
           <section className="products-screen shop-width">
             <StoreButton className="store-back" tone="quiet" icon="back" onClick={() => setPage('catalog')}>Каталог</StoreButton>
             <div className="store-page-heading listing-heading">
-              <div><h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>{!catalogLoading && !catalogError && <p>Товаров: {visibleProducts.length}</p>}</div>
-              <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => { if (!showFilters) setDraftFilters({ inStockOnly, sort }); setShowFilters(!showFilters); }}>Фильтры</StoreButton>
+              <h1 className="listing-title">{[category, brand].filter(Boolean).join(' ') || 'Товары'}</h1>
+              <div className="listing-toolbar">
+                <p>{!catalogLoading && !catalogError ? 'Товаров: ' + visibleProducts.length : ''}</p>
+                <StoreButton id="listing-filter-toggle" icon="filter" aria-expanded={showFilters} aria-controls="listing-filters" data-selected={(inStockOnly || sort !== 'recent') || undefined} onClick={() => { if (!showFilters) setDraftFilters({ inStockOnly, sort }); setShowFilters(!showFilters); }}>Фильтры</StoreButton>
+              </div>
             </div>
             <div id="listing-filters" className="listing-filters" hidden={!showFilters}>
               <label className="store-field">Сортировка<select value={draftFilters.sort} onChange={event => setDraftFilters(current => ({ ...current, sort: event.target.value as typeof sort }))}><option value="recent">Сначала новые</option><option value="alphabet">По алфавиту</option><option value="price">Сначала дешевле</option></select></label>
@@ -1197,6 +1070,10 @@ function App() {
 
         {page === 'product' && (selectedProduct ? (
           <section className="detail-screen shop-width">
+            <nav className="detail-navigation" aria-label="Навигация по товарам">
+              <StoreButton tone="quiet" icon="back" onClick={() => openCategory(selectedProduct.category)}>Каталог</StoreButton>
+              <StoreButton tone="quiet" aria-label={'Товары бренда ' + selectedProduct.brand} onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}>{selectedProduct.brand}</StoreButton>
+            </nav>
             <div className="detail-gallery">
               <div className="detail-image"><ProductArt product={{ ...selectedProduct, specs: selectedVariant ? activeVariantSpecs : selectedProduct.specs, images: selectedProduct.images.slice(activeImage, activeImage + 1) }} /></div>
               {selectedProduct.images.length > 1 && <div className="detail-image-picker" aria-label="Фотографии товара">{selectedProduct.images.map((image, index) => <button key={image.url} type="button" aria-label={'Фотография ' + (index + 1)} aria-pressed={index === activeImage} onClick={() => setActiveImage(index)}><img src={image.url} alt="" loading="lazy" /></button>)}</div>}
@@ -1204,13 +1081,6 @@ function App() {
             <div className="detail-content">
               <h1>{selectedProduct.title}</h1>
               {selectedProduct.description && <p className="detail-description">{selectedProduct.description}</p>}
-              {!productVariants.length ? <SpecRows specs={selectedProduct.specs} /> : <>
-                <SpecRows specs={[{ label: selectedVariant ? 'Артикул варианта' : 'Артикул', value: selectedVariant?.sku ?? selectedProduct.article }, ...activeVariantSpecs]} />
-                {baseOnlySpecs.length > 0 && <details className="base-product-specs" open={!selectedVariant}>
-                  <summary>Характеристики базовой модели</summary>
-                  <SpecRows specs={baseOnlySpecs} />
-                </details>}
-              </>}
               <div className="product-configuration">
                 {productVariants.length > 0 && <label className="product-variant-select store-field">Вариант товара
                   <span className="variant-field-control">
@@ -1227,23 +1097,26 @@ function App() {
                 </label>}
                 <div className="purchase-state" aria-live="polite">
                   <strong className="detail-price">{selectedProduct.priceFrom && !selectedVariant ? 'от ' : ''}{formatPrice(selectedVariant ? selectedVariant.price_kopecks / 100 : selectedProduct.price)}</strong>
-                  <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант для проверки остатка' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</span>
+                  <span className="product-stock-status">{productVariants.length && !selectedVariant ? 'Выберите вариант, чтобы проверить наличие' : (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) > 0 ? 'В наличии: ' + (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) + ' шт.' : 'Нет в наличии'}</span>
                 </div>
                 <div className="detail-bottom">
                   <div className="detail-actions">
                     <StoreButton className="purchase-button" tone="primary" icon="cart" aria-label={cartBusy ? 'Добавляем…' : signedIn ? 'Добавить в корзину' : 'Войти, чтобы добавить в корзину'} disabled={cartBusy || cartLoading || Boolean(productVariants.length && !selectedVariant) || (selectedVariant?.available_quantity ?? selectedProduct.availableQuantity) < 1} onClick={() => void addToCart()}>{cartBusy ? 'Добавляем…' : signedIn ? 'В корзину' : 'Войти, чтобы добавить'}</StoreButton>
                     <div className="product-icon-actions" role="group" aria-label="Действия с товаром">
-                      <StoreButton icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
-                      <StoreButton icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
+                      <StoreButton tone="quiet" icon="compare" aria-label="Сравнить" title="Сравнить" aria-pressed={compare.includes(selectedProduct.id)} onClick={() => toggleCompare(selectedProduct.id)} />
+                      <StoreButton tone="quiet" icon="heart" aria-label="В избранное" title="В избранное" aria-pressed={favorites.includes(selectedProduct.id)} onClick={() => toggleFavorite(selectedProduct.id)} />
                       {selectedUnits > 0 && <StoreButton className="purchase-cart-status" tone="quiet" aria-label={'Открыть корзину · ' + selectedUnits + ' шт.'} onClick={() => setPage('cart')}>В корзине: {selectedUnits} шт.</StoreButton>}
                     </div>
                   </div>
-                  <div className="detail-navigation">
-                    <StoreButton tone="quiet" icon="back" onClick={() => openCategory(selectedProduct.category)}>Каталог</StoreButton>
-                    <StoreButton tone="quiet" icon="external" aria-label={'Товары бренда ' + selectedProduct.brand} onClick={() => openProducts(selectedProduct.brand, selectedProduct.category)}>К бренду</StoreButton>
-                  </div>
                 </div>
               </div>
+              {!productVariants.length ? <SpecRows specs={selectedProduct.specs} /> : <>
+                <SpecRows specs={[{ label: selectedVariant ? 'Артикул варианта' : 'Артикул', value: selectedVariant?.sku ?? selectedProduct.article }, ...activeVariantSpecs]} />
+                {baseOnlySpecs.length > 0 && <details className="base-product-specs" open={!selectedVariant}>
+                  <summary>Характеристики базовой модели</summary>
+                  <SpecRows specs={baseOnlySpecs} />
+                </details>}
+              </>}
             </div>
           </section>
         ) : (
@@ -1296,12 +1169,11 @@ function App() {
                 </div>
                 <div className="cart-bottom">
                   <StoreButton tone="quiet" icon="back" aria-label="Открыть каталог" onClick={() => setPage('catalog')}>Каталог</StoreButton>
-                  <StoreButton tone="danger" icon="trash" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}>Очистить</StoreButton>
+                  <StoreButton tone="danger" icon="trash" disabled={cartBusy} onClick={() => void changeCart('/cart', 'DELETE')}>Очистить корзину</StoreButton>
                 </div></div>
                 <aside className="cart-summary">
-                  <div className="summary-head"><h2>Ваша корзина</h2><span>{totalUnits} шт.</span></div>
-                  <div className="summary-total"><span>Итого</span><b>{formatPrice(cartTotal)}</b></div>
-                  <h3>Способ получения</h3>
+                  <div className="summary-head"><h2>Итог</h2><span>{totalUnits} шт.</span></div>
+                  <div className="summary-total"><span>Товары</span><b>{formatPrice(cartTotal)}</b></div>
                   <PickupDetails />
                   {capabilities && !checkoutAvailable && <p>{capabilities.pickupAvailable ? 'Онлайн-оплата временно недоступна. Товары останутся в корзине.' : 'Самовывоз временно недоступен.'}</p>}
                   <div className="checkout-actions">
@@ -1365,18 +1237,20 @@ function App() {
                     </div>
                     <div className="checkout-total"><span>{verifiedQuote ? 'Итого' : 'Товары в корзине'}</span>
                       <strong>{formatPrice(verifiedQuote ? verifiedQuote.totalKopecks / 100 : cartTotal)}</strong></div>
-                    {checkoutAvailable && <p className="checkout-payment-note">После создания заказа можно перейти к онлайн-оплате через ЮKassa. На этом шаге деньги не списываются.</p>}
+                    {checkoutAvailable && <p className="checkout-payment-note">Оплата через ЮKassa после создания заказа. Сейчас деньги не списываются.</p>}
                     {verifiedQuote?.totalKopecks === 0 && <p className="checkout-payment-note">Онлайн-оплата для нулевой суммы недоступна. Если нужна помощь, откройте контакты магазина.</p>}
-                    {checkoutAvailable && !verifiedQuote && !quoteError && <p role="status" className="checkout-payment-note">Проверяем наличие и сумму заказа…</p>}
+                    {checkoutAvailable && !verifiedQuote && !quoteError && !activePriceReview && <p role="status" className="checkout-payment-note">Проверяем наличие и сумму заказа…</p>}
                     {quoteError && <div className="checkout-feedback"><p role="alert">{quoteError}</p>
                       <StoreButton tone="quiet" onClick={() => setQuoteRetry(value => value + 1)}>Проверить снова</StoreButton></div>}
-                    {activePriceReview && <div className="checkout-feedback checkout-price-review">
-                      <p role="alert"><b>Цена заказа изменилась.</b> Подтвердите новый итог, чтобы создать заказ.</p>
-                      <dl>
+                    {activePriceReview && <section className="checkout-feedback checkout-price-review" ref={priceReviewPanel} tabIndex={-1}
+                      aria-labelledby="checkout-price-review-heading" aria-describedby="checkout-price-review-totals checkout-price-review-next">
+                      <h3 id="checkout-price-review-heading">Цена заказа изменилась</h3>
+                      <dl id="checkout-price-review-totals">
                         <div><dt>Прежний итог</dt><dd>{formatPrice(activePriceReview.previousTotalKopecks / 100)}</dd></div>
                         <div><dt>Новый итог</dt><dd>{verifiedQuote ? formatPrice(verifiedQuote.totalKopecks / 100) : 'Уточняется…'}</dd></div>
                       </dl>
-                    </div>}
+                      <p id="checkout-price-review-next">{!verifiedQuote ? 'Проверяем новый итог.' : verifiedQuote.totalKopecks > 0 ? 'Подтвердите новую сумму, чтобы создать заказ.' : 'Вернитесь в корзину: заказ пока нельзя оформить.'}</p>
+                    </section>}
                     {checkoutError && checkoutError !== quoteError && (!activePriceReview || checkoutUncertain) && <div className="checkout-feedback"><p role="alert">{checkoutError}</p>
                       {checkoutUncertain && <StoreButton tone="quiet" onClick={() => goToAccount('orders')}>Проверить мои заказы</StoreButton>}</div>}
                     <div className={'checkout-buttons' + (activePriceReview ? ' checkout-reconfirm-actions' : '')}>
@@ -1541,15 +1415,14 @@ function App() {
           ) : (
             <section className="comparison-page shop-width">
               <h1>Сравнение товаров</h1>
-              <p className="comparison-subtitle">Сравните характеристики выбранных товаров.</p>
               {catalogLoading && !comparedProducts.length && <p role="status">Загружаем товары…</p>}
               <div className="comparison-content">
                 <div className="comparison-toolbar">
                   <strong>В сравнении {comparedProducts.length} {comparedProducts.length === 1 ? 'товар' : comparedProducts.length >= 2 && comparedProducts.length <= 4 ? 'товара' : 'товаров'}</strong>
-                  <StoreButton tone="danger" icon="trash" onClick={() => setCompare([])}>Очистить сравнение</StoreButton>
+                  <StoreButton tone="danger" icon="trash" aria-label="Очистить сравнение" onClick={() => setCompare([])}>Очистить</StoreButton>
                 </div>
                 {comparisonOverflows && <p className="comparison-scroll-hint" id="comparison-scroll-hint">
-                  <span aria-hidden="true">↔</span> Прокрутите таблицу вбок, чтобы увидеть все товары.
+                  <span aria-hidden="true">↔</span> Прокрутите таблицу вбок.
                 </p>}
                 <div ref={comparisonViewport} className="comparison-scroll" tabIndex={comparisonOverflows ? 0 : undefined} role="region" aria-label="Таблица сравнения"
                   aria-describedby={comparisonOverflows ? 'comparison-scroll-hint' : undefined}>
@@ -1557,16 +1430,20 @@ function App() {
                     <div className="comparison-products-row">
                       <div className="comparison-label-spacer" />
                       {comparedProducts.map(item => (
-                        <article className="comparison-product" key={item.id}>
+                        <article className="comparison-product" key={item.id} aria-labelledby={'comparison-name-' + item.id}>
                           <div className="comparison-product-main">
-                            <div className="comparison-product-art"><ProductArt product={item} compact /></div>
+                            <div className="comparison-product-art"><ProductArt product={item} compact decorative showMissingLabel /></div>
                             <div className="comparison-product-description">
-                              <span><span className="comparison-category">{item.category}<span aria-hidden="true"> · </span></span>{item.brand}</span>
-                              <strong>{item.title}</strong>
+                              <span className="comparison-byline"><span className="comparison-category">{item.category}<span aria-hidden="true"> · </span></span>{item.brand}</span>
+                              <strong id={'comparison-name-' + item.id} className="comparison-name-wide">{item.title}</strong>
+                              <details className="comparison-name-compact">
+                                <summary aria-label={'Полное название: ' + item.title}><span>{item.title}</span></summary>
+                              </details>
                             </div>
                           </div>
                           <div className="comparison-product-actions">
-                            <StoreButton onClick={() => chooseProduct(item.id)}>К товару</StoreButton>
+                            <StoreButton className="comparison-open" onClick={() => chooseProduct(item.id)}>К товару</StoreButton>
+                            <StoreButton tone="quiet" icon="heart" aria-label={'В избранное: ' + item.title} aria-pressed={favorites.includes(item.id)} onClick={() => toggleFavorite(item.id)} />
                             <StoreButton tone="danger" aria-label={'Убрать из сравнения: ' + item.title} onClick={() => toggleCompare(item.id)}>Убрать</StoreButton>
                           </div>
                         </article>
@@ -1576,17 +1453,16 @@ function App() {
                       <div className={`comparison-data-row ${index % 2 === 0 ? 'is-gray' : ''}`} key={row.label}>
                         <strong className="comparison-row-label">{row.label}</strong>
                         {comparedProducts.map(item => (
-                          <span className="comparison-cell" key={item.id}>{row.label === 'Цена' ? formatPrice(item.price) : item.specs.find(spec => spec.label === row.label)?.value || '—'}</span>
+                          <span className="comparison-cell" key={item.id}>{row.label === 'Цена' ? (item.priceFrom ? 'от ' : '') + formatPrice(item.price) : item.specs.find(spec => spec.label === row.label)?.value || '—'}</span>
                         ))}
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="comparison-note">Перед покупкой проверьте, что характеристики выбранных товаров соответствуют требованиям вашего ноутбука.</div>
+                <div className="comparison-note">Проверьте, подходит ли деталь к вашей модели ноутбука.</div>
               </div>
               <div className="favorites-empty-actions">
-                <StoreButton tone="primary" icon="menu" onClick={() => setPage('catalog')}>Открыть каталог</StoreButton>
-                <StoreButton icon="cart" onClick={() => setPage('cart')}>Корзина</StoreButton>
+                <StoreButton tone="quiet" icon="back" onClick={() => setPage('catalog')}>Вернуться в каталог</StoreButton>
               </div>
             </section>
           )
@@ -1656,7 +1532,6 @@ function App() {
               </div>
 
             </div>
-            <div className="info-page-actions"><button className="action-button blue-button" onClick={()=>setPage('catalog')}><Icon name="menu"/>Открыть каталог</button><button className="action-button dark-button" onClick={()=>setPage('cart')}><Icon name="cart"/>Корзина</button></div>
           </section>
         )}
 
@@ -1690,7 +1565,7 @@ function App() {
               : catalogLoading ? <StoreState pending title="Ищем товары…" />
               : catalogError ? <StoreState title="Не удалось выполнить поиск" message={catalogError} action="Повторить" onAction={() => setCatalogRetry(value => value + 1)} error />
               : visibleProducts.length ? <div className="listing-grid">{visibleProducts.map(item => renderProductCard(item, 'search'))}</div>
-              : <StoreState title="По запросу ничего не найдено" message="Проверьте написание или попробуйте искать по артикулу." action="Открыть каталог" onAction={() => setPage('catalog')} />}
+              : <StoreState title="По запросу ничего не найдено" message="Проверьте написание или попробуйте искать по артикулу." />}
           </section>
         )}
 
