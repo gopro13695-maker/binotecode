@@ -220,6 +220,9 @@ async function checkCartActions(page, width) {
     assert.equal(catalog.background, 'rgb(3, 117, 255)');
     const designUnit = width < 1680 ? width / 1920 : 1;
     assert.ok(Math.abs(catalog.height - 84 * designUnit) < .05, 'the catalog action stays on the scaled single-line rail');
+  } else if (width <= 620) {
+    assert.equal(catalog.background, 'rgb(3, 117, 255)', 'phone uses the original blue catalog pill');
+    assert.equal(clear.background, 'rgb(255, 204, 204)', 'phone retains the original pale-red danger treatment');
   } else {
     assert.equal(catalog.tone, 'quiet');
     assert.equal(catalog.background, clear.background, 'compact secondary actions read as a single quiet pair');
@@ -266,7 +269,7 @@ async function checkHeader(page) {
   assert.equal(search.rows, width > 620 ? 1 : 2);
   assert.ok(search.height >= 46 && search.width >= 145 && search.submitWidth >= 44 && search.submitHeight >= 44);
   const wide = width >= 1200;
-  assert.ok(wide ? search.submitLeft >= search.left && search.submitRight <= search.inputTextStart :
+  assert.ok(wide || width <= 620 ? search.submitLeft >= search.left && search.submitRight <= search.inputTextStart :
     search.submitLeft >= search.inputRight - 1 && search.submitRight <= search.right + 1, 'the search button does not cover the editable text');
   const headerBar = page.locator('.store-header');
   const controls = headerBar.locator('.store-header-tools .store-button:visible');
@@ -281,7 +284,7 @@ async function checkHeader(page) {
     });
     assert.ok(fits, `${width}px: account/cart icon, label and count fit the control`);
   }
-  const [wordmark, heading] = await Promise.all([headerBar.locator('.wordmark').boundingBox(), page.locator(wide ? '.figma-home-shelf .category-card' : '.home-intro h1').first().boundingBox()]);
+  const [wordmark, heading] = await Promise.all([headerBar.locator('.wordmark').boundingBox(), page.locator(wide || width <= 620 ? '.figma-home-shelf .category-card' : '.home-intro h1').first().boundingBox()]);
   assert.ok(Math.abs(wordmark.x - heading.x) <= 1, 'wordmark and homepage content share a rail');
   if (width === 1920) {
     assert.equal(search.height, 76);
@@ -306,6 +309,22 @@ async function checkHomeFlow(page) {
   assert.equal(await page.locator('.home-screen').getByRole('button', { name: /^Корзина/ }).count(), 1);
   const anchor = page.locator('.figma-home-actions');
   assert.equal(await anchor.evaluate(node => getComputedStyle(node).position), 'fixed', 'home actions stay anchored to the viewport');
+  if (page.viewportSize().width <= 620) {
+    const dock = await anchor.evaluate(node => Array.from(node.querySelectorAll('button'), button => {
+      const box = button.getBoundingClientRect();
+      const label = button.querySelector('.control-label');
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const fullText = Array.from(text.getClientRects()).every(rect => rect.left >= box.left + 4 && rect.right <= box.right - 4);
+      return { bottom: box.bottom, height: box.height, fullText };
+    }));
+    assert.equal(dock[0].bottom, dock[1].bottom);
+    assert.ok(dock.every(button => button.height >= 44 && button.fullText), JSON.stringify(dock));
+    assert.deepEqual(await page.locator('.figma-home-shelf .category-card').first().evaluate(node => {
+      const computed = getComputedStyle(node);
+      return [computed.backgroundColor, computed.fontFamily.includes('Mabry Pro')];
+    }), ['rgb(235, 234, 234)', true], 'phone shelf uses the archived neutral surface and brand font');
+  }
   if (wide) {
     assert.deepEqual(names.slice(0, 8), ['Материнские платы', 'Клавиатуры', 'Вентиляторы и кулеры', 'Шлейфы', 'Корпусные детали', 'Блоки питания', 'Экраны и матрицы', 'Аккумуляторы']);
     if (page.viewportSize().width === 1920) {
@@ -819,7 +838,7 @@ async function runChecks() {
           const [identity, total] = await Promise.all([reference.boundingBox(), card.locator('.customer-order-price').boundingBox()]);
           assert.ok(identity.y + identity.height <= total.y, 'the whole first row is available to the order reference');
           assert.match(await reference.locator('time').getAttribute('datetime'), /^\d{4}-\d{2}-\d{2}T/);
-          assert.equal(await reference.locator('time').evaluate(node => getComputedStyle(node).color), 'rgb(88, 93, 99)');
+          assert.equal(await reference.locator('time').evaluate(node => getComputedStyle(node).color), 'rgb(85, 85, 85)');
           const details = card.getByRole('button', { name: 'Подробнее →' });
           await checkStoreControl(details);
           await details.focus();

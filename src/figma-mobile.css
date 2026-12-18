@@ -1,0 +1,282 @@
+/*
+ * Binote 2 has desktop artboards, not phone artboards. Reflow their original
+ * components here: Mabry Pro, #1e1e1e/#0375ff, pale neutral surfaces, outlined
+ * frames and pill actions. Dimensions below are the phone adaptation, not
+ * claimed source measurements. Shop functions and larger breakpoints stay put.
+ */
+@media (width <= 620px) {
+  .storefront, .not-found-screen {
+    --phone-ink: #1e1e1e;
+    --phone-blue: #0375ff;
+    --phone-blue-link: #005fcf;
+    --phone-wash: #eaf3ff;
+    --phone-panel: #f4f4f4;
+    --phone-field: #f6f6f6;
+    --phone-tile: #ebeaea;
+    --phone-rule: #d7d7d7;
+    --phone-small: clamp(13px, 3.3vw, 14px);
+    --phone-ui: 16px;
+    --phone-title: clamp(28px, 7.6vw, 40px);
+    --phone-display: clamp(36px, 10.1vw, 52px);
+    --phone-panel-radius: 22px;
+    --phone-field-radius: 16px;
+    --phone-control: 48px;
+    font-family: 'Mabry Pro', 'Manrope', Arial, sans-serif;
+    font-synthesis: none;
+    color: var(--phone-ink);
+  }
+  .storefront {
+    --shop-gutter: max(16px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --shop-ink: var(--phone-ink);
+    --shop-muted: #555;
+    --shop-soft: var(--phone-field);
+    --shop-line: #bcbcbc;
+    --shop-rule: var(--phone-rule);
+    --shop-panel: var(--phone-panel-radius);
+    --shop-radius: var(--phone-field-radius);
+    --shop-gap: 12px;
+  }
+  .storefront textarea { font-family: inherit; }
+  .storefront :is(.store-page-heading > h1, .listing-heading h1, .cart-screen > h1, .checkout-screen > h1, .comparison-page > h1,
+    .binote-account-screen > h1, .info-page > h1) {
+    font-size: var(--phone-title);
+    line-height: 1.06;
+    letter-spacing: -.025em;
+    text-wrap: pretty;
+  }
+  .storefront :is(.home-screen, .catalog-screen, .products-screen, .cart-screen, .checkout-screen, .binote-account-screen) {
+    padding-block-start: 18px;
+  }
+  .storefront :is(.binote-account-screen, .info-page, .order-detail-screen) { padding-inline: var(--shop-gutter); }
+
+  /* Same sign, outlined search and round icon buttons as the archive. Keep
+     account and menu next to the sign; all other destinations remain in menu. */
+  .storefront .store-header {
+    row-gap: 10px;
+    padding: 9px var(--shop-gutter) 0;
+    border: 0;
+  }
+  .storefront .store-header .wordmark {
+    font-size: clamp(39px, 10.2vw, 48px);
+    letter-spacing: 0;
+    line-height: 1;
+    text-rendering: geometricPrecision;
+  }
+  .storefront .store-header-tools {
+    --control-height: 44px;
+    --control-glyph: 24px;
+    --control-pad: 0px;
+    gap: 8px;
+  }
+  .storefront .store-header-tools > :is(.store-account-button, .store-menu-button, .store-cart-button) {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    border: 1.5px solid var(--phone-ink);
+    border-radius: 50%;
+  }
+  .storefront .store-search {
+    position: relative;
+    min-height: var(--phone-control);
+    border: 1.5px solid var(--phone-ink);
+    border-radius: 999px;
+    background: white;
+  }
+  .storefront .store-search input[type='search'] {
+    min-height: 46px;
+    padding-inline: 5px 16px;
+    font-weight: 500;
+  }
+  .storefront .store-search input:placeholder-shown { padding-inline-end: 49px; text-align: center; }
+  .storefront .store-search input::placeholder { color: var(--phone-ink); font-weight: 700; }
+  .storefront .store-search-submit { order: -1; --icon-size: 23px; border-radius: 50%; }
+
+  /* Heading remains in the accessibility tree. Archive starts at the tiles. */
+  .storefront .home-screen .home-intro {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .storefront .home-screen .category-grid { gap: 10px; }
+  .storefront .home-screen .category-grid .category-card {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 2px;
+    padding: clamp(10px, 3vw, 16px) clamp(10px, 3vw, 16px) 2px;
+    border: 0;
+    border-radius: clamp(18px, 5.4vw, 28px);
+    background: var(--phone-tile);
+  }
+  .storefront .home-screen .category-grid .category-title {
+    font-size: clamp(15px, 4.65vw, 22px);
+    font-weight: 700;
+    line-height: 1.04;
+    letter-spacing: -.018em;
+    overflow-wrap: normal;
+    text-wrap: pretty;
+  }
+  .storefront .home-screen .category-grid .category-art[data-ready='true'] {
+    width: calc(100% + 24px);
+    max-width: none;
+    margin-inline: -12px;
+  }
+  
+  .storefront .home-screen .category-grid .category-art img {
+    width: 100%; height: 100%; max-height: 100%;
+    object-fit: cover; object-position: center 54%;
+    mask-image: linear-gradient(90deg, transparent, black 7%, black 93%, transparent),
+      linear-gradient(transparent, black 8%, black 91%, transparent);
+    mask-composite: intersect;
+  }
+  .storefront .home-screen > .figma-home-actions {
+    --control-glyph: 22px;
+    --control-gap: 7px;
+    --control-pad: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+    inset-inline: var(--shop-gutter);
+  }
+  .storefront .figma-home-actions > .store-button {
+    font-size: clamp(14px, 4vw, 17px);
+    block-size: var(--home-dock-height);
+  }
+  .storefront .figma-home-actions .control-label { white-space: nowrap; overflow-wrap: normal; }
+  @media (width <= 360px) {
+    .storefront .home-screen > .figma-home-actions { --control-pad: 8px; --control-gap: 6px; --control-glyph: 20px; }
+  }
+  :root:has(.storefront .home-screen) { --home-dock-height: 50px; --home-dock-edge: max(12px, env(safe-area-inset-bottom, 0px)); }
+
+  /* Open listings and the white, outlined product photo come from the same
+     frame rules. Do not box individual listings or add decorative badges. */
+  .storefront .catalog-columns { gap: 22px; }
+  .storefront .catalog-brands h2 { font-size: 22px; margin-block-end: 10px; }
+  .storefront .catalog-current-category { display: none; }
+  .storefront .catalog-picker { min-height: var(--phone-control); border-radius: var(--phone-field-radius); font-size: 17px; }
+  .storefront :is(.catalog-sidebar, .brand-list) > .store-button {
+    font-size: var(--phone-ui);
+    min-height: var(--phone-control);
+    border-color: transparent;
+  }
+  .storefront .catalog-sidebar > .store-button[aria-pressed='true'] { --button-bg: #e9e9e9; }
+  .storefront .brand-list { gap: 4px 10px; }
+  .storefront .brand-list > .store-button { --button-bg: white; }
+  .storefront .listing-grid { gap: 22px 12px; }
+  .storefront .listing-image { aspect-ratio: 1.55; background: white; }
+  .storefront .listing-image:has(.product-photo-missing) { background: var(--phone-panel); }
+  .storefront .listing-image .catalog-product-photo { padding: 3px; }
+  .storefront .listing-info { gap: 4px; padding-block-start: 8px; }
+  .storefront .listing-name { font-size: clamp(16px, 4.45vw, 19px); line-height: 1.1; }
+  .storefront .listing-price { font-size: clamp(21px, 5.85vw, 28px); letter-spacing: -.035em; }
+  .storefront :is(.listing-stock, .listing-sku, .listing-variant-detail, .listing-variant-status) { font-size: var(--phone-small); }
+  .storefront .listing-controls .store-button,
+  .storefront .detail-actions .product-icon-actions .store-button[data-icon-only='true'] {
+    border: 1px solid var(--phone-ink);
+    border-radius: 50%;
+    --control-glyph: 22px;
+    --button-color: var(--phone-ink);
+  }
+  .storefront :is(.listing-controls, .product-icon-actions) .store-button[aria-pressed='true'] {
+    --button-color: var(--phone-blue-link);
+    border-color: var(--phone-blue-link);
+    background: var(--phone-wash);
+  }
+  .storefront #listing-filter-toggle { border-radius: 999px; --control-glyph: 22px; }
+  .storefront .listing-toolbar { margin-block-end: 8px; font-size: var(--phone-small); }
+
+  .storefront .detail-image:not(:has(> .product-photo-missing)) {
+    aspect-ratio: 1.28;
+    border: 1px solid #838383;
+    border-radius: var(--phone-panel-radius);
+    background: white;
+  }
+  .storefront .detail-content h1 { font-size: var(--phone-display); line-height: 1; letter-spacing: -.035em; text-wrap: pretty; }
+  .storefront .detail-price { font-size: clamp(32px, 9.2vw, 44px); line-height: 1; }
+  .storefront .detail-description { font-size: var(--phone-ui); }
+  .storefront .detail-content .spec-list div { border-block-end: 1px dotted #a7a7a7; }
+  .storefront .detail-content .spec-list :is(dt,dd) { font-size: 14px; }
+  .storefront .variant-display { min-height: var(--phone-control); border-radius: var(--phone-field-radius); background: var(--phone-field); }
+  .storefront :is(.purchase-button, .checkout-actions .store-button, .checkout-buttons .store-button, .favorites-empty-actions .store-button,
+    .order-receipt-actions .store-button) { border-radius: 999px; font-size: var(--phone-ui); }
+  .storefront .purchase-button { --control-height: 52px; --control-glyph: 23px; }
+
+  .storefront .figma-search-empty .store-state { padding: 0; border: 0; background: none; }
+  .storefront .figma-search-empty h2, .storefront .figma-empty-frame h1 {
+    font-size: var(--phone-display);
+    line-height: 1;
+    letter-spacing: -.03em;
+  }
+  .storefront .figma-search-empty > img {
+    display: block;
+    inline-size: min(74vw, 290px);
+    max-block-size: 40svh;
+    object-fit: contain;
+    margin: 14px auto 0;
+  }
+  .storefront .figma-empty-frame > img { max-inline-size: 280px; max-block-size: 38svh; }
+  .storefront .favorites-empty-actions .store-button { --button-bg: var(--phone-blue); --button-line: var(--phone-blue); --button-hover: #0069e6; }
+  .storefront .store-cookie { border-color: var(--phone-ink); border-radius: var(--phone-panel-radius); }
+  .storefront .store-cookie h2 { font-size: var(--phone-title); }
+  @media (height >= 700px) {
+    .storefront .store-cookie .cookie-archive-art {
+      display: block;
+      inline-size: min(29vw, 126px);
+      block-size: 112px;
+      object-fit: contain;
+      justify-self: center;
+      margin-inline: auto;
+    }
+  }
+  .storefront .store-cookie .store-button { border-radius: 999px; }
+  .storefront .store-cookie .store-button[data-tone='primary'] { --button-bg: var(--phone-blue); --button-line: var(--phone-blue); --button-hover: #0069e6; }
+
+  /* Use the same grey inputs, blue pickup outline and pill purchase actions. */
+  .storefront .figma-cart-frame .cart-bottom .store-button { border-radius: 999px; border: 0; }
+  .storefront .figma-cart-frame .cart-bottom > .store-button[data-tone='quiet'] {
+    --button-bg: var(--phone-blue); --button-color: white; --button-hover: #0069e6; --button-pressed: #005fcf;
+  }
+  .storefront .figma-cart-frame .figma-cart-clear:not(:disabled) {
+    --button-bg: #ffcccc; --button-color: #742624; --button-hover: #ffc0c0; --button-pressed: #ffb1b1;
+  }
+  .storefront .cart-summary { border: 1px solid var(--phone-ink); background: white; }
+  .storefront .checkout-summary { background: white; }
+  .storefront .cart-summary .pickup-details, .storefront .checkout-pickup .pickup-details {
+    padding: 12px;
+    margin-block-end: 12px;
+    border: 1.5px solid var(--phone-blue);
+    border-radius: var(--phone-field-radius);
+    background: var(--phone-field);
+  }
+  .storefront .checkout-fields :is(input:not([type='checkbox']), textarea),
+  .storefront .binote-account-screen .account-form-card input {
+    border: 1px solid #bcbcbc;
+    border-radius: var(--phone-field-radius);
+    background: var(--phone-field);
+    font-size: var(--phone-ui);
+  }
+  .storefront .checkout-fields input[aria-invalid='true'] { border-color: #a53329; }
+  .storefront .checkout-fields textarea { min-height: 80px; resize: vertical; }
+  .storefront .checkout-buttons .store-button { --control-height: 48px; }
+  .storefront .order-receipt { padding-inline: var(--shop-gutter); }
+  .storefront .order-receipt-copy h1 { letter-spacing: -.03em; text-wrap: balance; }
+
+  .storefront .store-auth-header {
+    min-height: 60px;
+    padding: 8px var(--shop-gutter) 0;
+    border: 0;
+  }
+  .storefront .store-auth-brand { font-size: clamp(32px, 8.5vw, 44px); letter-spacing: 0; }
+  .storefront .binote-auth-screen { min-height: calc(100svh - 60px); padding: 18px var(--shop-gutter) 22px; }
+  .storefront .binote-auth-screen :is(.auth-card, .account-auth-card) { border-width: 1.5px; border-radius: var(--phone-panel-radius); }
+  .storefront .binote-auth-screen .account-auth-card h1 { font-size: var(--phone-title); letter-spacing: -.025em; }
+  .storefront .binote-auth-screen .account-auth-card input:not([type='checkbox']) { border-radius: var(--phone-field-radius); }
+  .storefront .binote-auth-screen :is(.auth-card, .account-auth-card) .store-button { border-radius: 12px; font-size: 16px; }
+  .storefront .binote-account-screen .account-welcome { background: var(--phone-wash); border-radius: var(--phone-panel-radius); }
+  .storefront .binote-account-screen .account-welcome > b { font-size: 20px; }
+  .storefront .binote-account-screen .account-welcome > span:not(.account-status) { font-size: 14px; }
+  .storefront .binote-account-screen :is(.account-orders-panel, .account-form-card, .profile-help-card) { border-color: var(--phone-ink); }
+  .storefront .binote-account-screen .account-order-card { border: 1px solid var(--phone-ink); }
+}

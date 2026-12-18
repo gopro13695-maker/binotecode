@@ -15,6 +15,7 @@ import './figma-account.css';
 import './figma-catalog-finish.css';
 import './figma-commerce-medium.css';
 import './figma-info-medium.css';
+import './figma-mobile.css';
 import { cartProduct, categoryArt, formatDate, mapProduct, mapProductDetail, orderDelivery, orderStatus, paymentStatus, specKey, variantSpecifications } from './shop-data';
 import type { Cart, CatalogProduct, Category, CheckoutQuote, Order, OrderDetails, ProductDetail, ProductSpec, ProductSummary, StorefrontCapabilities, User, Variant } from './shop-data';
 
