@@ -83,6 +83,15 @@ try {
         }
         assert.equal(rail.round.length,4);
         for (const circle of rail.round) assert.ok(Math.abs(circle.w-circle.h)<=1.1 && circle.w>=44, 'equal round targets at '+width+': '+JSON.stringify(rail));
+        const dock = await page.locator('.figma-home-shelf').evaluate(shelf => ({
+          tiles: shelf.querySelector('.category-grid').getBoundingClientRect().bottom,
+          bottoms: [...shelf.querySelectorAll('.figma-home-actions button')].map(button=>button.getBoundingClientRect().bottom),
+        }));
+        const edge = height-30*Math.min(1,width/1920);
+        const expected = Math.max(edge, dock.tiles);
+        assert.equal(dock.bottoms.length,2);
+        for (const bottom of dock.bottoms) assert.ok(Math.abs(bottom-expected)<1.5, 'shared bottom edge at '+width+': '+JSON.stringify(dock));
+
       }
       if (artifact) await page.screenshot({path:join(artifact,'preview-'+width+'.png')});
       await shelf.getByRole('button',{name:'Аккумуляторы',exact:true}).click();

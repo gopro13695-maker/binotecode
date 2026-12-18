@@ -147,10 +147,11 @@
     inset-inline-start: calc(100% * 68 / 485); inset-block-start: calc(100% * 64 / 485);
     inline-size: calc(100% * 92 / 485); block-size: calc(100% * 99 / 485);
   }
-  /* The archive's lower pair overlaps decorative tile art. Let this pair go
-     with the shelf instead of becoming a persistent blanket over controls. */
+  /* Match the bottom page inset when the row fits the window. On a
+     short screen let it follow the shelf instead of covering controls. */
+  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160px)); }
   .figma-home-shelf[data-complete='true'] > .figma-home-actions {
-    position: absolute; inset: auto auto 0 0; padding: 0; z-index: 3; pointer-events: none;
+    position: absolute; inset: auto auto 0 0; padding: 0; align-items: flex-end; z-index: 3; pointer-events: none;
   }
   .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
 }
@@ -790,8 +791,9 @@
   .figma-home-actions .control-label { white-space: nowrap; }
   .figma-home-actions .figma-action-primary { width: calc(358 * var(--home-u)); --button-bg: #0375ff; --button-hover: #0069e6; }
   .figma-home-actions .figma-action-dark { min-width: calc(232 * var(--home-u)); --button-bg: #1e1e1e; }
+  .figma-home-shelf[data-complete='true'] { min-height: max(0px, calc(100svh - 160 * var(--home-u))); }
   .figma-home-shelf[data-complete='true'] > .figma-home-actions {
-    position: absolute; inset: auto auto 0 0; padding: 0; z-index: 3; pointer-events: none;
+    position: absolute; inset: auto auto 0 0; padding: 0; align-items: flex-end; z-index: 3; pointer-events: none;
   }
   .figma-home-shelf[data-complete='true'] > .figma-home-actions button { pointer-events: auto; }
 }
